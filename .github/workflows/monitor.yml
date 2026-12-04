@@ -1,0 +1,230 @@
+# Daily drift and decay monitor of the VibeSpace API, with automatic retraining.
+#
+# 1. Read the last 7 days of /predict request logs of vibespace-api from Cloud Logging.
+# 2. Compare them with the training reference baked into the serving image (PSI on key features, Evidently
+#    data-drift report, mean shift of the 12 predicted DNA dimensions) and check model decay on newly
+#    labelled data (dvc.lock vs the champion's data version). Thresholds: Deployment/configs/monitoring.yaml.
+# 3. Upload decision.json + the HTML reports as an artifact and write a job summary.
+# 4. Decision drift or decay -> open the issue "Retraining triggered: <reasons>" and start model-train.yml
+#    (workflow_dispatch); a manual run with trigger_retraining: false opens "Drift/decay detected: <reasons>".
+#    model-train promotes a new champion only if it passes its gates, and deploy.yml
+#    then rolls it out when the champion changed.
+# Google Cloud access is keyless (Workload Identity Federation): repository variables
+# GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT. Optional secret SLACK_WEBHOOK_URL.
+# Under `act` (local runs) every Google Cloud step is skipped: the monitor runs on synthetic skewed inputs
+# (monitoring/demo_inputs.py) and the retraining commands are printed, not run.
+name: monitor
+
+on:
+  schedule:
+    - cron: "17 7 * * *" # daily, 07:17 UTC
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Window start (ISO 8601, e.g. 2026-12-01T00:00:00Z); empty = last 7 days"
+        type: string
+        default: ""
+      simulation:
+        description: "Only requests with this simulation label (demo runs); empty = all real traffic"
+        type: string
+        default: ""
+      trigger_retraining:
+        description: "Start model-train.yml when the decision is drift or decay"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: monitor-vibespace-api
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: vibespace-mlops
+  REGION: us-east1
+  SERVICE: vibespace-api
+  DVC_CONSTRAINTS: https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt
+
+jobs:
+  monitor:
+    name: drift and decay check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: Deployment
+    env:
+      SLACK_ENABLED: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      OUT: monitoring-out
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: ${{ !env.ACT }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        if: ${{ !env.ACT }}
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Model and reference of the serving revision (from its image)
+        if: ${{ !env.ACT }}
+        run: |
+          set -euo pipefail
+          service_json="$(gcloud run services describe "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" --format=json)"
+          revision="$(printf '%s' "${service_json}" | python3 deploy/helpers.py serving-revision)"
+          image="$(gcloud run revisions describe "${revision}" --region "${REGION}" --project "${PROJECT_ID}" \
+            --format='value(spec.containers[0].image)')"
+          echo "serving revision ${revision}, image ${image}"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker pull --quiet "${image}"
+          cid="$(docker create "${image}")"
+          rm -rf assets/model assets/reference
+          docker cp "${cid}:/app/assets/model" assets/model
+          docker cp "${cid}:/app/assets/reference" assets/reference
+          docker rm "${cid}" > /dev/null
+
+      - name: Install DVC and pull the processed data (decay check)
+        if: ${{ !env.ACT }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          python -m venv "${RUNNER_TEMP}/dvc-venv"
+          "${RUNNER_TEMP}/dvc-venv/bin/pip" install --quiet "dvc[gs]==3.59.1" --constraint "${DVC_CONSTRAINTS}"
+          "${RUNNER_TEMP}/dvc-venv/bin/dvc" pull \
+            Data-Pipeline/data/processed/movies_clean.parquet \
+            Data-Pipeline/data/processed/movie_dna_labels.parquet \
+            Data-Pipeline/data/processed/plot_embeddings.npy \
+            Data-Pipeline/data/processed/plot_embeddings_index.parquet
+
+      - name: Decay check (champion on newly labelled movies)
+        if: ${{ !env.ACT }}
+        run: |
+          set -euo pipefail
+          python -m venv .venv
+          .venv/bin/pip install --quiet --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
+          .venv/bin/pip install --quiet -r requirements.txt
+          .venv/bin/pip install --quiet --no-deps ../Model-Pipeline
+          .venv/bin/python -m monitoring.decay --assets assets --out "${OUT}/decay.json"
+
+      - name: Install the monitor environment (Evidently)
+        run: |
+          set -euo pipefail
+          python -m venv .venv-monitor
+          .venv-monitor/bin/pip install --quiet -r requirements-monitor.txt
+
+      - name: Drift monitor
+        id: monitor
+        env:
+          INPUT_SINCE: ${{ inputs.since }}
+          INPUT_SIMULATION: ${{ inputs.simulation }}
+        run: |
+          set -uo pipefail
+          args=(--out "${OUT}")
+          if [[ -n "${ACT:-}" ]]; then
+            echo "act: Cloud Logging skipped; synthetic skewed traffic (expected decision: drift)"
+            .venv-monitor/bin/python -m monitoring.demo_inputs --out demo --mode skewed --n 250
+            args+=(--assets demo/assets --logs-file demo/logs.json)
+          else
+            args+=(--assets assets --project "${PROJECT_ID}" --decay "${OUT}/decay.json")
+            [[ -n "${INPUT_SINCE:-}" ]] && args+=(--since "${INPUT_SINCE}")
+            [[ -n "${INPUT_SIMULATION:-}" ]] && args+=(--simulation "${INPUT_SIMULATION}")
+          fi
+          set +e  # exit codes 2/3/4 are decisions, not failures
+          .venv-monitor/bin/python -m monitoring.monitor "${args[@]}"
+          code=$?
+          set -e
+          decision="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["decision"])' "${OUT}/decision.json" 2>/dev/null || echo error)"
+          echo "exit code ${code}, decision ${decision}"
+          { echo "code=${code}"; echo "decision=${decision}"; } >> "$GITHUB_OUTPUT"
+
+      - name: Job summary
+        if: ${{ always() }}
+        run: |
+          python3 - "${OUT}/decision.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          try:
+              d = json.load(open(sys.argv[1]))
+          except OSError:
+              print("## VibeSpace monitor\n\nNo decision was written (see the logs)."); raise SystemExit
+          print(f"## VibeSpace monitor: {d['decision']}\n")
+          print(f"{d['requests']} /predict requests, model `{d['model_version']}`\n")
+          print("\n".join(f"- {r}" for r in d["reasons"]))
+          if d["drift"]["psi"]:
+              print("\n| feature | PSI |\n|---|---|")
+              print("\n".join(f"| {k} | {v} |" for k, v in d["drift"]["psi"].items()))
+          print(f"\nDecay: {d['decay'].get('reason')}")
+          EOF
+
+      - name: Upload the monitor report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: monitor-report
+          path: |
+            Deployment/monitoring-out/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Issue and model-train dispatch (drift or decay)
+        id: retrain
+        if: ${{ steps.monitor.outputs.decision == 'drift' || steps.monitor.outputs.decision == 'decay' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: main # deploy.yml follows model-train runs on main
+          ALLOW_RETRAINING: ${{ github.event_name == 'schedule' || inputs.trigger_retraining }}
+        run: |
+          set -euo pipefail
+          event=retraining_triggered
+          dispatch=(gh workflow run model-train.yml --ref "${DEFAULT_BRANCH}")
+          train_run="model-train.yml on ${DEFAULT_BRANCH} (workflow_dispatch from ${RUN_URL})"
+          if [[ "${ALLOW_RETRAINING}" != "true" ]]; then
+            event=drift_detected  # manual run with trigger_retraining: false -> issue only
+            dispatch=()
+          elif [[ -z "${ACT:-}" ]]; then
+            active="$(gh run list --workflow model-train.yml --limit 20 --json status \
+              --jq '[.[] | select(.status == "queued" or .status == "in_progress")] | length')"
+            if [[ "${active}" != "0" ]]; then
+              train_run="not started: a model-train run is already queued or running"
+              dispatch=()
+            fi
+          fi
+          python3 monitoring/notify.py --event "${event}" --decision "${OUT}/decision.json" \
+            --run-url "${RUN_URL}" --train-run "${train_run}" --out notify-out
+          echo "event=${event}" >> "$GITHUB_OUTPUT"
+          if [[ -n "${ACT:-}" ]]; then
+            echo "act: would run: ${dispatch[*]:-<no dispatch>}"
+            echo "act: would run: gh issue create --title \"$(cat notify-out/title.txt)\" --body-file notify-out/body.md"
+            exit 0
+          fi
+          if (( ${#dispatch[@]} )); then "${dispatch[@]}"; fi
+          gh issue create --repo "${GITHUB_REPOSITORY}" --title "$(cat notify-out/title.txt)" --body-file notify-out/body.md
+
+      - name: Slack message (optional)
+        if: ${{ steps.retrain.outcome == 'success' && env.SLACK_ENABLED == 'true' && !env.ACT }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          python3 monitoring/notify.py --event "${{ steps.retrain.outputs.event }}" \
+            --decision "${OUT}/decision.json" --run-url "${RUN_URL}" --out notify-out --slack
+
+      - name: Fail on monitor errors
+        if: ${{ steps.monitor.outputs.code == '1' || steps.monitor.outputs.decision == 'error' }}
+        run: |
+          echo "the monitor failed (see the Drift monitor step)"
+          exit 1
