@@ -1,0 +1,20 @@
+# Drift and decay monitor (monitoring/monitor.py, monitoring/decay.py) thresholds.
+# Decision: decay (model got worse on newly labelled data) > drift (inputs or predictions moved) > ok;
+# insufficient_data when fewer than min_requests /predict calls are in the window (nothing is judged).
+service: vibespace-api
+region: us-east1
+window_days: 7              # read the last N days of request logs
+max_log_entries: 20000      # cap on log entries read per run
+min_requests: 200           # minimum /predict requests before drift is judged
+exclude_simulations: [smoke]  # smoke-test requests are never monitoring data
+
+drift:
+  drifted_share: 0.30       # Evidently: share of drifted input features (each tested at p < 0.05)
+  psi: 0.20                 # any key-feature PSI above this is drift (0.1-0.2 moderate, > 0.2 significant)
+  psi_features: [language_group, genre_mix, runtime, release_year, overview_length]
+  dna_mean_shift: 0.10      # largest |mean(current) - mean(reference)| over the 12 predicted DNA dimensions
+  psi_epsilon: 0.0001       # floor for empty bins in the PSI formula
+
+decay:
+  mae_factor: 1.10          # decay when MAE on new labelled movies > 1.10 x champion validation MAE
+  min_new_movies: 50        # minimum newly labelled movies before decay is judged
