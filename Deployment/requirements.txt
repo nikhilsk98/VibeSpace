@@ -1,0 +1,24 @@
+# VibeSpace serving API (vibespace-api) runtime dependencies: Python 3.11, CPU only, pinned.
+# The Docker image installs the CPU-only PyTorch wheel of the same version first (see Dockerfile).
+# Model code: Model-Pipeline (vibespace_model) is installed from the repository with --no-deps.
+# Same numeric stack as Model-Pipeline/requirements.txt, so predictions match training exactly.
+numpy==2.4.6
+pandas==3.1.1
+pyarrow==26.0.1
+scipy==1.17.1
+scikit-learn==1.9.1
+joblib==1.6.0
+lightgbm==4.7.0
+torch==2.15.0
+PyYAML==6.0.3
+# plot encoder: same versions as Data-Pipeline/requirements.txt (all-MiniLM-L6-v2 embeddings)
+sentence-transformers==3.4.1
+transformers==4.48.3
+tokenizers==0.21.4
+huggingface-hub==0.36.2
+safetensors==0.8.0
+# web service
+fastapi==0.165.0
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn==0.55.0
