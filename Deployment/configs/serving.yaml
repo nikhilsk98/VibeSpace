@@ -1,0 +1,25 @@
+# VibeSpace serving API (vibespace-api) settings. Paths are relative to this folder.
+mood_mapping_file: mood_mapping_v1.yaml
+
+# TMDB image CDN (poster_path from the catalog is appended) and the YouTube watch URL (trailer key appended)
+poster_base_url: https://image.tmdb.org/t/p/w342
+trailer_base_url: https://www.youtube.com/watch?v=
+
+# PyTorch CPU threads (local default; Cloud Run sets TORCH_THREADS=1 to match its 1 vCPU)
+torch_threads: 2
+
+limits:
+  max_overview_chars: 5000
+  max_genres: 10
+  short_overview_chars: 40      # same rule as Data-Pipeline clean.py (flag_short_overview)
+  runtime_outlier_minutes: 400  # same rule as Data-Pipeline clean.py (flag_runtime_outlier)
+
+recommend:
+  default_k: 10
+  max_k: 30
+  candidate_pool: 200         # best-matching movies considered by the diversity step
+  mmr_lambda: 0.75            # 1.0 = pure match score, lower = more diverse results
+  min_vote_count: 50          # hide obscure movies with very few TMDB votes
+  quality_weight: 0.05        # small tie-breaker for well-rated movies (ranking only, not the match score)
+  current_mood_penalty: 1.0   # penalty per unit a movie exceeds a current-mood cap
+  explain_top: 3              # DNA dimensions shown as "why"
