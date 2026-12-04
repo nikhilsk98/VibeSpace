@@ -1,0 +1,22 @@
+{
+  "displayName": "vibespace-api: 5xx rate above 5% (5 min)",
+  "documentation": {
+    "content": "More than 5% of the requests to **${SERVICE}** returned a 5xx status over the last 5 minutes.\n\nRunbook: check the revision logs (`gcloud logging read 'resource.labels.service_name=\"${SERVICE}\" AND severity>=ERROR' --limit 20`), the traffic split (`gcloud run services describe ${SERVICE} --region ${REGION}`) and roll back with `gcloud run services update-traffic ${SERVICE} --region ${REGION} --to-revisions <previous>=100`. See Deployment/README.md, Troubleshooting.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "5xx share of requests > 0.05 over 5 min",
+      "conditionPrometheusQueryLanguage": {
+        "query": "sum(rate(run_googleapis_com:request_count{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\",response_code_class=\"5xx\"}[5m])) / sum(rate(run_googleapis_com:request_count{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[5m])) > 0.05",
+        "duration": "60s",
+        "evaluationInterval": "60s"
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "1800s"},
+  "notificationChannels": ["${CHANNEL}"],
+  "userLabels": {"app": "vibespace"},
+  "severity": "ERROR"
+}

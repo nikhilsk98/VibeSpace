@@ -1,0 +1,32 @@
+{
+  "displayName": "vibespace-api: p95 latency above 3 s (10 min)",
+  "documentation": {
+    "content": "The 95th percentile request latency of **${SERVICE}** was above 3 seconds over a 10-minute window.\n\nRunbook: look at instance count and memory on the VibeSpace API dashboard (scaling limit `--max-instances 2`, cold starts after scale to zero) and at slow endpoints in the request logs (`jsonPayload.latency_ms`). See Deployment/README.md, Troubleshooting.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "p95 request latency > 3000 ms over 10 min",
+      "conditionThreshold": {
+        "filter": "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"${SERVICE}\" AND metric.type = \"run.googleapis.com/request_latencies\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "600s",
+            "perSeriesAligner": "ALIGN_PERCENTILE_95",
+            "crossSeriesReducer": "REDUCE_MAX",
+            "groupByFields": ["resource.label.service_name"]
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 3000,
+        "duration": "0s",
+        "trigger": {"count": 1}
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "1800s"},
+  "notificationChannels": ["${CHANNEL}"],
+  "userLabels": {"app": "vibespace"},
+  "severity": "WARNING"
+}
