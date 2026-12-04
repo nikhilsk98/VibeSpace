@@ -1,0 +1,18 @@
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv", ".venv-monitor", "build", "assets"]
+
+[lint]
+# PEP 8 style, pyflakes, imports, bugbear, naming, simplifications, security, comprehensions
+select = ["E", "W", "F", "I", "B", "N", "UP", "SIM", "S", "C4"]
+ignore = [
+    "N803",  # X / Y argument names follow the scikit-learn convention
+    "N806",
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S311", "S108", "S603", "S607"]
+
+[lint.isort]
+known-first-party = ["app", "monitoring", "scripts", "deploy", "tests"]
+known-third-party = ["vibespace_model"]
