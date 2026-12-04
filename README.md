@@ -22,6 +22,8 @@ The platform supports both **solo discovery** and **group movie rooms**, where m
 - [Group Recommendation Rooms](#group-recommendation-rooms)
 - [Data Sources](#data-sources)
 - [Data Pipeline](#data-pipeline)
+- [Model Pipeline](#model-pipeline)
+- [Deployment](#deployment)
 - [Training Pipeline](#training-pipeline)
 - [Online Recommendation Flow](#online-recommendation-flow)
 - [Feedback Loop](#feedback-loop)
@@ -835,6 +837,18 @@ Potential orchestration:
 
 ---
 
+# Deployment
+
+> **Implemented:** the serving API, CI/CD, monitoring and retraining loop live in
+> [`Deployment/`](Deployment/). The Movie DNA champion runs on Google Cloud Run (`vibespace-api`,
+> [live service](https://vibespace-api-jx7ktsdmqa-ue.a.run.app)) with `/predict`, mood-based `/recommend`
+> (10 moods, diversity re-ranking, explanations) and a web page. Releases go through a no-traffic revision,
+> a smoke test and automatic rollback (`deploy.yml`); Cloud Monitoring provides a dashboard, alerts and an
+> uptime check; a daily drift and decay monitor (`monitor.yml`, PSI + Evidently) opens an issue and starts
+> `model-train.yml` when the data moves. Setup, usage and results: [`Deployment/README.md`](Deployment/README.md).
+
+---
+
 # Training Pipeline
 
 ## Movie DNA training
@@ -1092,6 +1106,8 @@ If the candidate passes offline gates, a small portion of production traffic can
 ---
 
 # Monitoring and Drift Detection
+
+> **Implemented** for the serving API: see [Deployment/README.md, Monitoring, drift and retraining](Deployment/README.md#monitoring-drift-and-retraining).
 
 Monitoring is divided into four layers.
 
