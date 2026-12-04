@@ -1,0 +1,8 @@
+# The image is built from the staged context (deploy/stage_context.sh), not from this folder.
+.venv
+.venv-monitor
+build
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache

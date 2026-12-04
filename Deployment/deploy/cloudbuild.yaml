@@ -1,0 +1,23 @@
+# Cloud Build recipe for the serving image (used by deploy.sh: gcloud builds submit <staged context>).
+# Substitutions: _IMAGE (full image name with tag), _GIT_COMMIT, _BUILD_TIME.
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    env:
+      - DOCKER_BUILDKIT=1
+    args:
+      - build
+      - --tag=${_IMAGE}
+      - --build-arg=GIT_COMMIT=${_GIT_COMMIT}
+      - --build-arg=IMAGE_BUILD_TIME=${_BUILD_TIME}
+      - .
+images:
+  - ${_IMAGE}
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+timeout: 1800s
+substitutions:
+  _IMAGE: us-east1-docker.pkg.dev/vibespace-mlops/vibespace-images/vibespace-api:manual
+  _GIT_COMMIT: unknown
+  _BUILD_TIME: unknown
