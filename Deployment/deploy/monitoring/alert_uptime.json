@@ -1,0 +1,32 @@
+{
+  "displayName": "vibespace-api: uptime check failing",
+  "documentation": {
+    "content": "The /health uptime check of **${SERVICE}** (https://${HOST}/health) is failing from more than one region for 10 minutes.\n\nRunbook: `curl -s https://${HOST}/health`; a 503 means the model or catalog is not loaded yet; a timeout or 5xx means the revision cannot start (traceback in the Cloud Run revision logs, severity ERROR). See Deployment/README.md, Troubleshooting.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "/health check failing in more than one region for 10 min",
+      "conditionThreshold": {
+        "filter": "metric.type = \"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id = \"${CHECK_ID}\" AND resource.type = \"uptime_url\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "1200s",
+            "perSeriesAligner": "ALIGN_NEXT_OLDER",
+            "crossSeriesReducer": "REDUCE_COUNT_FALSE",
+            "groupByFields": ["resource.label.project_id", "resource.label.host"]
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 1,
+        "duration": "600s",
+        "trigger": {"count": 1}
+      }
+    }
+  ],
+  "alertStrategy": {"autoClose": "1800s"},
+  "notificationChannels": ["${CHANNEL}"],
+  "userLabels": {"app": "vibespace"},
+  "severity": "CRITICAL"
+}
