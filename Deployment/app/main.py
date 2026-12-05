@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import anyio.to_thread
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -327,7 +328,8 @@ def create_app(
             response: Response = error_response(request, 429, "rate_limited", message)
         else:
             response = JSONResponse({"detail": message, "request_id": request.state.request_id}, status_code=429)
-        return app.state.limiter._inject_headers(response, getattr(request.state, "view_rate_limit", None))
+        current_limit = getattr(request.state, "view_rate_limit", None)
+        return await anyio.to_thread.run_sync(app.state.limiter._inject_headers, response, current_limit)  # Redis I/O
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:

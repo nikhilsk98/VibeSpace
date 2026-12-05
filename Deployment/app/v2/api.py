@@ -24,7 +24,7 @@ from app.v2.auth import AuthUser, bearer_token
 from app.v2.config import V2Settings
 from app.v2.db.repository import UserRecord
 from app.v2.errors import ApiError
-from app.v2.ratelimit import v2_limit
+from app.v2.ratelimit import offloaded_limit, v2_limit
 from app.v2.service import V2Services
 
 BEARER = HTTPBearer(auto_error=False, description="Firebase ID token of the signed-in user")
@@ -126,7 +126,7 @@ def _with_id(request: Request, body: dict[str, Any]) -> dict[str, Any]:
 def build_router(limiter: Limiter, settings: V2Settings) -> APIRouter:
     """All ``/v2`` routes, rate limited by ``limiter`` (the instance stored in ``app.state.limiter``)."""
     router = APIRouter(prefix="/v2", dependencies=[Depends(known_query_only)])
-    limit = limiter.limit(v2_limit(settings.rate_limit_authenticated, settings.rate_limit_anonymous))
+    limit = offloaded_limit(limiter, v2_limit(settings.rate_limit_authenticated, settings.rate_limit_anonymous))
 
     # ------------------------------------------------------------------ health and public data
     @router.get(

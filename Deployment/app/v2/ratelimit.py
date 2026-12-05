@@ -9,15 +9,26 @@ Counters live in Redis (``REDIS_URL``) so both Cloud Run instances share them; w
 falls back to per-instance memory instead of failing requests. The client IP is the right-most public address in
 ``X-Forwarded-For`` (the one Google's front end appended), so a client cannot dodge the limit by sending its own
 header.
+
+slowapi's storage is synchronous. On ``async`` routes its own decorator would run the counter round trip and the two
+header lookups on the event loop: about 45 ms per request against Upstash, which stalled every other request and
+capped an instance near 20 requests / s with the CPU mostly idle. :func:`offloaded_limit` runs the same slowapi
+check and headers in a worker thread instead.
 """
 
 from __future__ import annotations
 
+import functools
 import ipaddress
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar
 
+import anyio.to_thread
 from slowapi import Limiter
 from starlette.requests import Request
+from starlette.responses import Response
+
+Endpoint = TypeVar("Endpoint", bound=Callable[..., Awaitable[Any]])
 
 
 def client_ip(request: Request) -> str:
@@ -60,3 +71,31 @@ def make_limiter(storage_uri: str | None, enabled: bool = True) -> Limiter:
         in_memory_fallback_enabled=True,
         enabled=enabled,
     )
+
+
+def offloaded_limit(limiter: Limiter, limit_value: str | Callable[[str], str]) -> Callable[[Endpoint], Endpoint]:
+    """``limiter.limit(limit_value)`` for ``async`` routes, with slowapi's Redis round trips off the event loop.
+
+    The limits are registered with slowapi exactly as its decorator does, and the check, the in-memory fallback, the
+    ``RateLimitExceeded`` (429) and the ``X-RateLimit-*`` headers are slowapi's own; only the thread they run in
+    changes. The route needs ``request`` and ``response`` parameters, as with slowapi's decorator.
+    """
+
+    def decorate(func: Endpoint) -> Endpoint:
+        limiter.limit(limit_value)(func)  # registers the route's limits under func's name; its wrapper is not used
+
+        @functools.wraps(func)
+        async def wrapper(*args: Any, **kwargs: Any) -> Any:
+            request: Request = kwargs["request"]
+            if limiter.enabled:
+                await anyio.to_thread.run_sync(limiter._check_request_limit, request, func, False)
+            result = await func(*args, **kwargs)
+            current_limit = getattr(request.state, "view_rate_limit", None)
+            if limiter.enabled and current_limit is not None:
+                target = result if isinstance(result, Response) else kwargs["response"]
+                await anyio.to_thread.run_sync(limiter._inject_headers, target, current_limit)
+            return result
+
+        return wrapper  # type: ignore[return-value]
+
+    return decorate

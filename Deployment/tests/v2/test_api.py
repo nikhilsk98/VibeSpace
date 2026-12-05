@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -412,6 +414,37 @@ def test_rate_limits_can_be_disabled(v2_log: io.StringIO) -> None:
     app.state.v1_enabled = False
     with TestClient(app) as client:
         assert all(client.get("/v2/moods").status_code == 200 for _ in range(3))
+
+
+def test_rate_limit_storage_runs_off_the_event_loop(v2_log: io.StringIO, monkeypatch: pytest.MonkeyPatch) -> None:
+    # slowapi's storage is synchronous: against Redis each call is a network round trip, so none may run on the loop.
+    settings = v2_test_settings(RATE_LIMIT_AUTHENTICATED="5/minute")
+    app = create_app(log=JsonLogger(stream=v2_log), v2_services=make_services(settings), v2_settings=settings)
+    app.state.v1_enabled = False
+    storage = app.state.limiter._storage
+    on_loop: list[bool] = []
+
+    def spy(fn: Callable[..., Any]) -> Callable[..., Any]:
+        def inner(*args: Any, **kwargs: Any) -> Any:
+            try:
+                asyncio.get_running_loop()
+                on_loop.append(True)
+            except RuntimeError:
+                on_loop.append(False)
+            return fn(*args, **kwargs)
+
+        return inner
+
+    for name in ("incr", "get", "get_expiry"):
+        monkeypatch.setattr(storage, name, spy(getattr(storage, name)))
+    with TestClient(app) as client:
+        ok = client.get("/v2/me", headers=ALICE)
+        assert ok.status_code == 200 and ok.headers["X-RateLimit-Remaining"] == "4"
+        for _ in range(4):
+            client.get("/v2/me", headers=ALICE)
+        limited = client.get("/v2/me", headers=ALICE)
+        assert limited.status_code == 429 and limited.headers["X-RateLimit-Remaining"] == "0"
+    assert len(on_loop) >= 3 and not any(on_loop)
 
 
 def test_cors_allowlist(api: TestClient) -> None:
