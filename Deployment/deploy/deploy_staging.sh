@@ -125,7 +125,9 @@ if (( ! SKIP_BUILD )); then
     [[ -f "${REPO_DIR}/Data-Pipeline/data/processed/${name}" ]] || missing="${missing} data/processed/${name}"
   done
   if [[ -n "${missing}" ]]; then
-    command -v dvc >/dev/null || fail "missing${missing}: run 'dvc pull' in Data-Pipeline (dvc[gs]==3.59.1)"
+    # a dry run (pull requests) has no DVC data and no dvc: it only prints the pull
+    (( DRY_RUN )) || command -v dvc >/dev/null \
+      || fail "missing${missing}: run 'dvc pull' in Data-Pipeline (dvc[gs]==3.59.1)"
     run bash -c "cd '${REPO_DIR}/Data-Pipeline' && dvc pull${missing}"
   fi
   run bash "${DEPLOY_DIR}/stage_context.sh" "${SERVING_DIR}/build/context"
