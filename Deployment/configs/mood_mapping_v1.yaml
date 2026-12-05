@@ -29,35 +29,35 @@ moods:
     - movie_id: 189333
       title: 'Mission: Impossible - Fallout'
     target:
-      energy: 0.9528
-      intensity: 0.9258
-      pace: 0.9335
-      humor: 0.7394
-      darkness: 0.7238
-      hopefulness: 0.6665
-      emotional_intensity: 0.7241
-      romance: 0.6932
-      suspense: 0.9333
-      complexity: 0.7967
-      realism: 0.6944
-      inspiration: 0.892
+      energy: 0.9634
+      intensity: 0.9213
+      pace: 0.9469
+      humor: 0.7462
+      darkness: 0.7034
+      hopefulness: 0.6765
+      emotional_intensity: 0.6999
+      romance: 0.7176
+      suspense: 0.9271
+      complexity: 0.7867
+      realism: 0.6924
+      inspiration: 0.8889
     weights:
-      energy: 0.1408
-      intensity: 0.0928
-      pace: 0.1123
-      humor: 0.0783
-      darkness: 0.0638
-      hopefulness: 0.0608
-      emotional_intensity: 0.0693
-      romance: 0.0606
-      suspense: 0.1045
-      complexity: 0.0582
-      realism: 0.0626
-      inspiration: 0.096
+      energy: 0.1473
+      intensity: 0.0959
+      pace: 0.127
+      humor: 0.0756
+      darkness: 0.0633
+      hopefulness: 0.067
+      emotional_intensity: 0.061
+      romance: 0.0582
+      suspense: 0.094
+      complexity: 0.0529
+      realism: 0.0613
+      inspiration: 0.0966
     top_dimensions:
     - energy
     - pace
-    - suspense
+    - inspiration
   feel_good:
     name: Feel-Good
     emoji: 😊
@@ -81,31 +81,31 @@ moods:
     - movie_id: 156387
       title: Sing Street
     target:
-      energy: 0.4845
-      intensity: 0.368
-      pace: 0.545
-      humor: 0.9019
-      darkness: 0.3015
-      hopefulness: 0.8995
-      emotional_intensity: 0.7948
-      romance: 0.8547
-      suspense: 0.5628
-      complexity: 0.5271
-      realism: 0.63
-      inspiration: 0.7996
+      energy: 0.4816
+      intensity: 0.3441
+      pace: 0.5383
+      humor: 0.8978
+      darkness: 0.2872
+      hopefulness: 0.897
+      emotional_intensity: 0.7846
+      romance: 0.8624
+      suspense: 0.5273
+      complexity: 0.507
+      realism: 0.6191
+      inspiration: 0.794
     weights:
-      energy: 0.0642
-      intensity: 0.0569
-      pace: 0.0627
-      humor: 0.1465
-      darkness: 0.0615
-      hopefulness: 0.1568
-      emotional_intensity: 0.0789
-      romance: 0.0961
-      suspense: 0.0679
-      complexity: 0.0544
-      realism: 0.0624
-      inspiration: 0.0918
+      energy: 0.0666
+      intensity: 0.0553
+      pace: 0.0635
+      humor: 0.129
+      darkness: 0.0622
+      hopefulness: 0.1729
+      emotional_intensity: 0.0746
+      romance: 0.1054
+      suspense: 0.0672
+      complexity: 0.0528
+      realism: 0.0601
+      inspiration: 0.0903
     top_dimensions:
     - hopefulness
     - humor
@@ -133,35 +133,35 @@ moods:
     - movie_id: 65261
       title: Ponyo
     target:
-      energy: 0.4572
-      intensity: 0.2165
-      pace: 0.5431
-      humor: 0.7829
-      darkness: 0.1627
-      hopefulness: 0.8965
-      emotional_intensity: 0.7944
-      romance: 0.8374
-      suspense: 0.422
-      complexity: 0.4279
-      realism: 0.3967
-      inspiration: 0.7496
+      energy: 0.4517
+      intensity: 0.1869
+      pace: 0.538
+      humor: 0.776
+      darkness: 0.1604
+      hopefulness: 0.9054
+      emotional_intensity: 0.7971
+      romance: 0.8529
+      suspense: 0.3967
+      complexity: 0.4094
+      realism: 0.3942
+      inspiration: 0.7602
     weights:
-      energy: 0.0632
-      intensity: 0.0853
-      pace: 0.0641
-      humor: 0.0889
-      darkness: 0.0985
-      hopefulness: 0.13
-      emotional_intensity: 0.0843
-      romance: 0.0983
-      suspense: 0.0629
-      complexity: 0.0583
-      realism: 0.0618
-      inspiration: 0.1043
+      energy: 0.0593
+      intensity: 0.0962
+      pace: 0.0618
+      humor: 0.0844
+      darkness: 0.0932
+      hopefulness: 0.1376
+      emotional_intensity: 0.0796
+      romance: 0.0992
+      suspense: 0.0617
+      complexity: 0.0577
+      realism: 0.061
+      inspiration: 0.1083
     top_dimensions:
     - hopefulness
     - inspiration
-    - darkness
+    - romance
   mind_bending:
     name: Mind-Bending
     emoji: 🌀
@@ -187,31 +187,31 @@ moods:
     - movie_id: 113741
       title: Coherence
     target:
-      energy: 0.366
-      intensity: 0.7806
-      pace: 0.4155
-      humor: 0.5592
-      darkness: 0.7915
-      hopefulness: 0.5932
-      emotional_intensity: 0.8214
-      romance: 0.7094
-      suspense: 0.9296
-      complexity: 0.9639
-      realism: 0.556
-      inspiration: 0.7515
+      energy: 0.3448
+      intensity: 0.7438
+      pace: 0.3965
+      humor: 0.5579
+      darkness: 0.7829
+      hopefulness: 0.5694
+      emotional_intensity: 0.8246
+      romance: 0.7224
+      suspense: 0.9247
+      complexity: 0.9617
+      realism: 0.5465
+      inspiration: 0.731
     weights:
-      energy: 0.0618
-      intensity: 0.0791
-      pace: 0.0634
-      humor: 0.0724
-      darkness: 0.0939
-      hopefulness: 0.0601
-      emotional_intensity: 0.0706
-      romance: 0.0617
-      suspense: 0.1334
-      complexity: 0.1982
-      realism: 0.0523
-      inspiration: 0.0531
+      energy: 0.0661
+      intensity: 0.0715
+      pace: 0.0668
+      humor: 0.0774
+      darkness: 0.0822
+      hopefulness: 0.058
+      emotional_intensity: 0.0749
+      romance: 0.0672
+      suspense: 0.1248
+      complexity: 0.2018
+      realism: 0.0536
+      inspiration: 0.0556
     top_dimensions:
     - complexity
     - suspense
@@ -239,31 +239,31 @@ moods:
     - movie_id: 73290
       title: 'Hachi: A Dog''s Tale'
     target:
-      energy: 0.3054
-      intensity: 0.6313
-      pace: 0.2964
-      humor: 0.5031
-      darkness: 0.5003
-      hopefulness: 0.7214
-      emotional_intensity: 0.9597
-      romance: 0.8609
-      suspense: 0.5874
-      complexity: 0.7124
-      realism: 0.8543
-      inspiration: 0.8123
+      energy: 0.2985
+      intensity: 0.6024
+      pace: 0.2819
+      humor: 0.4988
+      darkness: 0.49
+      hopefulness: 0.7074
+      emotional_intensity: 0.9607
+      romance: 0.8649
+      suspense: 0.5658
+      complexity: 0.7017
+      realism: 0.8377
+      inspiration: 0.8126
     weights:
-      energy: 0.0684
-      intensity: 0.061
-      pace: 0.0663
-      humor: 0.0806
-      darkness: 0.0509
-      hopefulness: 0.047
-      emotional_intensity: 0.1941
-      romance: 0.0784
-      suspense: 0.0758
-      complexity: 0.0747
-      realism: 0.1345
-      inspiration: 0.0683
+      energy: 0.0699
+      intensity: 0.0619
+      pace: 0.0681
+      humor: 0.0822
+      darkness: 0.0494
+      hopefulness: 0.0457
+      emotional_intensity: 0.1934
+      romance: 0.0739
+      suspense: 0.0782
+      complexity: 0.0723
+      realism: 0.1361
+      inspiration: 0.069
     top_dimensions:
     - emotional_intensity
     - realism
@@ -293,31 +293,31 @@ moods:
     - movie_id: 5266
       title: Panic Room
     target:
-      energy: 0.4756
-      intensity: 0.9328
-      pace: 0.4827
-      humor: 0.617
-      darkness: 0.8684
-      hopefulness: 0.4031
-      emotional_intensity: 0.769
-      romance: 0.6153
-      suspense: 0.9671
-      complexity: 0.932
-      realism: 0.7947
-      inspiration: 0.7578
+      energy: 0.4888
+      intensity: 0.9308
+      pace: 0.4906
+      humor: 0.6105
+      darkness: 0.8722
+      hopefulness: 0.371
+      emotional_intensity: 0.7513
+      romance: 0.6184
+      suspense: 0.9705
+      complexity: 0.9327
+      realism: 0.7647
+      inspiration: 0.7098
     weights:
       energy: 0.0449
-      intensity: 0.1179
-      pace: 0.0458
-      humor: 0.0649
-      darkness: 0.0744
-      hopefulness: 0.0553
-      emotional_intensity: 0.0684
-      romance: 0.11
-      suspense: 0.1598
-      complexity: 0.092
-      realism: 0.0926
-      inspiration: 0.0742
+      intensity: 0.1177
+      pace: 0.0464
+      humor: 0.0714
+      darkness: 0.0765
+      hopefulness: 0.0537
+      emotional_intensity: 0.0713
+      romance: 0.112
+      suspense: 0.1701
+      complexity: 0.0961
+      realism: 0.0782
+      inspiration: 0.0617
     top_dimensions:
     - suspense
     - intensity
@@ -347,31 +347,31 @@ moods:
     - movie_id: 133769
       title: Hera Pheri
     target:
-      energy: 0.6703
-      intensity: 0.425
-      pace: 0.7141
-      humor: 0.9391
-      darkness: 0.371
-      hopefulness: 0.7894
-      emotional_intensity: 0.5482
-      romance: 0.695
-      suspense: 0.5486
-      complexity: 0.3806
-      realism: 0.5688
-      inspiration: 0.7009
+      energy: 0.686
+      intensity: 0.3627
+      pace: 0.728
+      humor: 0.939
+      darkness: 0.3101
+      hopefulness: 0.8054
+      emotional_intensity: 0.5328
+      romance: 0.7204
+      suspense: 0.4865
+      complexity: 0.3391
+      realism: 0.5519
+      inspiration: 0.6964
     weights:
-      energy: 0.0742
-      intensity: 0.0638
-      pace: 0.0723
-      humor: 0.1545
-      darkness: 0.0689
-      hopefulness: 0.1058
-      emotional_intensity: 0.0935
-      romance: 0.0898
-      suspense: 0.0522
-      complexity: 0.0605
-      realism: 0.0805
-      inspiration: 0.084
+      energy: 0.0798
+      intensity: 0.0641
+      pace: 0.0793
+      humor: 0.1418
+      darkness: 0.0697
+      hopefulness: 0.1124
+      emotional_intensity: 0.092
+      romance: 0.0868
+      suspense: 0.0498
+      complexity: 0.0591
+      realism: 0.079
+      inspiration: 0.0862
     top_dimensions:
     - humor
     - hopefulness
@@ -401,35 +401,35 @@ moods:
     - movie_id: 91844
       title: Chak De! India
     target:
-      energy: 0.4601
-      intensity: 0.6881
-      pace: 0.4511
-      humor: 0.6837
-      darkness: 0.4994
-      hopefulness: 0.8523
-      emotional_intensity: 0.9452
-      romance: 0.7717
-      suspense: 0.6787
-      complexity: 0.6686
-      realism: 0.9339
-      inspiration: 0.9724
+      energy: 0.4676
+      intensity: 0.6766
+      pace: 0.4381
+      humor: 0.6849
+      darkness: 0.4856
+      hopefulness: 0.8401
+      emotional_intensity: 0.9485
+      romance: 0.7904
+      suspense: 0.6515
+      complexity: 0.6503
+      realism: 0.9316
+      inspiration: 0.9735
     weights:
-      energy: 0.0784
-      intensity: 0.0371
-      pace: 0.0956
-      humor: 0.0665
-      darkness: 0.0351
-      hopefulness: 0.0703
-      emotional_intensity: 0.1345
-      romance: 0.0979
-      suspense: 0.0411
-      complexity: 0.0448
-      realism: 0.1353
-      inspiration: 0.1636
+      energy: 0.0727
+      intensity: 0.0385
+      pace: 0.0796
+      humor: 0.0741
+      darkness: 0.0366
+      hopefulness: 0.0595
+      emotional_intensity: 0.1385
+      romance: 0.1057
+      suspense: 0.0427
+      complexity: 0.0434
+      realism: 0.1332
+      inspiration: 0.1754
     top_dimensions:
     - inspiration
-    - realism
     - emotional_intensity
+    - realism
   dark_and_gritty:
     name: Dark & Gritty
     emoji: 🌑
@@ -453,31 +453,31 @@ moods:
     - movie_id: 115569
       title: Nightcrawler
     target:
-      energy: 0.4619
-      intensity: 0.9748
-      pace: 0.4112
-      humor: 0.696
-      darkness: 0.9415
-      hopefulness: 0.2982
-      emotional_intensity: 0.8444
-      romance: 0.5541
-      suspense: 0.9628
-      complexity: 0.9581
-      realism: 0.8302
-      inspiration: 0.8072
+      energy: 0.4655
+      intensity: 0.9703
+      pace: 0.4067
+      humor: 0.714
+      darkness: 0.9383
+      hopefulness: 0.2917
+      emotional_intensity: 0.8463
+      romance: 0.5913
+      suspense: 0.9633
+      complexity: 0.9587
+      realism: 0.827
+      inspiration: 0.7986
     weights:
-      energy: 0.0324
-      intensity: 0.1529
-      pace: 0.0348
-      humor: 0.0853
-      darkness: 0.1184
-      hopefulness: 0.0631
-      emotional_intensity: 0.0545
-      romance: 0.0676
-      suspense: 0.138
+      energy: 0.0353
+      intensity: 0.1439
+      pace: 0.0376
+      humor: 0.0753
+      darkness: 0.1106
+      hopefulness: 0.0624
+      emotional_intensity: 0.0576
+      romance: 0.0696
+      suspense: 0.1434
       complexity: 0.1313
-      realism: 0.0591
-      inspiration: 0.0624
+      realism: 0.0664
+      inspiration: 0.0665
     top_dimensions:
     - intensity
     - suspense
@@ -507,31 +507,31 @@ moods:
     - movie_id: 104374
       title: About Time
     target:
-      energy: 0.3866
-      intensity: 0.3243
-      pace: 0.4288
-      humor: 0.7251
-      darkness: 0.2767
-      hopefulness: 0.8614
-      emotional_intensity: 0.9089
-      romance: 0.9748
-      suspense: 0.52
-      complexity: 0.572
-      realism: 0.6969
-      inspiration: 0.789
+      energy: 0.3879
+      intensity: 0.2943
+      pace: 0.4174
+      humor: 0.712
+      darkness: 0.2733
+      hopefulness: 0.8581
+      emotional_intensity: 0.907
+      romance: 0.9784
+      suspense: 0.508
+      complexity: 0.5871
+      realism: 0.6587
+      inspiration: 0.7831
     weights:
-      energy: 0.0623
-      intensity: 0.0756
-      pace: 0.0598
-      humor: 0.0714
-      darkness: 0.0538
-      hopefulness: 0.0583
-      emotional_intensity: 0.098
-      romance: 0.2563
-      suspense: 0.063
-      complexity: 0.057
-      realism: 0.074
-      inspiration: 0.0705
+      energy: 0.0618
+      intensity: 0.086
+      pace: 0.0604
+      humor: 0.0681
+      darkness: 0.0553
+      hopefulness: 0.0568
+      emotional_intensity: 0.0956
+      romance: 0.2554
+      suspense: 0.0636
+      complexity: 0.0612
+      realism: 0.0692
+      inspiration: 0.0664
     top_dimensions:
     - romance
     - emotional_intensity
@@ -580,5 +580,5 @@ current_moods:
     name: Happy
     limits: {}
 computed_with:
-  model_version: v20261123-005112-62822a4
+  model_version: v20261205-065840-da68598
   catalog_movies: 13666

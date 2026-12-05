@@ -299,6 +299,11 @@ def test_spa_fallback_assets_and_headers(dist: Path) -> None:
         assert c.get("/v2/missing").status_code == 404
         assert "<title>app</title>" in c.get("/../../etc/passwd").text  # never leaves dist
         assert c.get("/assets/missing.js").status_code == 404
+        head = c.head("/")
+        assert head.status_code == 200 and head.content == b"" and head.headers["Content-Type"].startswith("text/html")
+        assert c.head("/movie/12-rocky-1976").status_code == 200
+        assert c.head("/api/missing").status_code == 404
+        assert c.post("/movie/12").status_code == 405
 
 
 def test_csp_allows_youtube_tmdb_and_firebase_only() -> None:
