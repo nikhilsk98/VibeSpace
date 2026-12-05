@@ -94,6 +94,22 @@ def prepare(cfg: ModelConfig, skip_hash_check: bool = False, create_split: bool 
     )
 
 
+def resolve_feature_groups(params: dict[str, Any], builder: FeatureBuilder) -> dict[str, Any]:
+    """Turn ``feature_dropout: {group: genres, p: 0.3}`` into the group's column indices for this builder.
+
+    The genre vocabulary is learned from the training rows, so the column indices are only known once the
+    feature builder is fitted; configs therefore name the feature group (v1.1 genre dropout).
+    """
+    spec = params.get("feature_dropout")
+    if not spec or "group" not in spec:
+        return params
+    group = str(spec["group"])
+    if group not in builder.groups:
+        raise ValueError(f"feature_dropout group '{group}' is not a feature group {sorted(builder.groups)}")
+    resolved = {**spec, "columns": [int(i) for i in builder.groups[group]]}
+    return {**params, "feature_dropout": resolved}
+
+
 def fit_model(
     name: str,
     params: dict[str, Any],
@@ -104,7 +120,7 @@ def fit_model(
     Y_train: np.ndarray | None = None,
 ) -> tuple[DnaModel, float]:
     """Train one candidate on train rows (validation only for early stopping); return model and seconds."""
-    model = create_model(name, params, seed)
+    model = create_model(name, resolve_feature_groups(params, prep.builder), seed)
     start = time.perf_counter()
     model.fit(
         prep.X["train"] if X_train is None else X_train,

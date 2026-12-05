@@ -23,13 +23,13 @@ Command: `python -m vibespace_model.cli tune --config configs/model_config.yaml`
 |---|---|---|
 | Ridge | `alpha` | 0.01 – 1000, log |
 | LightGBM | `num_leaves` | 8 – 128, log (int) |
-| | `learning_rate` | 0.01 – 0.2, log |
+| | `learning_rate` | 0.01 – 0.2, log (v1.1: 0.002 – 0.2, see below) |
 | | `max_depth` | {-1, 4, 6, 8, 12} |
 | | `min_child_samples` | 5 – 100, log (int) |
 | | `subsample` | 0.5 – 1.0 |
 | | `colsample_bytree` | 0.1 – 1.0 |
 | | `reg_alpha`, `reg_lambda` | 1e-8 – 10, log |
-| | `n_estimators` | fixed upper bound 2000; early stopping (50 rounds, validation L1) picks the number of trees |
+| | `n_estimators` | fixed upper bound 2000 (v1.1: 5000); early stopping (50 rounds, validation L1) picks the number of trees |
 | MLP | `hidden_sizes` | {128, 256, 256-128, 512-256, 512-256-128} |
 | | `dropout` | 0.0 – 0.5 |
 | | `learning_rate` | 1e-4 – 1e-2, log |
@@ -97,9 +97,37 @@ Plots: `reports/part2/optuna_<model>_{optimization_history,param_importances,par
 
 ## Notes
 
-- LightGBM's best learning rate sits at the lower edge of its range (0.0100), so a wider range and a higher
-  tree cap might help LightGBM a little, at a large time cost; with the MLP ahead by 5%, this was not pursued.
+- LightGBM's best learning rate sat at the lower edge of its range (0.0100). **Closed in v1.1** (next
+  section): with the range widened to 0.002 the optimum moved inside it (0.0111) and LightGBM still trails
+  the MLP.
 - Early stopping and the objective both use the validation split. This is standard practice, but it makes
   validation scores slightly optimistic; the test score above is the unbiased estimate.
 - In Docker, `--tuned-params reports/part2/best_params.json` reuses these parameters instead of repeating
   the search.
+
+## v1.1: wider LightGBM search (Phase 4)
+
+`configs/tuning.yaml` now searches LightGBM's `learning_rate` over **0.002 – 0.2** (log) with up to
+**5,000** trees (early stopping picks the number); all other ranges are unchanged. Command:
+
+```bash
+.venv/bin/python -m vibespace_model.cli experiment --experiment lightgbm-wide   # 20-minute cap (tuning.yaml: wide_lightgbm)
+```
+
+It runs a separate Optuna study (`lightgbm-30100836287c-seed42-wide-v1.1`, TPE seed 42, same split, train and
+validation only), logs every trial to MLflow (parent run `v1.1-lightgbm-wide`), retrains the best
+configuration and compares it with the tuned MLP on the same split
+(`reports/v1_1/lightgbm-wide/summary.json`, `optuna_lightgbm_wide_*.png`).
+
+| Item | Result |
+|---|---|
+| Trials in 20 minutes | 12 (10 random start-up + 2 TPE) |
+| Best trial | #11, validation MAE 0.16312 |
+| Best `learning_rate` | **0.0111**, inside the range (relative log position 0.37); the slow rates 0.0029–0.0047 were all worse |
+| Trees used | 768–1,780 per dimension (cap 5,000 never reached) |
+| Retrained best LightGBM, validation / test MAE | 0.16312 / 0.16396 |
+| Tuned MLP, validation / test MAE | **0.15412 / 0.15631** |
+| LightGBM beats the MLP? | **no** (5.8% worse on validation, worse on all 12 dimensions) |
+
+The 20-minute study is shorter than the 55-minute v1.0 LightGBM search (best 0.16266 in 24 trials), so its
+best value is slightly higher; the conclusion is the same. See `docs/model_v1_1.md` for all v1.1 experiments.

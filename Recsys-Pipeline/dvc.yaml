@@ -1,0 +1,28 @@
+# DVC stage of the recsys datasets (step 5.1). Inputs are Data-Pipeline outputs (never changed here).
+# Reproduce without touching the upstream stages:
+#   PATH="$PWD/.venv/bin:$PATH" ../Data-Pipeline/.venv/bin/dvc repro --single-item dvc.yaml:prepare_data
+stages:
+  prepare_data:
+    cmd: python -m vibespace_recsys prepare-data
+    deps:
+      - src/vibespace_recsys/data.py
+      - ../Data-Pipeline/data/raw/movielens
+      - ../Data-Pipeline/data/processed/movies_clean.parquet
+      - ../Data-Pipeline/data/processed/movie_dna_labels.parquet
+      - ../Data-Pipeline/data/processed/plot_embeddings.npy
+      - ../Data-Pipeline/data/processed/plot_embeddings_index.parquet
+    params:
+      - configs/recsys_config.yaml:
+          - random_seed
+          - data
+          - ranker.ranker_val_user_share
+          - bias.non_english_share_threshold
+    outs:
+      - data/interactions_train.parquet
+      - data/interactions_val.parquet
+      - data/interactions_test.parquet
+      - data/users.parquet
+      - data/movies_features.parquet
+    metrics:
+      - data/data_summary.json:
+          cache: false

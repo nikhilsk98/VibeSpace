@@ -6,7 +6,7 @@ region: us-east1
 window_days: 7              # read the last N days of request logs
 max_log_entries: 20000      # cap on log entries read per run
 min_requests: 200           # minimum /predict requests before drift is judged
-exclude_simulations: [smoke]  # smoke-test requests are never monitoring data
+exclude_simulations: [smoke, canary]  # smoke-test and canary-probe requests are never monitoring data
 
 drift:
   drifted_share: 0.30       # Evidently: share of drifted input features (each tested at p < 0.05)

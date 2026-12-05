@@ -130,3 +130,18 @@ def test_startup_loads_everything(settings, monkeypatch: pytest.MonkeyPatch, log
     with TestClient(create_app(log=JsonLogger(stream=log_buffer))) as client:
         assert client.get("/health").status_code == 200
     assert any(line.get("event") == "startup" for line in log_lines(log_buffer))
+
+
+def test_fault_injection_is_off_by_default(client: TestClient) -> None:
+    assert all(client.get("/moods").status_code == 200 for _ in range(5))
+
+
+def test_fault_injection_fails_after_warmup(services: Services, log_buffer: io.StringIO) -> None:
+    services.settings.fault_rate = 0.5
+    services.settings.fault_after_requests = 2
+    with TestClient(create_app(services=services, log=JsonLogger(stream=log_buffer))) as client:
+        codes = [client.get("/moods").status_code for _ in range(6)]
+        assert client.get("/health").status_code == 200
+    assert codes == [200, 200, 200, 500, 200, 500]
+    errors = [line for line in log_lines(log_buffer) if line.get("error", {}).get("type") == "injected_fault"]
+    assert len(errors) == 2

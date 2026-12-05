@@ -1,0 +1,25 @@
+{
+  "results": {
+    "encode_user": {
+      "p50_ms": 0.039874998037703335,
+      "p95_ms": 0.04091604860150255,
+      "target_p95_ms": 5.0,
+      "passed": true
+    },
+    "top_k_62k": {
+      "p50_ms": 0.4844369977945462,
+      "p95_ms": 0.6066621452191611,
+      "target_p95_ms": 20.0,
+      "passed": true
+    },
+    "features_and_score_200": {
+      "p50_ms": 1.1069374995713588,
+      "p95_ms": 1.1478962496767053,
+      "target_p95_ms": 30.0,
+      "passed": true
+    }
+  },
+  "n_movies_top_k": 62000,
+  "candidates": 200,
+  "repeats": 500
+}

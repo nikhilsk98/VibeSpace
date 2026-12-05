@@ -6,9 +6,12 @@ Events and where they go:
 |------------------------|--------------------------------------------|-------------------------------------------|
 | ``deployed``           | New model deployed: <version>              | deploy.yml moved 100% traffic             |
 | ``rolled_back``        | Deployment rolled back: <reason>           | smoke test failed, traffic kept           |
+| ``canary_rolled_back`` | Canary rolled back: <reason>               | canary breach, traffic back on stable     |
 | ``deploy_failed``      | Deployment failed: <reason>                | first deploy failed / pipeline error      |
 | ``drift_detected``     | Drift/decay detected: <reasons>            | monitor decision is drift or decay        |
 | ``retraining_triggered`` | Retraining triggered: <reasons>          | monitor.yml dispatched model-train.yml    |
+| ``recsys_quality_drop`` | Recsys quality drop: <reasons>            | like-rate / NDCG drop or feature drift    |
+| ``recsys_retraining_triggered`` | Recsys retraining triggered: <reasons> | monitor.yml dispatched recsys-train.yml |
 
 Issues are opened by the workflows with ``GITHUB_TOKEN`` (repository watchers get an email). Slack is optional:
 :func:`send_slack` is a no-op unless a webhook URL is given (secret ``SLACK_WEBHOOK_URL``).
@@ -33,7 +36,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-EVENTS = ("deployed", "rolled_back", "deploy_failed", "drift_detected", "retraining_triggered")
+EVENTS = (
+    "deployed",
+    "rolled_back",
+    "canary_rolled_back",
+    "deploy_failed",
+    "drift_detected",
+    "retraining_triggered",
+    "recsys_quality_drop",
+    "recsys_retraining_triggered",
+)
+RECSYS_EVENTS = ("recsys_quality_drop", "recsys_retraining_triggered")
 MAX_TITLE = 120
 
 
@@ -59,7 +72,7 @@ def build_issue(event: str, context: dict[str, Any]) -> tuple[str, str]:
     run_url = context.get("run_url")
     lines: list[str] = []
 
-    if event in ("deployed", "rolled_back", "deploy_failed"):
+    if event in ("deployed", "rolled_back", "canary_rolled_back", "deploy_failed"):
         version = status.get("model_version") or "unknown"
         if event == "deployed":
             title = f"New model deployed: {version}"
@@ -69,6 +82,12 @@ def build_issue(event: str, context: dict[str, Any]) -> tuple[str, str]:
             lines.append(
                 f"The new revision for model **{version}** failed the smoke test, so it received **no traffic**. "
                 f"The service keeps serving the previous revision `{status.get('previous_revision')}`."
+            )
+        elif event == "canary_rolled_back":
+            title = f"Canary rolled back: {status.get('reason') or 'canary breach'}"
+            lines.append(
+                f"The canary for model **{version}** breached a threshold, so traffic went back to the stable "
+                f"revision `{status.get('previous_revision')}` (100%). The failed revision keeps 0% traffic."
             )
         else:
             title = f"Deployment failed: {status.get('reason') or 'see the workflow run'}"
@@ -88,6 +107,45 @@ def build_issue(event: str, context: dict[str, Any]) -> tuple[str, str]:
         if isinstance(smoke, dict) and smoke.get("checks"):
             lines += ["", "Smoke test:", ""]
             lines += [f"- {'✅' if c['passed'] else '❌'} {c['check']}: {c['detail']}" for c in smoke["checks"]]
+        canary = status.get("canary") or {}
+        if isinstance(canary, dict) and canary.get("steps"):
+            lines += ["", f"Canary steps (Cloud Monitoring {canary.get('monitoring')}):", ""]
+            for step in canary["steps"]:
+                probes = step.get("probes") or {}
+                breaches = "; ".join(step.get("breaches") or []) or "healthy"
+                lines.append(
+                    f"- {step.get('percent')}%: {probes.get('errors')}/{probes.get('requests')} probe 5xx, {breaches}"
+                )
+    elif event in RECSYS_EVENTS:
+        reasons = _reasons(decision)
+        joined = "; ".join(reasons) or str(decision.get("decision"))
+        title = (
+            f"Recsys retraining triggered: {joined}"
+            if event == "recsys_retraining_triggered"
+            else f"Recsys quality drop: {joined}"
+        )
+        cur, base = decision.get("current") or {}, decision.get("baseline") or {}
+        lines.append(
+            f"The daily recommender monitor decided **{decision.get('decision')}** "
+            f"({cur.get('swipes', 0)} swipes since {decision.get('window_start')} vs {base.get('swipes', 0)} "
+            f"in the baseline window from {decision.get('baseline_start')})."
+        )
+        lines += ["", "Reasons:", ""] + [f"- {r}" for r in reasons]
+        lines += [
+            "",
+            "| metric | current | baseline |",
+            "|---|---|---|",
+            f"| like-rate | {cur.get('like_rate')} | {base.get('like_rate')} |",
+            f"| online NDCG@10 | {cur.get('ndcg')} | {base.get('ndcg')} |",
+        ]
+        per_model = cur.get("per_model") or {}
+        if per_model:
+            lines += ["", "| retriever + ranker | swipes | like-rate |", "|---|---|---|"]
+            lines += [f"| `{k}` | {v['swipes']} | {v['like_rate']} |" for k, v in sorted(per_model.items())]
+        if event == "recsys_retraining_triggered":
+            lines += ["", "`recsys-train.yml` was dispatched (two-tower + ranker, promoted only through its gates)."]
+        if context.get("train_run"):
+            lines.append(f"\nTraining run: {context['train_run']}")
     else:
         reasons = _reasons(decision)
         kind = decision.get("decision", "drift")
@@ -163,9 +221,12 @@ def _read_json(path: str | None) -> dict[str, Any]:
 
 def event_for_status(status: dict[str, Any]) -> str | None:
     """Notification event for a deploy status (None for skipped / dry runs)."""
-    return {"deployed": "deployed", "rolled_back": "rolled_back", "failed": "deploy_failed"}.get(
-        str(status.get("status"))
-    )
+    return {
+        "deployed": "deployed",
+        "rolled_back": "rolled_back",
+        "canary_rolled_back": "canary_rolled_back",
+        "failed": "deploy_failed",
+    }.get(str(status.get("status")))
 
 
 def main(argv: list[str] | None = None, opener: Opener | None = None) -> int:

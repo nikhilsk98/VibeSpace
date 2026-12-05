@@ -5,6 +5,8 @@ Examples::
     python -m scripts.run_pipeline all --sample-size 200
     python -m scripts.run_pipeline clean
     python -m scripts.run_pipeline all --skip dvc_version --stage genome
+    python -m scripts.run_pipeline fetch_tmdb_catalog build_catalog_full encode_catalog_full \\
+        validate_catalog_full --catalog full
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run VibeSpace data pipeline steps outside Airflow.")
     parser.add_argument("steps", nargs="+", help=f"'all' or any of: {', '.join(STEP_NAMES)}")
     parser.add_argument("--stage", choices=["genome", "rest", "all"], help="TMDB stage (default: TMDB_STAGE env)")
+    parser.add_argument("--catalog", choices=["genome", "full"],
+                        help="'full' also builds the full catalog (default: CATALOG env, else genome)")
     parser.add_argument("--sample-size", type=int, help="Run on N movies only (0 = all)")
     parser.add_argument("--no-cache", action="store_true", help="Ignore TMDB / embedding caches")
     parser.add_argument("--skip", nargs="*", default=[], help="Steps to skip when running 'all'")
@@ -38,6 +42,8 @@ def build_context(args: argparse.Namespace) -> dict[str, Any]:
     params: dict[str, Any] = {}
     if args.stage:
         params["tmdb_stage"] = args.stage
+    if args.catalog:
+        params["catalog"] = args.catalog
     if args.sample_size is not None:
         params["sample_size"] = args.sample_size or None
     if args.no_cache:

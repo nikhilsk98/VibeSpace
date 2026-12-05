@@ -1,0 +1,89 @@
+# Frontend deploy to Firebase Hosting (site vibespace-app, project vibespace-mlops):
+#   - pull request -> preview channel pr-<number> (expires after 7 days), URL posted as a PR comment
+#   - push to main  -> production (live channel)
+# Login through Workload Identity Federation (no keys). Build-time config comes from repository variables
+# (VITE_API_BASE_URL, VITE_FIREBASE_*: public client values). Hosting deploys are skipped, with a notice, until
+# the repository variable FIREBASE_HOSTING_ENABLED is "true" (set once Firebase is enabled on the project).
+name: frontend-deploy
+
+on:
+  pull_request:
+    paths:
+      - "Frontend/**"
+      - ".github/workflows/frontend-deploy.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Frontend/**"
+      - ".github/workflows/frontend-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: frontend-deploy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # fork PRs get no OIDC token; they are covered by frontend-ci
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    env:
+      ENABLED: ${{ vars.FIREBASE_HOSTING_ENABLED == 'true' }}
+      CHANNEL: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'live' }}
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: Frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Build with production config
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://vibespace-api-jx7ktsdmqa-ue.a.run.app' }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN || 'vibespace-mlops.firebaseapp.com' }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID || 'vibespace-mlops' }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+        run: npm run build
+      - name: Hosting not enabled yet
+        if: ${{ env.ENABLED != 'true' }}
+        run: echo "::notice::Skipping the Firebase Hosting deploy (repository variable FIREBASE_HOSTING_ENABLED is not 'true')."
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: ${{ env.ENABLED == 'true' && !env.ACT }}
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Deploy preview channel
+        id: preview
+        if: ${{ env.ENABLED == 'true' && env.CHANNEL != 'live' && !env.ACT }}
+        run: |
+          npx firebase hosting:channel:deploy "$CHANNEL" --project vibespace-mlops --only vibespace-app \
+            --expires 7d --json > channel.json
+          url=$(node -e 'const r=require("./channel.json").result;console.log(Object.values(r)[0].url)')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Preview: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment the preview URL on the PR
+        if: ${{ steps.preview.outputs.url && !env.ACT }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.preview.outputs.url }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          body="Frontend preview (expires in 7 days): $URL"
+          gh pr comment "$PR" --body "$body" --edit-last || gh pr comment "$PR" --body "$body"
+      - name: Deploy production
+        if: ${{ env.ENABLED == 'true' && env.CHANNEL == 'live' && !env.ACT }}
+        run: |
+          npx firebase deploy --only hosting:vibespace-app --project vibespace-mlops --non-interactive
+          echo "### Production: https://vibespace-app.web.app" >> "$GITHUB_STEP_SUMMARY"

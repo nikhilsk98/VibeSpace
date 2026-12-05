@@ -133,6 +133,29 @@ def test_record_and_summary(tmp_path: Path) -> None:
     assert json.loads(status_file.read_text())["smoke"] == "inline text"
 
 
+def test_canary_record_and_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    canary = tmp_path / "canary.json"
+    canary.write_text(
+        json.dumps(
+            {
+                "status": "rolled_back",
+                "monitoring": "enabled",
+                "steps": [
+                    {"percent": 10, "probes": {"requests": 40, "errors": 0, "p95_ms": 120.4}, "breaches": []},
+                    {"percent": 50, "probes": {"requests": 40, "errors": 9, "p95_ms": None}, "breaches": ["5xx"]},
+                ],
+            }
+        )
+    )
+    status_file = tmp_path / "last_deploy.json"
+    args = ["record", "--file", str(status_file), "--status", "canary_rolled_back", "--canary", str(canary)]
+    assert helpers.main(args) == 0
+    assert "canary" not in json.loads(capsys.readouterr().out)
+    text = helpers.summary_markdown(json.loads(status_file.read_text()))
+    assert "↩️ canary_rolled_back" in text and "### Canary (rolled_back, Cloud Monitoring enabled)" in text
+    assert "| 10% | 40 | 0 | 120 | none |" in text and "| 50% | 40 | 9 |  | 5xx |" in text
+
+
 def test_cli_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     assert helpers.main(["champion-changed", "--champion", "v2", "--deployed", "v1"]) == 0
     assert capsys.readouterr().out.strip() == "true"

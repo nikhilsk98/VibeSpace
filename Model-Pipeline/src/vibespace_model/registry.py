@@ -230,6 +230,14 @@ class Backend(ABC):
     def list_keys(self, prefix: str) -> list[str]:
         """Keys starting with ``prefix``."""
 
+    def upload_file(self, key: str, path: Path) -> None:
+        """Store a binary file under ``key`` in the bucket (v1.1: catalog DNA parquet)."""
+        raise NotImplementedError(f"{type(self).__name__} cannot store binary objects")
+
+    def download_file(self, key: str, dest: Path) -> Path:
+        """Copy the object ``key`` to ``dest`` (raises :class:`RegistryError` when missing)."""
+        raise NotImplementedError(f"{type(self).__name__} cannot read binary objects")
+
 
 class LocalBackend(Backend):
     """Filesystem stand-in for GCP.
@@ -298,6 +306,20 @@ class LocalBackend(Backend):
 
     def delete_text(self, key: str) -> None:
         (self.root / "bucket" / key).unlink(missing_ok=True)
+
+    def upload_file(self, key: str, path: Path) -> None:
+        target = self.root / "bucket" / key
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + ".tmp")
+        shutil.copy2(path, tmp)
+        tmp.replace(target)
+
+    def download_file(self, key: str, dest: Path) -> Path:
+        source = self.root / "bucket" / key
+        if not source.is_file():
+            raise RegistryError(f"{key} not found in {self.description}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        return Path(shutil.copy2(source, dest))
 
     def list_keys(self, prefix: str) -> list[str]:
         base = self.root / "bucket"
@@ -443,6 +465,14 @@ class GcpBackend(Backend):
     def delete_text(self, key: str) -> None:
         self._run(["storage", "rm", self._url(key)], check=False)
 
+    def upload_file(self, key: str, path: Path) -> None:
+        self._run(["storage", "cp", str(path), self._url(key)])
+
+    def download_file(self, key: str, dest: Path) -> Path:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        self._run(["storage", "cp", self._url(key), str(dest)])
+        return dest
+
     def list_keys(self, prefix: str) -> list[str]:
         result = self._run(["storage", "ls", self._url(prefix)], check=False)
         if result.returncode != 0:
@@ -453,6 +483,50 @@ class GcpBackend(Backend):
             for line in result.stdout.splitlines()
             if line.strip().startswith(base) and not line.strip().endswith("/")
         )
+
+
+class ReadOnlyBackend(Backend):
+    """Wraps a backend and refuses every write: dry runs read the real champion through it (audit F14)."""
+
+    def __init__(self, inner: Backend) -> None:
+        self.inner = inner
+        self.description = f"read-only {inner.description}"
+
+    def _refuse(self, what: str) -> None:
+        raise RegistryError(f"{what} refused: {self.description} is read-only")
+
+    def upload_bundle(self, version: str, files: list[Path], package: str | None = None) -> None:
+        self._refuse(f"upload of {version}")
+
+    def download_bundle(self, version: str, dest: Path, package: str | None = None) -> list[Path]:
+        return self.inner.download_bundle(version, dest, package)
+
+    def delete_bundle(self, version: str, package: str | None = None) -> None:
+        self._refuse(f"delete of {version}")
+
+    def bundle_exists(self, version: str, package: str | None = None) -> bool:
+        return self.inner.bundle_exists(version, package)
+
+    def list_bundles(self, package: str | None = None) -> list[str]:
+        return self.inner.list_bundles(package)
+
+    def read_text(self, key: str) -> str | None:
+        return self.inner.read_text(key)
+
+    def write_text(self, key: str, text: str) -> None:
+        self._refuse(f"write of {key}")
+
+    def delete_text(self, key: str) -> None:
+        self._refuse(f"delete of {key}")
+
+    def list_keys(self, prefix: str) -> list[str]:
+        return self.inner.list_keys(prefix)
+
+    def upload_file(self, key: str, path: Path) -> None:
+        self._refuse(f"upload of {key}")
+
+    def download_file(self, key: str, dest: Path) -> Path:
+        return self.inner.download_file(key, dest)
 
 
 # ---------------------------------------------------------------------------- registry
@@ -646,6 +720,42 @@ class ModelRegistry:
         existing = self.backend.read_text(HISTORY_KEY) or ""
         line = json.dumps(entry, default=str)
         self.backend.write_text(HISTORY_KEY, existing + line + "\n")
+
+
+def sync_champion(source: ModelRegistry, target: ModelRegistry) -> dict[str, Any] | None:
+    """Mirror ``source``'s champion pointer (and its verified bundle) into ``target``.
+
+    Used by dry runs: ``source`` is the real registry behind a :class:`ReadOnlyBackend`, ``target`` the local
+    dry-run folder, so the promotion rule compares the candidate with the **real** champion while nothing
+    is written to GCP. With no champion in ``source`` the target's pointer is removed (first-model case).
+    """
+    champion = source.get_champion()
+    if champion is None:
+        target.backend.delete_text(CHAMPION_KEY)
+        return None
+    version = champion["version"]
+    if target.locate(version) is None:
+        where = source.locate(version)
+        if where is None:
+            raise RegistryError(f"champion {version} is not in {source.backend.description}")
+        package = source.champion_package if where == "protected" else None
+        with tempfile.TemporaryDirectory() as tmp:
+            files = source.backend.download_bundle(version, Path(tmp), package)
+            archive = next((f for f in files if f.name == f"{version}.tar.gz"), None)
+            checksum = next((f for f in files if f.name == f"{version}.tar.gz.sha256"), None)
+            if archive is None or checksum is None:
+                raise ChecksumError(f"champion {version} is missing its archive or checksum file")
+            verify_archive(archive, checksum)
+            target.backend.upload_bundle(version, [archive, checksum], target.champion_package)
+    meta = source.version_meta(version)
+    if meta:
+        target.backend.write_text(
+            f"{CHAMPIONS_PREFIX}{version}.json", json.dumps(meta, indent=2, default=str)
+        )
+    mirrored = {**champion, "mirrored_from": source.backend.description, "mirrored_at": utc_now()}
+    target.backend.write_text(CHAMPION_KEY, json.dumps(mirrored, indent=2, default=str))
+    LOGGER.info("Dry run: champion %s mirrored read-only from %s", version, source.backend.description)
+    return mirrored
 
 
 def is_test_entry(entry: dict[str, Any]) -> bool:

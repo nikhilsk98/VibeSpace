@@ -1,4 +1,5 @@
-# Movie DNA training pipeline: train (tuned params, no Optuna) -> validation gate -> bias gate -> promote.
+# Movie DNA training pipeline: train (tuned params, no Optuna) -> validation gate -> bias gate -> promote
+# -> (new champion only) full-catalog Movie DNA + catalog/current.json (contract C2).
 #
 # Google Cloud access is keyless (Workload Identity Federation) through two repository variables:
 #   GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT        (see Model-Pipeline/docs/ci_setup_for_later.md)
@@ -72,7 +73,7 @@ jobs:
               echo "DRY_RUN=true"
               echo "USE_FIXTURES=true"
               echo "FIXTURE_DIR=${fixture}"
-              echo "CI_ARGS=--config ${fixture}/Model-Pipeline/configs/model_config.yaml --skip-hash-check --sample-size 200 --dry-run"
+              echo "CI_ARGS=--config ${fixture}/Model-Pipeline/configs/model_config.yaml --skip-hash-check --sample-size 200 --dry-run --champion-source local"
             } >> "$GITHUB_ENV"
           else
             dry=""
@@ -159,6 +160,26 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2086
           python -m vibespace_model.cli ci-run --ci-step promote ${CI_ARGS} --out "${CI_OUT}"
+
+      - name: Full-catalog Movie DNA (only when a new champion was promoted)
+        id: catalog
+        run: |
+          set -euo pipefail
+          event="$(python -c 'import json, sys; print(json.load(open(sys.argv[1])).get("event", ""))' "${CI_OUT}/state.json")"
+          if [[ "${event}" != "promoted" ]]; then
+            echo "No new champion (${event}): catalog DNA left unchanged"
+            exit 0
+          fi
+          # the full catalog (contract C1) when it is present, otherwise the genome-stage catalog
+          catalog_args=""
+          full="../Data-Pipeline/data/processed/catalog_full"
+          if [[ -f "${full}/movies_catalog.parquet" ]]; then
+            catalog_args="--catalog ${full}/movies_catalog.parquet --embeddings ${full}/plot_embeddings.npy --index ${full}/plot_embeddings_index.parquet"
+          fi
+          # the promote step already mirrored the champion, so the catalog uses the registry's own pointer
+          # shellcheck disable=SC2086
+          python -m vibespace_model.cli predict-catalog ${CI_ARGS} ${catalog_args} --champion-source local \
+            --publish --out "${CI_OUT}/catalog_dna.parquet" | tee "${CI_OUT}/catalog_dna.json"
 
       - name: Flag a not-promoted result (warning annotation, job stays green)
         if: success()

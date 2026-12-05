@@ -24,7 +24,9 @@ def default_bundle(cfg: ModelConfig, args: argparse.Namespace) -> Path:
 
 def run(command: str, cfg: ModelConfig, args: argparse.Namespace) -> dict[str, Any]:
     """Execute one registry command and return a JSON-serialisable result."""
-    registry = build_registry(cfg, dry_run=args.dry_run)
+    registry = build_registry(
+        cfg, dry_run=args.dry_run, champion_source=getattr(args, "champion_source", None)
+    )
     if command == "champion":
         return {
             "backend": registry.backend.description,

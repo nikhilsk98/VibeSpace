@@ -25,12 +25,15 @@ from vibespace_model.features import FeatureBuilder
 from vibespace_model.models import DnaModel, create_model
 from vibespace_model.registry import (
     DEFAULT_CHAMPION_PACKAGE,
+    Backend,
     GcpBackend,
     LocalBackend,
     ModelRegistry,
+    ReadOnlyBackend,
     RegistryError,
     create_bundle,
     make_version,
+    sync_champion,
 )
 from vibespace_model.select import GateResult, load_bundle, validation_gate
 from vibespace_model.train import Prepared
@@ -92,20 +95,46 @@ class Decision:
 # ---------------------------------------------------------------------------- registry construction
 
 
-def build_registry(cfg: ModelConfig, dry_run: bool = False) -> ModelRegistry:
-    """GCP registry from ``cfg.registry``, or a local folder when ``dry_run`` is set."""
+def gcp_backend(cfg: ModelConfig) -> GcpBackend:
+    """The real registry backend from ``cfg.registry``."""
+    reg = cfg.registry
+    return GcpBackend(reg["project"], reg["location"], reg["repository"], reg["package"], reg["bucket"])
+
+
+def build_registry(
+    cfg: ModelConfig,
+    dry_run: bool = False,
+    champion_source: str | None = None,
+    source_backend: Backend | None = None,
+) -> ModelRegistry:
+    """GCP registry from ``cfg.registry``, or a local folder when ``dry_run`` is set.
+
+    Dry runs mirror the **real** champion pointer and bundle into the local folder first (read-only access,
+    audit F14), so the promotion rule is exercised against the actual champion. ``champion_source="local"``
+    (or ``registry.dry_run_champion_source: local``) keeps the old behaviour: the local folder's own
+    champion, used by ``act`` runs without Google Cloud credentials. ``source_backend`` replaces the real
+    registry (tests).
+    """
     reg = cfg.registry
     champions = reg.get("champion_package", DEFAULT_CHAMPION_PACKAGE)
-    if dry_run:
-        backend = LocalBackend(
+    if not dry_run:
+        return ModelRegistry(gcp_backend(cfg), champion_package=champions)
+    local = ModelRegistry(
+        LocalBackend(
             cfg.root / reg.get("dry_run_dir", "artifacts/registry-dry-run"),
             package=reg.get("package", "movie-dna"),
-        )
-        return ModelRegistry(backend, champion_package=champions)
-    return ModelRegistry(
-        GcpBackend(reg["project"], reg["location"], reg["repository"], reg["package"], reg["bucket"]),
+        ),
         champion_package=champions,
     )
+    source = champion_source or reg.get("dry_run_champion_source", "registry")
+    if source not in ("registry", "local"):
+        raise RegistryError(f"champion source must be 'registry' or 'local', got '{source}'")
+    if source == "registry":
+        remote = ModelRegistry(
+            ReadOnlyBackend(source_backend or gcp_backend(cfg)), champion_package=champions
+        )
+        sync_champion(remote, local)
+    return local
 
 
 # ---------------------------------------------------------------------------- evaluation

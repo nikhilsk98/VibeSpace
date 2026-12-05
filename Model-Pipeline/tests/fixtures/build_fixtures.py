@@ -248,6 +248,9 @@ def model_config(root: Path) -> dict[str, Any]:
             "images_repository": "fixture-images",
             "promotion_tolerance": 0.002,
             "dry_run_dir": str(root / "Model-Pipeline" / "artifacts" / "registry-dry-run"),
+            # tests stay offline: dry runs use the local folder's champion unless a test injects a fake
+            # "real" registry (tests/test_dry_run_champion.py)
+            "dry_run_champion_source": "local",
         },
         "ci": {
             "family": "mlp",

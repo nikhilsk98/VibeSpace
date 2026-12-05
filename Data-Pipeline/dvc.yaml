@@ -1,8 +1,11 @@
 # DVC pipeline for the VibeSpace data pipeline.
 # Stages mirror the Airflow DAG. Airflow runs the steps and its final task
 # records the outputs with `dvc commit` + `dvc push`; `dvc repro` reproduces
-# the same stages without Airflow. Caches and history folders use
-# `persist: true` so a re-run does not delete them first.
+# the same stages without Airflow. Caches, history folders and Parquet / NumPy
+# tables use `persist: true` so a re-run does not delete them first: the writers
+# in scripts/io_utils.py keep an existing file whose content is unchanged, so a
+# re-run from cache leaves the bytes (and these dvc.lock hashes) identical on
+# every platform.
 stages:
   download_movielens:
     cmd: python -m scripts.run_pipeline download_movielens
@@ -20,7 +23,8 @@ stages:
     outs:
       - data/raw/tmdb:
           persist: true
-      - data/interim/tmdb_selection.parquet
+      - data/interim/tmdb_selection.parquet:
+          persist: true
       - data/interim/fetch_tmdb_summary.json
 
   build_tmdb_table:
@@ -30,8 +34,10 @@ stages:
       - data/raw/tmdb
       - data/interim/tmdb_selection.parquet
     outs:
-      - data/interim/tmdb_movies.parquet
-      - data/interim/tmdb_quarantine.parquet
+      - data/interim/tmdb_movies.parquet:
+          persist: true
+      - data/interim/tmdb_quarantine.parquet:
+          persist: true
       - data/interim/tmdb_quarantine_files
       - data/interim/build_tmdb_table_summary.json
 
@@ -54,8 +60,10 @@ stages:
       - data/interim/tmdb_movies.parquet
       - data/metrics/validation_raw.json
     outs:
-      - data/interim/joined.parquet
-      - data/interim/join_quarantine.parquet
+      - data/interim/joined.parquet:
+          persist: true
+      - data/interim/join_quarantine.parquet:
+          persist: true
       - data/interim/join_stats.json
 
   clean:
@@ -64,8 +72,10 @@ stages:
       - scripts/clean.py
       - data/interim/joined.parquet
     outs:
-      - data/processed/movies_clean.parquet
-      - data/processed/clean_quarantine.parquet
+      - data/processed/movies_clean.parquet:
+          persist: true
+      - data/processed/clean_quarantine.parquet:
+          persist: true
       - data/processed/clean_summary.json
 
   build_dna_labels:
@@ -76,7 +86,8 @@ stages:
       - configs/movie_dna_mapping_v1.yaml
       - data/raw/movielens
     outs:
-      - data/processed/movie_dna_labels.parquet
+      - data/processed/movie_dna_labels.parquet:
+          persist: true
       - data/processed/dna_labels_summary.json
       - reports/dna_sanity_report.md:
           cache: false
@@ -87,8 +98,10 @@ stages:
       - scripts/encode_plots.py
       - data/processed/movies_clean.parquet
     outs:
-      - data/processed/plot_embeddings.npy
-      - data/processed/plot_embeddings_index.parquet
+      - data/processed/plot_embeddings.npy:
+          persist: true
+      - data/processed/plot_embeddings_index.parquet:
+          persist: true
       - data/processed/encode_plots_summary.json
       - data/cache/embeddings:
           persist: true
@@ -128,8 +141,6 @@ stages:
       - data/metrics/stats_current.json
     outs:
       - data/metrics/anomalies_current.json
-      - data/metrics/anomalies:
-          persist: true
 
   bias_slicing:
     cmd: python -m scripts.run_pipeline bias_slicing
@@ -143,4 +154,78 @@ stages:
     outs:
       - data/metrics/bias
       - reports/bias_report.md:
+          cache: false
+
+  # ---- Full catalog (contract C1) --------------------------------------------
+  # Separate outputs under catalog_full/; the genome-stage outputs above are only
+  # read (to check that the genome rows and vectors are identical), never written.
+  fetch_tmdb_catalog:
+    cmd: python -m scripts.run_pipeline fetch_tmdb_catalog --catalog full
+    deps:
+      - scripts/acquire_tmdb.py
+      - scripts/catalog_full.py
+      - data/raw/movielens
+    outs:
+      - data/raw/tmdb_catalog:
+          persist: true
+      - data/interim/catalog_full/tmdb_selection.parquet:
+          persist: true
+      - data/interim/catalog_full/fetch_tmdb_summary.json
+
+  build_catalog_full:
+    cmd: python -m scripts.run_pipeline build_catalog_full --catalog full
+    deps:
+      - scripts/catalog_full.py
+      - scripts/build_tmdb_table.py
+      - scripts/join_ids.py
+      - scripts/clean.py
+      - data/raw/movielens
+      - data/raw/tmdb
+      - data/raw/tmdb_catalog
+      - data/interim/catalog_full/tmdb_selection.parquet
+      - data/processed/movies_clean.parquet
+    outs:
+      - data/processed/catalog_full/movies_catalog.parquet:
+          persist: true
+      - data/interim/catalog_full/catalog_quarantine.parquet:
+          persist: true
+      - data/interim/catalog_full/catalog_summary.json
+
+  encode_catalog_full:
+    cmd: python -m scripts.run_pipeline encode_catalog_full --catalog full
+    deps:
+      - scripts/catalog_full.py
+      - scripts/encode_plots.py
+      - data/processed/catalog_full/movies_catalog.parquet
+      - data/processed/plot_embeddings.npy
+      - data/processed/plot_embeddings_index.parquet
+      - data/cache/embeddings
+    outs:
+      - data/processed/catalog_full/plot_embeddings.npy:
+          persist: true
+      - data/processed/catalog_full/plot_embeddings_index.parquet:
+          persist: true
+      - data/interim/catalog_full/encode_summary.json
+      - data/cache/embeddings_catalog_full:
+          persist: true
+
+  validate_catalog_full:
+    cmd: python -m scripts.run_pipeline validate_catalog_full --catalog full
+    deps:
+      - scripts/catalog_full.py
+      - scripts/gx_suites.py
+      - scripts/validate.py
+      - scripts/generate_stats.py
+      - scripts/anomalies.py
+      - scripts/bias_slicing.py
+      - data/processed/catalog_full/movies_catalog.parquet
+      - data/processed/catalog_full/plot_embeddings.npy
+      - data/processed/catalog_full/plot_embeddings_index.parquet
+      - data/interim/catalog_full/catalog_summary.json
+      - data/interim/catalog_full/encode_summary.json
+      - data/interim/catalog_full/fetch_tmdb_summary.json
+      - data/processed/movies_clean.parquet
+    outs:
+      - data/metrics/catalog_full
+      - reports/catalog_full_report.md:
           cache: false

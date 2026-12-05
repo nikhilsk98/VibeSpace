@@ -142,7 +142,14 @@ def summary_markdown(status: dict[str, Any]) -> str:
     """GitHub job summary for a deployment status."""
     if not status:
         return "## VibeSpace deployment\n\nThe workflow stopped before a deployment status was recorded.\n"
-    icon = {"deployed": "✅", "rolled_back": "↩️", "failed": "❌", "skipped": "⏭️", "dry_run": "📝"}
+    icon = {
+        "deployed": "✅",
+        "rolled_back": "↩️",
+        "canary_rolled_back": "↩️",
+        "failed": "❌",
+        "skipped": "⏭️",
+        "dry_run": "📝",
+    }
     lines = [
         f"## VibeSpace deployment: {icon.get(str(status.get('status')), '')} {status.get('status')}",
         "",
@@ -168,6 +175,22 @@ def summary_markdown(status: dict[str, Any]) -> str:
             lines.append(f"| {check['check']} | {'pass' if check['passed'] else 'FAIL'} | {check['detail']} |")
         if smoke.get("latency_ms"):
             lines += ["", "Latency (ms): " + ", ".join(f"{k} {v}" for k, v in smoke["latency_ms"].items())]
+    canary = status.get("canary")
+    if isinstance(canary, dict) and canary.get("steps"):
+        lines += [
+            "",
+            f"### Canary ({canary.get('status')}, Cloud Monitoring {canary.get('monitoring')})",
+            "",
+            "| traffic | probe requests | probe 5xx | probe p95 ms | breaches |",
+            "|---|---|---|---|---|",
+        ]
+        for step in canary["steps"]:
+            probes = step.get("probes") or {}
+            p95 = probes.get("p95_ms")
+            lines.append(
+                f"| {step.get('percent')}% | {probes.get('requests')} | {probes.get('errors')} | "
+                f"{'' if p95 is None else round(p95)} | {'; '.join(step.get('breaches') or []) or 'none'} |"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -198,7 +221,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--file", required=True)
     p = sub.add_parser("record")
     p.add_argument("--file", required=True)
-    p.add_argument("--status", required=True, choices=["deployed", "rolled_back", "failed", "dry_run", "skipped"])
+    p.add_argument(
+        "--status",
+        required=True,
+        choices=["deployed", "rolled_back", "canary_rolled_back", "failed", "dry_run", "skipped"],
+    )
     for name in (
         "version",
         "revision",
@@ -208,6 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         "image",
         "reason",
         "smoke",
+        "canary",
     ):
         p.add_argument(f"--{name}", default=None)
     args = parser.parse_args(argv)
@@ -245,8 +273,9 @@ def main(argv: list[str] | None = None) -> int:
         image=args.image,
         reason=args.reason,
         smoke=_smoke_detail(args.smoke),
+        canary=_smoke_detail(args.canary),
     )
-    print(json.dumps({k: v for k, v in status.items() if k != "smoke"}))
+    print(json.dumps({k: v for k, v in status.items() if k not in ("smoke", "canary")}))
     return 0
 
 
