@@ -18,14 +18,19 @@ def test_safe_run_id():
 
 def test_record_step_merges_steps(tmp_path):
     t = datetime(2026, 1, 1, tzinfo=UTC)
-    run_log.record_step(tmp_path, "r/1", "a", started_at=t, duration_seconds=1.23456, status="success",
-                        details={"n": 1})
+    run_log.record_step(
+        tmp_path, "r/1", "a", started_at=t, duration_seconds=1.23456, status="success", details={"n": 1}
+    )
     path = run_log.record_step(tmp_path, "r/1", "b", started_at=t, duration_seconds=2, status="failed")
     assert path == tmp_path / "runs" / "r_1.json"
     log = run_log.read_run_log(tmp_path, "r/1")
     assert log["run_id"] == "r/1" and set(log["steps"]) == {"a", "b"}
-    assert log["steps"]["a"] == {"started_at": "2026-01-01T00:00:00+00:00", "duration_seconds": 1.235,
-                                 "status": "success", "details": {"n": 1}}
+    assert log["steps"]["a"] == {
+        "started_at": "2026-01-01T00:00:00+00:00",
+        "duration_seconds": 1.235,
+        "status": "success",
+        "details": {"n": 1},
+    }
     assert run_log.read_run_log(tmp_path, "missing") is None
 
 

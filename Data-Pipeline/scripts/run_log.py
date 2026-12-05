@@ -49,8 +49,16 @@ def _locked(path: Path) -> Iterator[None]:
             fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
-def record_step(logs_dir: Path, run_id: str | None, step: str, *, started_at: datetime,
-                duration_seconds: float, status: str, details: Any = None) -> Path:
+def record_step(
+    logs_dir: Path,
+    run_id: str | None,
+    step: str,
+    *,
+    started_at: datetime,
+    duration_seconds: float,
+    status: str,
+    details: Any = None,
+) -> Path:
     """Add (or replace) the entry of ``step`` in the run's log file and return its path."""
     path = run_log_path(logs_dir, run_id)
     with _locked(path):
