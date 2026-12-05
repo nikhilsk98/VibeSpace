@@ -1,0 +1,12 @@
+# Tuned parameters written by `vibespace-recsys tune` (Optuna TPE, seed 42); CI trains with these.
+# two_tower: empty on purpose. The best 64-d trial of the 6-epoch search (validation Recall@100 0.4541 after
+# 6 epochs) reached 0.4555 after full training, below the defaults in recsys_config.yaml (0.4622), so the
+# defaults are kept. The full study is in reports/tuning/two_tower_tuning.json.
+ranker:
+  bagging_fraction: 0.8649
+  feature_fraction: 0.8653
+  lambdarank_truncation_level: 47
+  learning_rate: 0.03585
+  min_data_in_leaf: 237
+  num_leaves: 28
+two_tower: {}

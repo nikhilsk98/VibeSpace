@@ -1,0 +1,73 @@
+{
+  "ratings_total": 25000095,
+  "ratings_on_catalog_movies": 24624290,
+  "eligible_users": 124265,
+  "sampled_users": 30000,
+  "interactions": {
+    "train": 4550753,
+    "val": 568798,
+    "test": 568798
+  },
+  "likes": {
+    "train": 2336039,
+    "val": 266074,
+    "test": 269836
+  },
+  "dislikes": {
+    "train": 775343,
+    "val": 108257,
+    "test": 107839
+  },
+  "movies_with_interactions": 13666,
+  "catalog": {
+    "catalog": "genome",
+    "dna_source": "labels",
+    "catalog_rows": 13666,
+    "dropped_no_embedding": 0,
+    "movies_without_dna": 0,
+    "catalog_movies": 13666
+  },
+  "split_checks": {
+    "users_checked": 30000,
+    "boundary_timestamp_ties": 5574
+  },
+  "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+  "history_groups": {
+    "heavy": 9988,
+    "light": 10075,
+    "medium": 9937
+  },
+  "language_groups": {
+    "english": 28164,
+    "international": 1836
+  },
+  "ranker_split": {
+    "ranker_train": 24035,
+    "ranker_val": 5965
+  },
+  "settings": {
+    "catalog": "genome",
+    "dna_source": "labels",
+    "like_threshold": 4.0,
+    "dislike_threshold": 2.5,
+    "min_likes": 20,
+    "sample_users": 30000,
+    "test_fraction": 0.1,
+    "val_fraction": 0.1,
+    "min_holdout": 2
+  },
+  "seed": 42,
+  "inputs": {
+    "catalog": "genome",
+    "dna_source": "labels",
+    "ratings_dvc_md5": "9d63a5be2c367eac7addf17a1d383ac6.dir",
+    "genome_inputs_md5": {
+      "data/processed/movies_clean.parquet": "2a2e7097ef7c8ba4f429349ca9067706",
+      "data/processed/movie_dna_labels.parquet": "ac419d82fd6f60128b46da2580dbfaf5",
+      "data/processed/plot_embeddings.npy": "67727ce8bdcf92620cb8cdffbb5bfb06",
+      "data/processed/plot_embeddings_index.parquet": "aab2f99eb838a4abe623af59a8ffb2d6"
+    },
+    "genome_inputs_match_dvc_lock": true,
+    "data_version_id": "bf96741de7350a05"
+  }
+}
