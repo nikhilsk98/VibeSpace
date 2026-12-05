@@ -11,10 +11,11 @@ import { ApiError } from "@/api/client";
 import { Icon, PlayIcon } from "@/components/Icons";
 import { LaptopHeader } from "@/components/Layout";
 import { ErrorState, Skeleton } from "@/components/States";
+import { YearAvailability } from "@/components/MovieRow";
 import { LAPTOP, REDUCED_MOTION, useMedia } from "@/hooks/useMedia";
 import { useSaved } from "@/hooks/useSaved";
 import { useYouTube } from "@/hooks/useYouTube";
-import { clock, initials, moviePath, movieIdOf, runtimeText, yearAvailability } from "@/lib/format";
+import { clock, initials, moviePath, movieIdOf, runtimeText } from "@/lib/format";
 import { shareLink, shareToast } from "@/lib/share";
 import { youtubeWatchUrl } from "@/lib/youtube";
 import { getApi } from "@/services";
@@ -315,7 +316,9 @@ function Body({ movie, laptop, onClose }: { movie: MovieDetails; laptop: boolean
                 <span>{c.match_percent}%</span>
               </b>
               <strong>{c.title}</strong>
-              <small>{yearAvailability(c)}</small>
+              <small>
+                <YearAvailability movie={c} />
+              </small>
             </Link>
           ))}
         </div>

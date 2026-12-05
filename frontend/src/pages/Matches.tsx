@@ -1,12 +1,285 @@
-import { Frame } from "@/components/Layout";
+/**
+ * Page 7: Matches. Tonight: tonight's match pinned on top, then what you liked (hearts) and super-liked (stars), and
+ * movies you've seen but not rated yet. Saved (signed in): saved for later and past matches; guests are asked to sign in.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { useId, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { AvailabilityLine } from "@/components/AvailabilityLine";
+import { Icon } from "@/components/Icons";
+import { Frame, LaptopHeader, Who, Wordmark } from "@/components/Layout";
+import { MovieRow } from "@/components/MovieRow";
+import { Empty, ErrorState, Skeleton } from "@/components/States";
+import { LAPTOP, useMedia } from "@/hooks/useMedia";
+import { useSaved } from "@/hooks/useSaved";
+import { moviePath, shortDate } from "@/lib/format";
+import { moodsText } from "@/lib/moods";
+import { getApi } from "@/services";
+import { useAuth } from "@/store/auth";
+import { useSession } from "@/store/session";
+import { useUi } from "@/store/ui";
+
+type Tab = "tonight" | "saved";
+
+function Liked({ superliked }: { superliked: boolean }) {
+  return (
+    <span className="k" style={{ color: superliked ? "var(--second)" : "var(--main)", display: "flex" }}>
+      <Icon name={superliked ? "star" : "heart"} filled />
+      <span className="sr-only">{superliked ? "Super liked" : "Liked"}</span>
+    </span>
+  );
+}
+
+function Tonight() {
+  const match = useSession((s) => s.match);
+  const swipes = useSession((s) => s.swipes);
+  const seen = useSession((s) => s.seen);
+  const liked = swipes.filter((s) => s.action === "like" || s.action === "superlike").reverse();
+  const later = seen
+    .filter((x) => x.rating === null)
+    .map((x) => swipes.find((s) => s.id === x.id)?.card)
+    .filter((c) => c !== undefined);
+  if (!match && !liked.length && !later.length) {
+    return (
+      <Empty title="Nothing yet tonight">
+        <span>Swipe a few trailers and the movies you like show up here.</span>
+        <Link to="/swipe" className="cta" style={{ width: "auto", padding: "0 22px" }}>
+          Start swiping
+        </Link>
+      </Empty>
+    );
+  }
+  return (
+    <>
+      {match ? (
+        <Link to={moviePath(match.result.movie)} className="pin">
+          <span className="ps">
+            {match.result.movie.poster_url ? <img src={match.result.movie.poster_url} alt="" /> : null}
+          </span>
+          <div>
+            <small>TONIGHT&apos;S MATCH</small>
+            <strong>{match.result.movie.title}</strong>
+            <p>
+              {moodsText(match.moods)} ·{" "}
+              <AvailabilityLine
+                result={{
+                  availability_text:
+                    match.result.movie.availability_summary.charAt(0).toUpperCase() +
+                    match.result.movie.availability_summary.slice(1),
+                  movie: match.result.movie,
+                }}
+              />
+            </p>
+          </div>
+          <b>{match.result.match_percent}%</b>
+        </Link>
+      ) : null}
+      {liked.length ? (
+        <>
+          <h2 className="when">You liked tonight</h2>
+          <ul className="lst">
+            {liked.map((s) => (
+              <MovieRow
+                key={s.id}
+                movie={s.card}
+                icon={<Liked superliked={s.action === "superlike"} />}
+                percent={s.card.match_percent}
+              />
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {later.length ? (
+        <>
+          <h2 className="when">Seen it, rate when you&apos;re ready</h2>
+          <ul className="lst">
+            {later.map((c) => (
+              <MovieRow
+                key={c.id}
+                movie={c}
+                action={
+                  <button type="button" className="ghost2 rate" onClick={() => useUi.getState().openSeen(c)}>
+                    Rate
+                  </button>
+                }
+              />
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function Saved() {
+  const uid = useAuth((s) => s.user?.uid ?? null);
+  const saved = useSaved();
+  const history = useQuery({
+    queryKey: ["history", uid],
+    queryFn: () => getApi().history(),
+    enabled: !!uid,
+    staleTime: 60_000,
+  });
+  if (!uid) {
+    return (
+      <Empty title="Nothing saved in guest mode">
+        <span>Sign in to keep your matches, super likes and saved movies from every visit.</span>
+        <button
+          type="button"
+          className="cta"
+          style={{ width: "auto", padding: "0 22px", marginTop: 6 }}
+          onClick={() => useUi.getState().openSignIn()}
+        >
+          Sign in
+        </button>
+      </Empty>
+    );
+  }
+  if (saved.list.isError || history.isError) {
+    return (
+      <ErrorState
+        title="Something went wrong"
+        message="We couldn't load your saved movies."
+        onRetry={() => {
+          void saved.list.refetch();
+          void history.refetch();
+        }}
+      />
+    );
+  }
+  if (saved.list.isPending || history.isPending) {
+    return (
+      <div aria-busy="true" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} style={{ height: 56, borderRadius: 10 }} />
+        ))}
+      </div>
+    );
+  }
+  const items = saved.list.data?.items ?? [];
+  const past = history.data?.items ?? [];
+  if (!items.length && !past.length) {
+    return (
+      <Empty title="Nothing saved yet">
+        <span>Super likes and movies you save show up here, with your past matches.</span>
+      </Empty>
+    );
+  }
+  return (
+    <>
+      {items.length ? (
+        <>
+          <h2 className="when">Saved for later</h2>
+          <ul className="lst">
+            {items.map((i) => (
+              <MovieRow
+                key={i.movie.id}
+                movie={i.movie}
+                icon={i.source === "superlike" ? <Liked superliked /> : undefined}
+                percent={i.movie.match_percent}
+              />
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {past.length ? (
+        <>
+          <h2 className="when">Past matches</h2>
+          <ul className="lst">
+            {past.map((m) => (
+              <MovieRow
+                key={m.id}
+                movie={m.movie}
+                note={`${shortDate(m.matched_at)} · ${moodsText(m.moods)}`}
+                percent={m.match_percent}
+              />
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </>
+  );
+}
 
 export default function Matches() {
+  const laptop = useMedia(LAPTOP);
+  const signedIn = useAuth((s) => !!s.user);
+  const [tab, setTab] = useState<Tab>("tonight");
+  const id = useId();
+  const tabs = (
+    <div
+      className="seg"
+      role="tablist"
+      aria-label="Matches sections"
+      style={laptop ? { width: 240 } : undefined}
+    >
+      {(["tonight", "saved"] as const).map((t) => (
+        <button
+          key={t}
+          type="button"
+          role="tab"
+          id={`${id}-${t}`}
+          aria-selected={tab === t}
+          aria-controls={`${id}-panel`}
+          tabIndex={tab === t ? 0 : -1}
+          onClick={() => setTab(t)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const next = t === "tonight" ? "saved" : "tonight";
+              setTab(next);
+              document.getElementById(`${id}-${next}`)?.focus();
+            }
+          }}
+        >
+          {t === "tonight" ? "Tonight" : "Saved"}
+        </button>
+      ))}
+    </div>
+  );
+  const banner: ReactNode =
+    !signedIn && tab === "tonight" ? (
+      <div className="gbanner">
+        <span>You&apos;re in guest mode. Sign in to keep these after you leave.</span>
+        <button type="button" onClick={() => useUi.getState().openSignIn()}>
+          Sign in
+        </button>
+      </div>
+    ) : null;
+  const panel = (
+    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} className="mlist">
+      {tab === "tonight" ? <Tonight /> : <Saved />}
+    </div>
+  );
   return (
-    <Frame>
-      <div className="page">
-        <h1 className="h" style={{ fontSize: 26 }}>
-          Matches
-        </h1>
+    <Frame header={<LaptopHeader right={<Who guest="pill" />} />}>
+      <div
+        className="page"
+        style={
+          laptop ? { maxWidth: 900, margin: "0 auto", width: "100%", paddingTop: 30, gap: 14 } : { gap: 12 }
+        }
+      >
+        <div className="bar phone-only">
+          <Wordmark />
+          <Who guest="pill" />
+        </div>
+        {laptop ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+            <h1 className="h" style={{ fontSize: 30 }}>
+              Matches
+            </h1>
+            {tabs}
+          </div>
+        ) : (
+          <>
+            <h1 className="h" style={{ fontSize: 26, marginTop: 2 }}>
+              Matches
+            </h1>
+            {tabs}
+          </>
+        )}
+        {banner}
+        {panel}
       </div>
     </Frame>
   );

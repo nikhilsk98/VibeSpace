@@ -10,9 +10,9 @@ import { Frame, LaptopHeader, Who, Wordmark } from "@/components/Layout";
 import { MeterBar, MeterSheet } from "@/components/MeterSheet";
 import { MeterRing } from "@/components/Ring";
 import { Empty, ErrorState, Skeleton } from "@/components/States";
+import { YearAvailability } from "@/components/MovieRow";
 import { LAPTOP, useMedia } from "@/hooks/useMedia";
 import { useSwipeController } from "@/hooks/useSwipe";
-import { yearAvailability } from "@/lib/format";
 import { feelingLabel, moodLabel, moodsText } from "@/lib/moods";
 import { getApi } from "@/services";
 import { retry, useDeck } from "@/store/deck";
@@ -64,7 +64,9 @@ function LikedList({ swipes }: { swipes: SwipeRecord[] }) {
           </span>
           <div>
             <strong>{s.card.title}</strong>
-            <small>{yearAvailability(s.card)}</small>
+            <small>
+              <YearAvailability movie={s.card} />
+            </small>
           </div>
           <span
             style={{ color: s.action === "superlike" ? "var(--second)" : "var(--main)", display: "flex" }}
