@@ -101,7 +101,7 @@ class DetailsStore:
         self.facts: dict[int, CardFacts] = {}
         self.by_slug: dict[str, int] = {}
         self.version: str | None = None
-        self._checked = 0.0
+        self._checked = float("-inf")  # the first check always runs, however recently the machine booted
         self._lock = asyncio.Lock()
 
     def __len__(self) -> int:

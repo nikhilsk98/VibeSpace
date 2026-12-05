@@ -204,6 +204,10 @@ async def test_firebase_verifier_maps_errors() -> None:
         assert err.value.status == 401 and message in err.value.message and "WWW-Authenticate" in err.value.headers
     again = FirebaseVerifier("vibespace-test", app_name="vibespace-test-verifier")  # reuses the initialised app
     assert again.app is verifier.app
+    # the same name for another project gets its own app (an earlier verifier must not decide the project)
+    other = FirebaseVerifier("vibespace-other", app_name="vibespace-test-verifier")
+    assert other.app is not verifier.app and other.app.project_id == "vibespace-other"
+    assert FirebaseVerifier("vibespace-other", app_name="vibespace-test-verifier").app is other.app
     with pytest.raises(ValueError, match="FIREBASE_PROJECT_ID"):
         FirebaseVerifier(None)
     assert auth_module.AuthUser("x") == auth_module.AuthUser("x", claims={"a": 1})

@@ -373,3 +373,12 @@ def test_csp_adds_the_local_auth_emulator_only_when_asked() -> None:
     assert "http://127.0.0.1:9099" in build_csp(["http://127.0.0.1:9099"]).split("connect-src")[1].split(";")[0]
     assert "http://127.0.0.1:9099" in build_csp(["http://127.0.0.1:9099"]).split("frame-src")[1].split(";")[0]
     assert "9099" not in build_csp()
+
+
+async def test_first_details_check_runs_right_after_boot(svc: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The details snapshot loads on first use even when time.monotonic() is still small (a fresh machine)."""
+    import app.api.details as details_module
+
+    monkeypatch.setattr(details_module.time, "monotonic", lambda: 5.0)
+    await svc.details.fresh()
+    assert svc.details.version is not None and svc.details.get(2) is not None

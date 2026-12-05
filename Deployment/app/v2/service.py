@@ -94,7 +94,8 @@ class V2Services:
     started: bool = field(init=False, default=False)
     catalog: Catalog = field(init=False)
     pipeline: RecommendationPipeline = field(init=False)
-    _catalog_checked: float = field(init=False, default=0.0)
+    # -inf: the first check always runs (time.monotonic() starts near 0 on a freshly booted machine)
+    _catalog_checked: float = field(init=False, default=float("-inf"))
     _catalog_lock: asyncio.Lock = field(init=False, default_factory=asyncio.Lock)
 
     def __post_init__(self) -> None:

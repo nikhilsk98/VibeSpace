@@ -507,3 +507,15 @@ def test_unknown_query_parameters_are_rejected(api: TestClient) -> None:
     assert res.json()["error"]["details"] == [{"loc": ["query", "pagesize"], "msg": "unknown query parameter"}]
     assert api.get("/v2/me/likes?page_size=5", headers=ALICE).status_code == 200
     assert api.get("/v2/moods?x=1").status_code == 422
+
+
+async def test_first_catalog_check_runs_right_after_boot(
+    v2: V2Services, repo: MemoryRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """time.monotonic() starts near 0 on a freshly booted machine (CI runners): the first check must still run."""
+    import app.v2.service as service_module
+
+    monkeypatch.setattr(service_module.time, "monotonic", lambda: 5.0)
+    assert len(v2.catalog) == 0  # not started
+    catalog = await v2.fresh_catalog()
+    assert catalog.version == repo.catalog_version and len(catalog) > 0
