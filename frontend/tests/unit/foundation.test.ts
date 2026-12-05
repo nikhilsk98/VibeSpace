@@ -86,7 +86,7 @@ describe("API client", () => {
     const paths = calls.map(([u, i]) => `${i.method} ${u}`);
     expect(paths).toContain("POST /api/movies/12-a%20b");
     expect(paths).toContain("DELETE /api/saved/5");
-    expect(paths).toContain("GET /api/providers?region=US");
+    expect(paths).toContain("GET /api/providers");
     expect(paths).toContain("POST /api/seen");
     expect(calls.find(([u]) => u === "/api/events")?.[1].keepalive).toBe(true);
     expect((calls.find(([u]) => u === "/api/me")?.[1].headers as Record<string, string>).Authorization).toBe(

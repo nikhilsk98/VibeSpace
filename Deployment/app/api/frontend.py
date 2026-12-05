@@ -32,10 +32,12 @@ API_PREFIXES = (
     "/metrics",
 )
 FIREBASE_FRAMES = "https://*.firebaseapp.com https://*.web.app https://accounts.google.com"
+YOUTUBE_FRAMES = "https://www.youtube-nocookie.com https://www.youtube.com"
 
 
 def build_csp(extra_connect: Sequence[str] = ()) -> str:
-    """The page's Content-Security-Policy; ``extra_connect`` adds origins (the local Auth emulator, never prod)."""
+    """The page's Content-Security-Policy. ``extra_connect`` adds origins to connect-src and frame-src: the local Auth
+    emulator (its sign-in helper runs in an iframe), never set in production."""
     connect = " ".join(
         [
             "'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
@@ -48,7 +50,7 @@ def build_csp(extra_connect: Sequence[str] = ()) -> str:
             "default-src 'self'",
             "script-src 'self' https://www.youtube.com https://s.ytimg.com https://apis.google.com "
             "https://www.gstatic.com",
-            f"frame-src https://www.youtube-nocookie.com https://www.youtube.com {FIREBASE_FRAMES}",
+            " ".join(["frame-src", YOUTUBE_FRAMES, FIREBASE_FRAMES, *extra_connect]),
             "img-src 'self' data: blob: https://image.tmdb.org https://i.ytimg.com https://lh3.googleusercontent.com",
             f"connect-src {connect}",
             "style-src 'self' 'unsafe-inline'",

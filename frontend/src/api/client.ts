@@ -131,7 +131,7 @@ export function createApiClient(baseUrl = "", getToken: TokenProvider = async ()
   return {
     config: () => call("GET", "/api/config"),
     moods: () => call("GET", "/api/moods"),
-    services: () => call("GET", "/api/providers?region=US"),
+    services: () => call("GET", "/api/providers"),
     posters: () => call("GET", "/api/landing/posters"),
     recommendations: (body) => call("POST", "/api/recommendations", body),
     match: (body) => call("POST", "/api/match", body),

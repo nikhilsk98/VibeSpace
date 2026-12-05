@@ -26,6 +26,8 @@ export interface TonightMatch {
   result: MatchResponse;
   moods: MoodId[];
   at: number;
+  /** likes + super likes when it was computed (more likes since then = compute again) */
+  likes?: number;
 }
 
 /** A session ends after this long without a swipe (a new evening starts fresh). */

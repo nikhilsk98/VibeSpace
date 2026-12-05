@@ -361,3 +361,5 @@ def test_csp_adds_the_local_auth_emulator_only_when_asked() -> None:
     assert "127.0.0.1:9099" not in CSP
     assert "connect-src 'self'" in build_csp(["http://127.0.0.1:9099"])
     assert "http://127.0.0.1:9099" in build_csp(["http://127.0.0.1:9099"]).split("connect-src")[1].split(";")[0]
+    assert "http://127.0.0.1:9099" in build_csp(["http://127.0.0.1:9099"]).split("frame-src")[1].split(";")[0]
+    assert "9099" not in build_csp()
