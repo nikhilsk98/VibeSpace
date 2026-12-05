@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VibeSpace: app flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--main:#6B93FF;--second:#C4B5FD;--bg:#03050C;--text:#A6AAB5;--muted:#62656E;--btntext:#000;--hi:#AFC4FF;--title:#C9CDD6;
+--glow:rgba(107,147,255,.16);--line:rgba(107,147,255,.2);--panel:#070B18;--panel2:#0C1224;--page:#0E0F12;--ptext:#E6E7EB;--pmuted:#9C9FA8;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--page:#0E0F12;--ptext:#E6E7EB;--pmuted:#9C9FA8}}
+:root[data-theme="dark"]{--page:#0E0F12;--ptext:#E6E7EB;--pmuted:#9C9FA8}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ptext);font-family:Manrope,system-ui,sans-serif;line-height:1.4}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--main);outline-offset:3px}
+.wrap{max-width:1500px;margin:0 auto;padding:32px 24px 60px}
+.wrap>h1{margin:0;font-size:clamp(24px,3vw,34px);font-weight:800}
+.wrap>p{margin:6px 0 0;color:var(--pmuted);max-width:66ch}
+section.pg{margin-top:40px}
+section.pg h2{margin:0;font-size:21px;font-weight:800;display:flex;align-items:center;gap:10px}
+.status{font-size:12px;font-weight:800;border-radius:999px;padding:4px 10px}
+.status.final{background:rgba(107,147,255,.18);color:var(--hi)}
+.status.draft{background:#2A2B31;color:var(--pmuted)}
+section.pg>p{margin:6px 0 0;color:var(--pmuted);max-width:70ch}
+.row{display:flex;gap:28px;overflow-x:auto;padding:22px 6px 10px}
+figure{margin:0;flex:none;width:375px;display:flex;flex-direction:column;gap:12px}
+figcaption b{display:block;font-size:16px;color:var(--ptext)}
+figcaption{color:var(--pmuted);font-size:14px}
+
+.phone{width:375px;height:790px;border-radius:46px;border:10px solid #050506;background:var(--bg);color:var(--text);position:relative;overflow:hidden;box-shadow:0 28px 56px rgba(0,0,0,.5)}
+.layer{position:absolute;inset:0}
+.ui{position:absolute;inset:0;padding:22px 22px 26px;display:flex;flex-direction:column;z-index:2}
+.bar{display:flex;justify-content:space-between;align-items:center;height:40px;flex:none}
+.wm{font-size:19px;font-weight:800;letter-spacing:-.5px;color:var(--text)}.wm span{color:var(--main)}
+.signin{background:rgba(3,5,12,.6);border:1px solid var(--line);border-radius:999px;color:var(--text);font-weight:700;font-size:12px;padding:7px 12px}
+.h{margin:0;font-weight:800;letter-spacing:-1px;line-height:1.05;color:var(--title)}
+.cta{height:44px;border:0;border-radius:999px;background:var(--main);color:var(--btntext);font-weight:800;font-size:14px;width:100%;box-shadow:0 10px 30px rgba(107,147,255,.3);flex:none}
+.note{margin:10px 0 0;text-align:center;font-size:12px;color:var(--muted)}
+.note b{color:var(--text);font-weight:700}
+
+/* page 1 walls */
+.wall{display:grid;gap:8px;padding:0 8px}
+.col{display:flex;flex-direction:column;gap:8px;animation:up 46s linear infinite}
+.col.d{animation-direction:reverse;animation-duration:54s}
+@keyframes up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+.tile{position:relative;overflow:hidden;border:1px solid rgba(107,147,255,.12)}
+.wallA{grid-template-columns:repeat(3,1fr);opacity:.85}
+.wallA .tile{height:160px;border-radius:12px;background:radial-gradient(ellipse 100% 70% at 50% 20%,var(--c),transparent 75%),#060912}
+.wallA .tile span{position:absolute;left:8px;bottom:8px;right:8px;font-size:11px;font-weight:700;color:rgba(166,170,181,.65)}
+.wallB{grid-template-columns:repeat(2,1fr);gap:10px;padding:0 10px}
+.wallB .tile{height:250px;border-radius:14px;background:var(--art);filter:saturate(.55) blur(1px) brightness(.8);transition:filter .9s,box-shadow .9s,transform .9s}
+.wallB .tile::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(40,70,170,.42),rgba(3,5,12,.7));transition:opacity .9s}
+.wallB .tile span{position:absolute;left:12px;right:12px;bottom:12px;z-index:1;font-size:19px;font-weight:800;letter-spacing:-.5px;line-height:1.05;color:rgba(230,232,240,.5);transition:color .9s}
+.wallB .tile i{position:absolute;top:10px;right:10px;z-index:1;font-style:normal;font-size:11px;font-weight:800;color:#fff;background:rgba(0,0,0,.55);border-radius:99px;padding:4px 8px;opacity:0;transition:opacity .9s}
+.wallB .tile.lit{filter:none;box-shadow:0 0 0 1px rgba(107,147,255,.65),0 0 34px rgba(107,147,255,.45);transform:scale(1.02)}
+.wallB .tile.lit::after{opacity:.25}.wallB .tile.lit span{color:#fff}.wallB .tile.lit i{opacity:1}
+.fade{background:linear-gradient(180deg,rgba(3,5,12,.6) 0%,rgba(3,5,12,.15) 24%,rgba(3,5,12,.2) 40%,rgba(3,5,12,.94) 64%,var(--bg) 78%);z-index:1;pointer-events:none}
+
+/* page 2 */
+.pill{font-size:11.5px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:6px 11px;background:var(--panel)}
+.moodgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mood{--mc:var(--main)}
+.mood{position:relative;overflow:hidden;height:40px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--mc) 28%,transparent);background:radial-gradient(circle at 15% 0%,color-mix(in srgb,var(--mc) 24%,transparent),transparent 62%),var(--panel);color:var(--text);font-weight:700;font-size:13.5px;transition:box-shadow .3s,border-color .3s,background .3s,color .3s}
+.mood[aria-pressed="true"]{background:radial-gradient(circle at 30% 0%,color-mix(in srgb,var(--mc) 48%,transparent),transparent 78%),#0A0F20;border-color:var(--mc);color:#EEF0F5;box-shadow:0 0 24px color-mix(in srgb,var(--mc) 38%,transparent)}
+.mood[aria-pressed="true"]::after{content:"✓";position:absolute;top:6px;right:11px;font-size:12px;color:var(--mc)}
+.nowrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:-4px}
+.nowrow[hidden]{display:none}
+.nowrow button{flex:none;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text);font-weight:700;font-size:12.5px}
+.nowrow button[aria-pressed="true"]{border-color:var(--main);color:var(--main);background:rgba(107,147,255,.1)}
+/* page 4 details */
+.dsc{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;padding:0 18px 22px;display:flex;flex-direction:column;gap:12px}
+.dsc::-webkit-scrollbar{display:none}
+.dhero{position:relative;height:262px;margin:0 -18px;flex:none;background:radial-gradient(ellipse 90% 70% at 50% 25%,rgba(107,147,255,.26),rgba(107,147,255,.05) 60%,transparent 80%),#03040A;overflow:hidden}
+.dhero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:130px;background:linear-gradient(transparent,var(--bg))}
+.dhero .gh{position:absolute;top:22%;left:-4%;font-weight:800;font-size:104px;color:rgba(107,147,255,.06);transform:rotate(-6deg)}
+.dhero .pt{top:34%}
+.prog{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.prog i{flex:1;height:3px;border-radius:9px;background:rgba(255,255,255,.15);position:relative;overflow:hidden}
+.prog i::after{content:"";position:absolute;inset:0 60% 0 0;background:var(--main)}
+.prog span{font-size:10.5px;font-weight:700;color:#C9CDD6}
+.dctl{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;z-index:2}
+.dctl span{display:flex;gap:7px}
+.rb{width:32px;height:32px;border-radius:99px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);color:#D4D7DE;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.rb svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.dover{position:absolute;left:18px;right:18px;bottom:10px;z-index:2;display:flex;flex-direction:column;gap:6px}
+.dover h3{margin:0;font-size:28px;font-weight:800;letter-spacing:-.8px;line-height:1;color:var(--title)}
+.ghost2{height:38px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--text);font-weight:700;font-size:13px}
+.dh{margin:4px 0 0;font-size:12.5px;font-weight:800;color:var(--muted)}
+.rts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.rt{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:1px}
+.rt b{font-size:19px;font-weight:800;color:var(--title)}.rt.me{border-color:rgba(107,147,255,.55);background:rgba(107,147,255,.06)}.rt.me b{color:var(--main)}
+.dbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:7px;font-size:13px}
+.minis{display:flex;flex-wrap:wrap;gap:5px}.minis span{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.dtxt{margin:0;font-size:13px;line-height:1.5}
+.credits{font-size:12.5px;display:flex;flex-direction:column;gap:2px}.credits span span{color:var(--muted)}
+.crow{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none}
+.per{width:64px;flex:none;text-align:center;font-size:11px;line-height:1.25}
+.per i{width:52px;height:52px;border-radius:99px;margin:0 auto 5px;background:var(--panel2);border:1px solid var(--line);color:var(--hi);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:12px}
+.per small{display:block;color:var(--muted)}
+.wr{display:grid;grid-template-columns:44px minmax(0,1fr);gap:6px;align-items:start;font-size:12px;font-weight:800}
+.lgs{display:flex;flex-wrap:wrap;gap:9px}
+.lgt{width:46px;text-align:center;font-size:9.5px;color:var(--muted);font-weight:500}
+.lgt b{position:relative;display:flex;width:42px;height:42px;border-radius:11px;background:var(--panel2);border:1px solid var(--line);align-items:center;justify-content:center;font-size:9.5px;line-height:1.1;color:var(--text);font-weight:800;margin:0 auto 3px}
+.lgt.mine b{border-color:var(--main);box-shadow:0 0 12px rgba(107,147,255,.3)}
+.lgt.mine b::after{content:"\2713";position:absolute;top:-5px;right:-5px;width:15px;height:15px;border-radius:99px;background:var(--main);color:#000;font-size:9px;display:flex;align-items:center;justify-content:center}
+.more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mp{font-size:12px}.mp strong{display:block;font-size:13px;color:var(--title)}.mp small{color:var(--muted);font-size:11px}
+.mp b{position:relative;display:block;height:124px;border-radius:12px;margin-bottom:6px;border:1px solid var(--line);background:radial-gradient(ellipse 90% 60% at 50% 15%,rgba(107,147,255,.22),transparent 70%),var(--panel2)}
+.mp b span{position:absolute;left:7px;bottom:7px;background:rgba(0,0,0,.7);border:1px solid rgba(107,147,255,.4);border-radius:99px;padding:2px 8px;font-size:11px;font-weight:800;color:var(--main)}
+.facts{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.dsticky{position:absolute;top:0;left:0;right:0;z-index:5;height:50px;display:flex;align-items:center;gap:10px;padding:0 14px;background:rgba(3,5,12,.94);border-bottom:1px solid var(--line);transform:translateY(-100%);transition:transform .25s}
+.dsticky.show{transform:none}
+.dsticky div{flex:1}.dsticky strong{display:block;font-size:14px;color:var(--title)}.dsticky small{font-size:11px;font-weight:800;color:var(--main)}
+@media (prefers-reduced-motion: reduce){.dsticky{transition:none}}
+/* page 5 seen it */
+.s5card{position:absolute;left:22px;right:22px;top:76px;height:520px;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1.5px #9A9EA8;transform:translateY(110px) rotate(-2deg);background:radial-gradient(ellipse 90% 55% at 50% 18%,rgba(107,147,255,.18),transparent 75%),#03040A}
+.s5card .gh{position:absolute;top:18%;left:-4%;font-weight:800;font-size:90px;color:rgba(107,147,255,.06);transform:rotate(-6deg)}
+.s5card .st{position:absolute;top:44px;left:50%;transform:translateX(-50%) rotate(6deg);border:3px solid #9A9EA8;color:#9A9EA8;border-radius:8px;padding:0 10px;font-weight:800;font-size:24px;letter-spacing:1px;background:rgba(0,0,0,.45)}
+.s5scrim{position:absolute;inset:0;background:rgba(3,5,12,.7);z-index:3}
+.s5sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;background:#060A16;border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:10px 20px 22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 -20px 60px rgba(107,147,255,.1)}
+.s5head{display:flex;gap:12px;align-items:center}
+.s5poster{width:46px;height:64px;border-radius:8px;flex:none;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 20%,rgba(107,147,255,.3),transparent 70%),var(--panel2)}
+.s5head small{font-size:11px;font-weight:800;letter-spacing:1px;color:#9A9EA8}
+.s5head h3{margin:1px 0 0;font-size:20px;font-weight:800;letter-spacing:-.5px;color:var(--title)}
+.s5head p{margin:1px 0 0;font-size:13px}
+.s5btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.s5b{height:46px;border-radius:12px;font-weight:800;font-size:13.5px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px}
+.s5b svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.s5b.love{border:0;background:var(--main);color:#000}
+.s5b.nope{border:1.5px solid #E8857A;background:transparent;color:#E8857A}
+.s5help{margin:0;text-align:center;font-size:12px;color:var(--muted)}
+.s5later{align-self:center;background:none;border:0;color:var(--text);font-weight:700;font-size:13px;text-decoration:underline;text-underline-offset:3px;padding:6px}
+.s5done{margin:0;text-align:center;font-size:13px;font-weight:700;color:var(--main);min-height:18px}
+/* page 6 match */
+.m6top{text-align:center;margin-top:4px}
+.m6top small{font-size:10.5px;font-weight:800;letter-spacing:3px;color:var(--muted)}
+.m6top h3{margin:4px 0 0;font-size:27px;font-weight:800;letter-spacing:-.8px;color:var(--title)}
+.coll{position:relative;width:260px;height:132px;align-self:center;flex:none}
+.bub{position:absolute;top:0;width:124px;height:124px;border-radius:99px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;font-size:11px;font-weight:700;color:var(--muted);transition:transform .8s cubic-bezier(.2,.9,.3,1.2),opacity .5s}
+.bub b{font-size:15px;color:var(--title);line-height:1.15;padding:0 18px}
+.bub.you{left:0;border:2px solid var(--second);background:radial-gradient(circle at 50% 30%,rgba(196,181,253,.16),transparent 70%),var(--panel);transform:rotate(-8deg)}
+.bub.mov{right:0;border:2px solid var(--main);background:radial-gradient(circle at 50% 30%,rgba(107,147,255,.24),transparent 70%),var(--panel);transform:rotate(8deg)}
+.coll.pre .bub.you{transform:translateX(-150px) rotate(-30deg);opacity:0}
+.coll.pre .bub.mov{transform:translateX(150px) rotate(30deg);opacity:0}
+.pct6{position:absolute;left:50%;top:44px;transform:translateX(-50%) rotate(-5deg);background:var(--main);color:#000;font-weight:800;font-size:22px;padding:3px 12px;border-radius:999px;box-shadow:0 8px 24px rgba(107,147,255,.4);transition:transform .4s .7s,opacity .4s .7s}
+.coll.pre .pct6{transform:translateX(-50%) scale(.3);opacity:0}
+.rs{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.rs li{display:flex;gap:8px}.rs li::before{content:"\2713";color:var(--main);font-weight:800}
+.avail{display:flex;flex-direction:column;gap:5px}
+.avail small{font-size:11px;color:var(--muted)}
+.ru{display:flex;gap:10px}
+.ru div{flex:1;font-size:11px;color:var(--muted)}
+.ru b{display:block;height:84px;border-radius:10px;margin-bottom:5px;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 20%,rgba(107,147,255,.2),transparent 70%),var(--panel2);position:relative}
+.ru b span{position:absolute;left:5px;bottom:5px;font-size:10px;font-weight:800;color:var(--main);background:rgba(0,0,0,.7);border-radius:99px;padding:1px 6px}
+.ru strong{display:block;font-size:11.5px;color:var(--text)}
+.x6{width:30px;height:30px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--text);display:inline-flex;align-items:center;justify-content:center;padding:0}
+.x6 svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round}
+.replay{background:none;border:1px solid #2E3038;border-radius:999px;color:var(--ptext);font-weight:700;font-size:13px;padding:7px 14px;align-self:flex-start}
+@media (prefers-reduced-motion: reduce){.bub,.pct6{transition:none}}
+/* page 7 matches */
+.seg{display:grid;grid-template-columns:repeat(2,1fr);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{height:30px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-weight:700;font-size:12.5px}
+.seg button[aria-selected="true"]{background:rgba(107,147,255,.16);color:var(--main)}
+.gbanner[hidden]{display:none}
+.gbanner{display:flex;align-items:center;gap:10px;background:rgba(107,147,255,.07);border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:12px}
+.gbanner span{flex:1}
+.gbanner button{flex:none;height:30px;border-radius:999px;border:0;background:var(--main);color:#000;font-weight:800;font-size:12px;padding:0 12px}
+.pin{display:flex;gap:12px;align-items:center;border:1px solid rgba(107,147,255,.5);border-radius:14px;padding:10px;background:radial-gradient(ellipse at 0% 0%,rgba(107,147,255,.16),transparent 60%),var(--panel)}
+.pin .ps{width:52px;height:72px;border-radius:8px;flex:none;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 20%,rgba(107,147,255,.3),transparent 70%),var(--panel2)}
+.pin small{font-size:10.5px;font-weight:800;letter-spacing:1px;color:var(--main)}
+.pin strong{display:block;font-size:16px;color:var(--title)}
+.pin p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.pin b{margin-left:auto;font-size:18px;color:var(--main)}
+.lst{display:flex;flex-direction:column}
+.it{display:flex;gap:11px;align-items:center;padding:9px 0;border-bottom:1px solid rgba(107,147,255,.1);background:none;border-left:0;border-right:0;border-top:0;color:inherit;text-align:left;width:100%}
+.it .ps{width:40px;height:56px;border-radius:7px;flex:none;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 20%,rgba(107,147,255,.22),transparent 70%),var(--panel2)}
+.it div{flex:1;min-width:0}
+.it strong{display:block;font-size:14px;color:var(--title)}
+.it small{font-size:11.5px;color:var(--muted)}
+.it small .y{color:var(--main);font-weight:700}
+.it em{font-style:normal;font-size:13px;font-weight:800;color:var(--main)}
+.it svg{width:13px;height:13px;flex:none}
+.when{margin:10px 0 2px;font-size:11.5px;font-weight:800;color:var(--muted)}
+/* page 8 me */
+.phone.light{--bg:#F3F5FA;--text:#3C4250;--muted:#717784;--title:#151A26;--panel:#FFFFFF;--panel2:#E9EDF6;--line:rgba(74,116,240,.22);--main:#3F66E0;--hi:#3F66E0}
+.phone.light .tabs{background:#F3F5FA}
+.mesc{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:12px}
+.mesc::-webkit-scrollbar{display:none}
+.prof{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.av{width:44px;height:44px;border-radius:99px;flex:none;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:#fff;background:var(--main)}
+.av.g{background:var(--panel2);color:var(--muted)}
+.prof div{flex:1;min-width:0}.prof strong{display:block;font-size:15px;color:var(--title)}.prof small{font-size:12px;color:var(--muted)}
+.prof button{flex:none;height:32px;border:0;border-radius:999px;background:var(--main);color:#fff;font-weight:800;font-size:12px;padding:0 13px}
+.grp{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 12px}
+.grp h4{margin:8px 0 4px;font-size:11.5px;font-weight:800;color:var(--muted)}
+.rowm{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;border-top:1px solid var(--line);font-size:13.5px;color:var(--text)}
+.rowm:first-of-type{border-top:0}
+.seg3{display:grid;grid-template-columns:repeat(2,1fr);background:var(--panel2);border-radius:999px;padding:3px;width:130px}
+.seg3 button{height:26px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-weight:700;font-size:11.5px}
+.seg3 button[aria-pressed="true"]{background:var(--main);color:#fff}
+.sw{width:38px;height:22px;border-radius:99px;border:0;background:var(--panel2);position:relative;padding:0;flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:99px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s}
+.sw[aria-checked="true"]{background:var(--main)}.sw[aria-checked="true"]::after{left:19px}
+.svcs{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 10px}
+.svcs button{height:30px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text);font-weight:700;font-size:12px}
+.svcs button[aria-pressed="true"]{border-color:var(--main);color:var(--main);background:rgba(107,147,255,.1)}
+.svcs button[aria-pressed="true"]::before{content:"\2713  "}
+.linkrow{background:none;border:0;padding:0;width:100%;text-align:left;font:inherit;color:inherit;display:flex;justify-content:space-between;align-items:center;min-height:44px;border-top:1px solid var(--line);font-size:13.5px}
+.linkrow span:last-child{color:var(--muted)}
+.danger{color:#E8857A!important}
+@media (prefers-reduced-motion: reduce){.sw::after{transition:none}}
+/* how it works sheet */
+.hwscrim{position:absolute;inset:0;background:rgba(3,5,12,.7);z-index:6}
+.hw{position:absolute;left:0;right:0;bottom:0;z-index:7;background:var(--bg);border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:10px 20px 22px;display:flex;flex-direction:column;gap:12px;max-height:86%;overflow-y:auto;animation:rise .3s cubic-bezier(.2,.8,.3,1)}
+.hw[hidden],.hwscrim[hidden]{display:none}
+.hw h4{margin:4px 0 0;font-size:19px;font-weight:800;color:var(--title)}
+.steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+.steps li{display:flex;gap:12px;font-size:13px;line-height:1.45}
+.steps b{flex:none;width:26px;height:26px;border-radius:99px;background:rgba(107,147,255,.15);color:var(--main);display:flex;align-items:center;justify-content:center;font-size:12px}
+.steps strong{display:block;color:var(--title);font-size:13.5px}
+.gest{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:5px;font-size:12px;color:var(--muted)}
+.credit{margin:0;font-size:11px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+@media (prefers-reduced-motion: reduce){.hw{animation:none}}
+/* swipe tutorial */
+.tut{position:absolute;inset:0;z-index:8;background:rgba(3,5,12,.96);display:flex;flex-direction:column;align-items:center;padding:20px 22px 22px;gap:12px}
+.tut[hidden]{display:none}
+.tskip{align-self:flex-end;background:none;border:1px solid var(--line);border-radius:999px;color:var(--text);font-weight:700;font-size:12px;padding:6px 12px}
+.tstage{position:relative;width:310px;height:300px;margin-top:6px;flex:none}
+.tcard{position:absolute;left:78px;right:78px;top:24px;bottom:24px;border-radius:18px;border:1.5px solid var(--tc,rgba(107,147,255,.3));background:radial-gradient(ellipse 90% 55% at 50% 20%,rgba(107,147,255,.25),transparent 75%),#04060E;transition:transform .7s cubic-bezier(.3,.7,.4,1),border-color .4s;display:flex;align-items:flex-end;padding:12px}
+.tcard i{font-style:normal;font-size:15px;font-weight:800;color:var(--title)}
+.tcard .tst{position:absolute;top:40px;left:50%;transform:translateX(-50%) rotate(-10deg);border:3px solid var(--tc);color:var(--tc);border-radius:7px;padding:0 8px;font-weight:800;font-size:16px;white-space:nowrap;opacity:0;transition:opacity .3s;background:rgba(0,0,0,.4)}
+.tcard.go .tst{opacity:1}
+.tlab{position:absolute;font-size:11.5px;font-weight:800;color:var(--muted);transition:color .3s}
+.tlab.on{color:var(--tc2)}
+.tlab.r{right:0;top:50%;transform:translateY(-50%)}.tlab.l{left:0;top:50%;transform:translateY(-50%)}
+.tlab.u{top:0;left:50%;transform:translateX(-50%)}.tlab.d{bottom:0;left:50%;transform:translateX(-50%)}
+.tcap{text-align:center;min-height:62px}
+.tcap h3{margin:0;font-size:21px;font-weight:800;letter-spacing:-.5px;color:var(--title)}
+.tcap p{margin:5px 0 0;font-size:13px}
+.tdots{display:flex;gap:6px}.tdots i{width:7px;height:7px;border-radius:99px;background:rgba(107,147,255,.25)}.tdots i.on{background:var(--main);width:18px}
+.again{background:none;border:1px solid #2E3038;border-radius:999px;color:var(--ptext);font-weight:700;font-size:13px;padding:7px 14px;align-self:flex-start}
+@media (prefers-reduced-motion: reduce){.tcard{transition:none}}
+/* laptop */
+.lap{width:1180px;border-radius:16px;border:1px solid #2A2C34;background:var(--bg);color:var(--text);overflow:hidden;box-shadow:0 28px 56px rgba(0,0,0,.5);flex:none}
+.lchr{height:36px;display:flex;align-items:center;gap:8px;padding:0 14px;background:#08090D;border-bottom:1px solid #1E2028}
+.lchr i{width:10px;height:10px;border-radius:99px;background:#33353D}
+.lchr span{margin-left:14px;font-size:12px;color:#8A8D96;background:#14151A;border-radius:7px;padding:4px 12px}
+.lhd{display:flex;align-items:center;gap:28px;padding:12px 28px;border-bottom:1px solid var(--line)}
+.lhd nav{display:flex;gap:20px;font-size:13.5px;font-weight:700}
+.lhd nav a{color:var(--muted);text-decoration:none}.lhd nav a.on{color:var(--main)}
+.lbd{display:grid;grid-template-columns:270px 400px 270px;justify-content:center;gap:28px;padding:26px 28px 30px;align-items:start}
+.lp{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.lp h4{margin:0;font-size:13.5px;color:var(--title)}
+.lp p{margin:0;font-size:13px}
+.lchips{display:flex;flex-wrap:wrap;gap:6px}.lchips span{font-size:12px;font-weight:700;border:1px solid var(--main);color:var(--main);border-radius:999px;padding:4px 10px;background:rgba(107,147,255,.1)}
+.lmeter{height:8px;border-radius:99px;background:rgba(107,147,255,.15);position:relative}
+.lmeter b{position:absolute;inset:0 36% 0 0;background:var(--main);border-radius:99px}
+.lmeter u{position:absolute;left:75%;top:-4px;bottom:-4px;width:2px;background:var(--text)}
+.keys2{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;font-size:12px;color:var(--muted);margin:0}
+.keys2 kbd{border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--text);font-family:inherit}
+/* phone additions */
+button.meter{cursor:pointer;color:var(--text);font:inherit;font-size:11.5px;font-weight:700}
+.moodpill{align-self:center;display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 6px 0 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:12px;font-weight:700;margin-top:-2px}
+.moodpill em{font-style:normal;color:var(--main);background:rgba(107,147,255,.12);border-radius:999px;padding:3px 8px;font-size:11px}
+.lmeter b{transition:right .3s}
+/* laptop pages */
+.lpage{padding:30px 40px 36px;min-height:560px}
+.lwall{position:absolute;inset:0;display:grid;grid-template-columns:repeat(5,1fr);gap:12px;padding:0 12px;overflow:hidden}
+.lwall .col{gap:12px}
+.lwall .tile{height:200px;border-radius:12px;position:relative;overflow:hidden;border:1px solid rgba(107,147,255,.12);background:var(--art);opacity:.85}
+.lwall .tile i{display:none}
+.lwall .tile span{position:absolute;left:10px;right:10px;bottom:10px;z-index:1;font-size:12px;font-weight:700;color:rgba(166,170,181,.65)}
+.lmood{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:640px}
+.lmood .mood{height:48px;font-size:14.5px}
+.ldet{display:grid;grid-template-columns:1.1fr 1fr;gap:32px;padding:26px 36px 34px}
+.ldet .dhero{margin:0;height:300px;border-radius:16px;border:1px solid var(--line)}
+.lrows{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+.lprof{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.lmodal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:420px;z-index:3;background:#060A16;border:1px solid var(--line);border-radius:20px;padding:20px 22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+/* page 3 deck */
+.ib{width:34px;height:34px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);display:inline-flex;align-items:center;justify-content:center;position:relative;padding:0}
+.ib svg,.act svg,.pt svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.badge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:99px;background:var(--main);color:#000;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.meter{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 5px;background:var(--panel)}
+.meter b{color:var(--main)}
+.deck{position:relative;flex:1;min-height:0;touch-action:none;outline:none;margin-top:4px}
+.mcard{position:absolute;inset:0;border-radius:20px;overflow:hidden;background:var(--bg);--edge:var(--line);box-shadow:0 0 0 1.5px var(--edge),0 -14px 60px rgba(107,147,255,.16);user-select:none;cursor:grab}
+.mcard.behind{transform:scale(.95) translateY(-12px);opacity:.5;cursor:default}
+.trl{position:absolute;inset:0;background:radial-gradient(ellipse 90% 55% at 50% 18%,rgba(107,147,255,.2),rgba(107,147,255,.04) 55%,transparent 75%),#03040A}
+.trl .gh{position:absolute;top:16%;left:-4%;font-weight:800;font-size:100px;color:rgba(107,147,255,.05);transform:rotate(-6deg);white-space:nowrap}
+.pt{position:absolute;top:29%;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px;color:var(--hi)}
+.ctop{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;z-index:2}
+.hint{font-size:11px;font-weight:700;background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:999px;padding:5px 9px;color:var(--text)}
+.ring{position:relative;width:44px;height:44px;border-radius:99px;background:rgba(0,0,0,.55)}
+.ring span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11.5px;color:var(--title)}
+.inf{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:40px 14px 12px;background:linear-gradient(transparent,var(--bg) 26%);display:flex;flex-direction:column;gap:7px}
+.inf h3{margin:0;font-size:27px;font-weight:800;letter-spacing:-.8px;line-height:1;color:var(--title)}
+.meta2{display:flex;gap:10px;font-size:12px;color:var(--muted)}
+.intro{margin:0;font-size:13px;line-height:1.4}
+.vt{display:flex;flex-wrap:wrap;gap:5px}.vt span{font-size:11px;font-weight:700;background:rgba(107,147,255,.12);color:var(--hi);border-radius:999px;padding:3px 8px}
+.cast{display:flex;align-items:center}
+.cast i{width:26px;height:26px;border-radius:99px;margin-right:-6px;border:2px solid var(--bg);background:var(--panel2);color:var(--hi);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:9.5px;font-weight:800}
+.cast small{margin-left:12px;font-size:11.5px;color:var(--muted)}
+.wtw{border-top:1px solid var(--line);padding-top:7px;display:flex;flex-direction:column;gap:5px}
+.wtw small{font-size:11px;color:var(--muted)}
+.prov{display:flex;flex-wrap:wrap;gap:5px}
+.prov span{font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:6px;padding:2px 7px}
+.prov .mine{border-color:var(--main);color:var(--main)}.prov .mine::before{content:"\2713  "}
+.prov .rent{color:var(--muted)}
+.stamp{position:absolute;top:70px;z-index:3;font-weight:800;font-size:24px;letter-spacing:1px;border:3px solid;border-radius:8px;padding:0 10px;opacity:0;background:rgba(0,0,0,.45);pointer-events:none}
+.stamp.r{left:18px;color:var(--main);transform:rotate(-14deg)}
+.stamp.l{right:18px;color:#E8857A;transform:rotate(14deg)}
+.stamp.u{left:50%;top:52px;color:var(--second);transform:translateX(-50%) rotate(-6deg)}
+.stamp.d{left:50%;top:52px;color:#9A9EA8;transform:translateX(-50%) rotate(6deg)}
+.acts{height:52px;flex:none;display:flex;align-items:center;justify-content:center;gap:12px}
+.act{border-radius:99px;background:var(--bg);border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;padding:0}
+.act.s{width:36px;height:36px}.act.l{width:46px;height:46px}.act.m{width:40px;height:40px}
+.act.l svg{width:19px;height:19px}
+.tabs{height:44px;flex:none;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);margin:0 -22px -14px;font-size:11.5px;font-weight:700}
+.tabs a{display:flex;align-items:center;justify-content:center;color:var(--muted);text-decoration:none}.tabs a.on{color:var(--main)}
+@media (prefers-reduced-motion: reduce){.mood{transition:none}}
+.link{background:none;border:0;padding:0;color:var(--main);font-weight:700;font-size:13px;text-align:left}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;height:50px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);font-weight:700;font-size:14px;text-align:left;width:100%}
+.line small{color:var(--muted);font-weight:600;font-size:13px}
+/* sign-in sheet */
+.scrim{position:absolute;inset:0;background:rgba(3,5,12,.72);z-index:3}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:4;background:#060A16;border-top:1px solid var(--line);border-radius:26px 26px 0 0;padding:12px 22px 26px;display:flex;flex-direction:column;gap:12px;box-shadow:0 -20px 60px rgba(107,147,255,.12)}
+.grab{align-self:center;width:42px;height:5px;border-radius:9px;background:#22283A}
+.sheet h3{margin:6px 0 0;font-size:21px;font-weight:800;letter-spacing:-.5px;color:var(--title)}
+.sheet p{margin:0;font-size:14px}
+.perks{margin:2px 0 4px;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;font-size:13px}
+.perks li{display:flex;gap:9px}.perks li::before{content:"✓";color:var(--main);font-weight:800}
+.google{height:42px;border-radius:999px;border:0;background:#E9ECF2;color:#111;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;gap:10px}
+.google b{width:22px;height:22px;border-radius:99px;background:#fff;border:1px solid #cfd3db;display:flex;align-items:center;justify-content:center;font-size:13px;color:#4A6FD8}
+.or{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--muted)}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.sheet input{height:42px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--text);padding:0 18px;font:inherit}
+.sheet input::placeholder{color:var(--muted)}
+.outline{height:42px;border-radius:999px;border:1.5px solid var(--main);background:transparent;color:var(--main);font-weight:800;font-size:13.5px}
+.notnow{background:none;border:0;color:var(--text);font-weight:700;font-size:13px;padding:8px;text-decoration:underline;text-underline-offset:3px}
+.legal{margin:0;text-align:center;font-size:11.5px;color:var(--muted)}
+.sheet.pop{animation:rise .32s cubic-bezier(.2,.8,.3,1)}
+.scrim.pop{animation:fadein .25s ease-out}
+@keyframes rise{from{transform:translateY(100%)}}
+@keyframes fadein{from{opacity:0}}
+.signin{cursor:pointer}
+@media (prefers-reduced-motion: reduce){.sheet.pop,.scrim.pop{animation:none}}
+@media (prefers-reduced-motion: reduce){.col{animation:none}.wallB .tile{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>VibeSpace: app flow</h1>
+  <p>Final Cobalt palette. Pages are added here as we finish them; finalized pages are marked.</p>
+
+  <section class="pg">
+    <h2>Page 1: Landing <span class="status final">Final</span></h2>
+    <p>The main button starts guest mode and goes straight to the mood check. "Sign in" in the corner opens the sign-in sheet (second phone), which also leads to the mood check.</p>
+    <div class="row">
+      <figure>
+        <div class="phone">
+          <div class="layer wall wallA" aria-hidden="true" id="wallA"></div>
+          <div class="layer fade"></div>
+          <div class="ui">
+            <div class="bar"><span class="wm">Vibe<span>Space</span></span><button class="signin" type="button">Sign in</button></div>
+            <div style="margin-top:auto">
+              <h2 class="h" style="font-size:31px">Pick a mood.<br>We'll pick the movie.</h2>
+              <p style="margin:10px 0 20px;font-size:13.5px">Swipe through trailers matched to how you want to feel.</p>
+              <button class="cta" type="button">Find my movie</button>
+              <p class="note">Starts in <b>guest mode</b>. Sign in anytime to save your matches.</p>
+            </div>
+          </div>
+        </div>
+        <figcaption><b>Landing</b>Three columns of posters drift slowly behind the page. In the real app these are TMDB posters.</figcaption>
+      </figure>
+      
+      <figure>
+        <div class="phone">
+          <div class="layer" style="background:radial-gradient(ellipse 90% 50% at 50% 20%,rgba(107,147,255,.22),transparent 70%)"></div>
+          <div class="ui">
+            <div class="bar"><span class="wm">Vibe<span>Space</span></span><span class="signin">Sign in</span></div>
+            <div style="margin-top:auto"><h2 class="h" style="font-size:31px">Pick a mood.<br>We'll pick the movie.</h2></div>
+          </div>
+          <div class="scrim"></div>
+          <section class="sheet" aria-label="Sign in">
+            <div class="grab"></div>
+            <h3>Sign in to VibeSpace</h3>
+            <ul class="perks"><li>Keep your matches and watchlist</li><li>Remember your streaming services</li><li>Better picks the more you swipe</li></ul>
+            <button class="google" type="button"><b>G</b>Continue with Google</button>
+            <div class="or">or</div>
+            <label for="sem" style="position:absolute;left:-9999px">Email</label>
+            <input id="sem" type="email" placeholder="you@school.edu">
+            <button class="outline" type="button">Email me a sign-in link</button>
+            <button class="notnow" type="button">Not now, keep guest mode</button>
+            <p class="legal">No password needed. We only use your email to sign you in.</p>
+          </section>
+        </div>
+        <figcaption><b>Sign-in sheet</b>Opens from "Sign in" on the landing page. Google in one tap, or an emailed link with no password. "Not now" closes it and stays in guest mode.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="pg">
+    <h2>Page 2: Mood check <span class="status final">Final</span></h2>
+    <p>Tap moods to try it (up to 3).</p>
+    <div class="row">
+      <figure>
+        <div class="phone"><div class="ui" style="gap:14px">
+          <div class="bar"><span class="wm">Vibe<span>Space</span></span><span class="pill">Guest mode</span></div>
+          <h2 class="h" style="font-size:27px;margin-top:18px">How do you want to feel tonight?</h2>
+          <p style="margin:-4px 0 4px;font-size:13px;color:var(--muted)">Pick up to 3.</p>
+          <div class="moodgrid" id="moods"></div>
+          <button type="button" class="link" id="nowLink" aria-expanded="false" aria-controls="nowRow" style="margin-top:10px">+ Add how you feel right now (optional)</button>
+          <div class="nowrow" id="nowRow" hidden></div>
+          <div style="margin-top:auto">
+            <button class="cta" type="button">Start swiping</button>
+          </div>
+        </div></div>
+        <figcaption><b>Mood check</b>One question, eight moods with a Cobalt glow when picked, and an optional "right now" feeling. Streaming services live on each card instead.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="pg">
+    <h2>Page 3: Swipe deck <span class="status final">Final</span></h2>
+    <p>Live: drag the card in any direction, use the buttons, or click the card and use the arrow keys. Liking fills the match meter; at 75% the match screen would appear, and people can keep swiping as long as they like.</p>
+    <div class="row">
+      <figure>
+        <div class="phone"><div class="ui" style="padding:18px 22px 14px;gap:10px">
+          <div class="bar"><span class="wm">Vibe<span>Space</span></span>
+            <button class="meter" type="button" id="meterBtn" aria-label="Match meter, tap for options"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="rgba(107,147,255,.2)" stroke-width="2.5"/><circle id="mRing" cx="9" cy="9" r="7" fill="none" stroke="#6B93FF" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="28.1 44" transform="rotate(-90 9 9)"/></svg>Match <b id="mTxt">64%</b></button>
+            <button class="ib" type="button" aria-label="Shortlist"><svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg><span class="badge" id="slc">3</span></button>
+          </div>
+          <button class="moodpill" type="button" id="moodPill"><span>Hyped + Inspired</span><em>Change</em></button>
+          <div class="deck" id="deck" tabindex="0" aria-label="Movie deck. Arrow keys: right like, left pass, up super like, down seen it."></div>
+          <div class="acts" id="acts"></div>
+          <nav class="tabs" aria-label="Main"><a class="on" href="#">Swipe</a><a href="#">Matches</a><a href="#">Profile</a></nav>
+        </div>
+          <div class="hwscrim" id="mtS" hidden></div>
+          <section class="hw" id="mtSheet" hidden role="dialog" aria-modal="true" aria-label="Match meter">
+            <div class="grab"></div>
+            <h4>Your match is <span id="mtPct" style="color:var(--main)">64%</span> ready</h4>
+            <div class="lmeter"><b id="mtBar"></b><u></u></div>
+            <p style="margin:0;font-size:13px">Every like and super like helps us find your best movie. At 75% we reveal it automatically, but you can see it now or keep swiping as long as you like.</p>
+            <button class="cta" type="button" id="mtReveal">Reveal my match now</button>
+            <button class="s5later" type="button" id="mtKeep">Keep swiping</button>
+          </section>
+          <div class="tut" id="tut" role="dialog" aria-modal="true" aria-label="How to swipe">
+            <button class="tskip" type="button" id="tSkip">Skip</button>
+            <div class="tstage"><span class="tlab u">↑ Super like</span><span class="tlab l">← Pass</span><span class="tlab r">Like →</span><span class="tlab d">↓ Seen it</span>
+              <div class="tcard" id="tCard"><span class="tst" id="tSt">LIKE</span><i>Rocky</i></div></div>
+            <div class="tcap" aria-live="polite"><h3 id="tH">Swipe right to like</h3><p id="tP">We'll show you more movies like it.</p></div>
+            <div class="tdots" id="tDots"><i class="on"></i><i></i><i></i><i></i></div>
+            <p style="margin:2px 0 0;font-size:12px;color:var(--muted)">Tap a card any time to see its details.</p>
+            <button class="cta" type="button" id="tGo" style="margin-top:auto">Start swiping</button>
+          </div>
+        </div>
+        <figcaption><b>Swipe deck</b>First-timers see a short swipe tutorial with a Skip button. Trailer plays muted behind the card; tapping the card opens the details (page 4).</figcaption>
+        <button class="again" type="button" id="tAgain">Show the tutorial again</button>
+      </figure>
+    </div>
+  </section>
+  <section class="pg">
+    <h2>Page 4: Movie details <span class="status final">Final</span></h2>
+    <p>Opens when you tap a card. Scroll inside the phone: a 30-second trailer preview plays at the top with sound, and a slim header with the title and match slides in once you scroll past it.</p>
+    <div class="row">
+      <figure>
+        <div class="phone">
+          <div class="dsticky" id="dSticky"><button class="rb" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div><strong>Rocky</strong><small>92% match</small></div><button class="rb" type="button" aria-label="Share"><svg viewBox="0 0 24 24"><path d="M4 12v8h16v-8M12 3v13M7 8l5-5 5 5"/></svg></button></div>
+          <div class="dsc" id="dScroll">
+            <div class="dhero"><div class="gh">Rocky</div><div class="pt">▶ Trailer preview</div>
+              <div class="dctl"><button class="rb" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><span><button class="rb" type="button" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 010 7"/></svg></button></span></div>
+              <div class="dover"><div class="prog" aria-label="Preview, 12 of 30 seconds"><i></i><span>0:12 / 0:30</span></div><div class="vt"><span>Drama</span><span>Sport</span><span>PG</span></div><h3>Rocky</h3><div class="meta2"><span>1976</span><span>2h</span><span>John G. Avildsen</span></div></div>
+            </div>
+            <button class="cta" type="button" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#000"/></svg>Watch full trailer</button>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="ghost2" type="button">+ Save</button><button class="ghost2" type="button">Seen it</button></div>
+            <p class="dh">Ratings</p>
+            <div class="rts"><div class="rt me">Your match<b>92%</b></div><div class="rt">IMDb<b>8.1</b>/10</div><div class="rt">TMDB<b>7.8</b>/10</div></div>
+            <p class="dh">Why we picked this</p>
+            <div class="dbox"><span>You want inspired and hyped, and you super-liked two underdog stories.</span><div class="minis"><span>Cinderella Man</span><span>Rudy</span><span>Uplifting</span></div><span style="color:var(--muted);font-size:11.5px">Based on your mood and swipes</span></div>
+            <p class="dh">Story</p>
+            <p class="dtxt">A small-time Philadelphia boxer, scraping by as a loan shark's muscle, gets a once-in-a-lifetime chance to fight the heavyweight champion, and sets out to prove he can go the distance.</p>
+            <div class="credits"><span><span>Directed by</span>  John G. Avildsen</span><span><span>Written by</span>  Sylvester Stallone</span></div>
+            <p class="dh">Cast</p>
+            <div class="crow"><div class="per"><i>SS</i>Sylvester Stallone<small>Rocky</small></div><div class="per"><i>TS</i>Talia Shire<small>Adrian</small></div><div class="per"><i>BY</i>Burt Young<small>Paulie</small></div><div class="per"><i>CW</i>Carl Weathers<small>Apollo Creed</small></div><div class="per"><i>BM</i>Burgess Meredith<small>Mickey</small></div></div>
+            <p class="dh">Where to watch</p>
+            <div class="wr"><span>Stream</span><div class="lgs"><div class="lgt mine"><b>Prime</b>Prime Video</div><div class="lgt"><b>Max</b>Max</div></div></div>
+            <div class="wr"><span>Rent</span><div class="lgs"><div class="lgt"><b>Apple</b>Apple TV</div><div class="lgt"><b>Google</b>Google Play</div><div class="lgt"><b>YouTube</b>YouTube</div></div></div>
+            <div class="wr"><span>Buy</span><div class="lgs"><div class="lgt"><b>Apple</b>Apple TV</div><div class="lgt"><b>Google</b>Google Play</div><div class="lgt"><b>Fandango</b>Fandango</div></div></div>
+            <p style="margin:0;font-size:11px;color:var(--muted)">Availability by JustWatch. ✓ = your services</p>
+            <p class="dh">More like this</p>
+            <div class="more">
+              <div class="mp"><b><span>89%</span></b><strong>Cinderella Man</strong><small>2005, Netflix ✓</small></div>
+              <div class="mp"><b><span>87%</span></b><strong>Rudy</strong><small>1993, rent only</small></div>
+              <div class="mp"><b><span>81%</span></b><strong>Hidden Figures</strong><small>2016, Prime Video ✓</small></div>
+              <div class="mp"><b><span>79%</span></b><strong>Creed</strong><small>2015, rent only</small></div>
+            </div>
+            <button class="ghost2" type="button">Swipe more like Rocky</button>
+            <div class="minis"><span>Boxing</span><span>Underdog</span><span>Philadelphia</span><span>Training montage</span><span>Love story</span></div>
+            <div class="facts"><span>Rated PG</span><span>1976</span><span>English</span><span>2h</span></div>
+          </div>
+        </div>
+        <figcaption><b>Movie details</b>30-second preview with a "Watch full trailer" button that opens YouTube. Streaming is shown as information only: every service by stream, rent and buy.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="pg">
+    <h2>Page 5: Seen it <span class="status final">Final</span></h2>
+    <p>Appears when you swipe down or tap the eye. Try the buttons: the answer teaches the app your taste, and the movie never shows again.</p>
+    <div class="row">
+      <figure>
+        <div class="phone">
+          <div class="ui" style="padding:18px 22px 14px"><div class="bar"><span class="wm">Vibe<span>Space</span></span></div></div>
+          <div class="s5card"><div class="gh">Inception</div><div class="st">SEEN IT</div></div>
+          <div class="s5scrim"></div>
+          <section class="s5sheet" aria-label="Seen it">
+            <div class="grab"></div>
+            <div class="s5head"><div class="s5poster"></div><div><small>SEEN IT</small><h3>Inception</h3><p>How was it?</p></div></div>
+            <div class="s5btns" id="s5btns">
+              <button class="s5b love" type="button" data-r="Loved it. We'll find more like it."><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z"/></svg>Loved it</button>
+              <button class="s5b nope" type="button" data-r="Got it. We'll steer away from this."><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>Not for me</button>
+            </div>
+            <p class="s5done" id="s5done" aria-live="polite"></p>
+            <button class="s5later" type="button" data-r="Saved for later. You can rate it from Matches.">Rate later</button>
+          </section>
+        </div>
+        <figcaption><b>Seen it</b>Two clear answers and a skip. Loved it pushes your picks toward similar films; Not for me steers away.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="pg">
+    <h2>Page 6: It's a movie match <span class="status final">Final</span></h2>
+    <p>Appears when the match meter is confident. Your mood and the movie slide together, then the match score pops in.</p>
+    <div class="row">
+      <figure>
+        <div class="phone"><div class="ui" style="padding:18px 22px 20px;gap:12px">
+          <div class="bar"><span class="wm">Vibe<span>Space</span></span><span style="display:flex;gap:8px"><button class="x6" type="button" aria-label="Share match"><svg viewBox="0 0 24 24"><path d="M4 12v8h16v-8M12 3v13M7 8l5-5 5 5"/></svg></button><button class="x6" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span></div>
+          <div style="margin:auto 0;display:flex;flex-direction:column;gap:22px">
+            <div class="m6top"><h3>It's a movie match</h3></div>
+            <div class="coll" id="coll" style="width:290px;height:164px">
+              <div class="bub you" style="width:142px;height:142px">Your mood<b>Hyped + Inspired</b></div>
+              <div class="bub mov" style="width:142px;height:142px"><b style="font-size:22px">Rocky</b>1976</div>
+              <div class="pct6" id="pct6" style="top:122px">92%</div>
+            </div>
+            <p style="margin:0;text-align:center;font-size:13.5px;line-height:1.5;padding:0 8px">Hopeful, high-energy and full of heart, like the underdog stories you super-liked tonight.</p>
+            <p style="margin:0;text-align:center;font-size:12px;color:var(--muted)">On <span style="color:var(--main);font-weight:700">Prime Video ✓</span> and Max</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center">
+            <button class="cta" type="button" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#000"/></svg>Watch full trailer</button>
+            <button class="s5later" type="button">Keep swiping</button>
+          </div>
+        </div></div>
+        <figcaption><b>Movie match</b>Just the moment: your mood meets the movie, one line on why, where it streams, and one button. Share sits up top; runners-up live in Matches.</figcaption>
+      </figure>
+    </div>
+    <button class="replay" type="button" id="replay6">Replay the reveal</button>
+  </section>
+  <section class="pg">
+    <h2>Page 7: Matches <span class="status final">Final</span></h2>
+    <p>The Matches tab: Tonight and Saved. Switch the preview between guest and signed in to see the difference. Tapping any movie would open its details (page 4).</p>
+    <div class="row">
+      <figure>
+        <div class="phone"><div class="ui" style="padding:18px 22px 14px;gap:12px">
+          <div class="bar"><span class="wm">Vibe<span>Space</span></span><span class="pill" id="who7">Guest mode</span></div>
+          <h3 class="h" style="font-size:26px;margin-top:2px">Matches</h3>
+          <div class="seg" role="tablist" aria-label="Matches sections" id="seg7">
+            <button type="button" role="tab" aria-selected="true" data-t="tonight">Tonight</button>
+            <button type="button" role="tab" aria-selected="false" data-t="saved">Saved</button>
+          </div>
+          <div class="gbanner" id="gb7"><span>You're in guest mode. Sign in to keep these after you leave.</span><button type="button">Sign in</button></div>
+          <div id="list7" style="flex:1;min-height:0;overflow-y:auto;scrollbar-width:none"></div>
+          <nav class="tabs" aria-label="Main"><a href="#">Swipe</a><a class="on" href="#">Matches</a><a href="#">Profile</a></nav>
+        </div></div>
+        <figcaption><b>Matches</b>Tonight: this visit's match plus everything you liked or super-liked. Saved: past matches and movies you saved, kept for signed-in users.</figcaption>
+        <div class="seg" style="width:260px" role="group" aria-label="Preview as" id="as7"><button type="button" aria-selected="true" data-a="guest">Preview: Guest</button><button type="button" aria-selected="false" data-a="user">Signed in</button></div>
+      </figure>
+    </div>
+  </section>
+  <section class="pg">
+    <h2>Page 8: Profile <span class="status final">Final</span></h2>
+    <p>Settings. Everything works: try the Dark / Light switch, "How VibeSpace works", your services and the toggles, and switch the preview between guest and signed in.</p>
+    <div class="row">
+      <figure>
+        <div class="phone" id="me8"><div class="ui" style="padding:18px 22px 14px;gap:12px">
+          <div class="bar"><span class="wm">Vibe<span>Space</span></span></div>
+          <h3 class="h" style="font-size:26px;margin-top:2px">Profile</h3>
+          <div class="mesc">
+            <div class="prof" id="prof8"></div>
+            <div class="grp"><h4>Appearance</h4>
+              <div class="rowm"><span>Theme</span><div class="seg3" id="theme8"><button type="button" aria-pressed="true" data-m="dark">Dark</button><button type="button" aria-pressed="false" data-m="light">Light</button></div></div>
+            </div>
+            <div class="grp"><h4>My streaming services</h4>
+              <div class="svcs" id="svc8"></div>
+              <p style="margin:0 0 10px;font-size:11.5px;color:var(--muted)">We tick these on every movie so you know what you can watch.</p>
+            </div>
+            <div class="grp"><h4>Trailers</h4>
+              <div class="rowm"><span>Play trailers automatically</span><button class="sw" type="button" role="switch" aria-checked="true" aria-label="Play trailers automatically"></button></div>
+              <div class="rowm"><span>Start with sound on</span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Start with sound on"></button></div>
+            </div>
+            <div class="grp" id="acct8"></div>
+          </div>
+          <nav class="tabs" aria-label="Main"><a href="#">Swipe</a><a href="#">Matches</a><a class="on" href="#">Profile</a></nav>
+        </div><div class="hwscrim" id="hwS" hidden></div>
+          <section class="hw" id="hw" hidden role="dialog" aria-modal="true" aria-label="How VibeSpace works">
+            <div class="grab"></div>
+            <h4>How VibeSpace works</h4>
+            <ol class="steps">
+              <li><b>1</b><div><strong>Pick a mood</strong>Tell us how you want to feel tonight, and how you feel right now if you like.</div></li>
+              <li><b>2</b><div><strong>Swipe trailers</strong>Each card plays a short trailer. Swipe to tell us what you think.<div class="gest"><span>→ Like</span><span>← Pass</span><span>↑ Super like</span><span>↓ Seen it</span></div></div></li>
+              <li><b>3</b><div><strong>We learn your vibe</strong>Our model scores every movie on 12 feelings, like energy, humor and hope, from its plot and details. Every swipe sharpens what we show you next.</div></li>
+              <li><b>4</b><div><strong>Get your match</strong>When we're confident, we reveal the movie that fits your mood best, and where you can watch it.</div></li>
+            </ol>
+            <p class="credit">Movie data and images from TMDB. Streaming availability by JustWatch.</p>
+            <button class="cta" type="button" id="hwClose">Got it</button>
+          </section>
+          </div>
+        <figcaption><b>Profile</b>Profile, theme, your streaming services, trailer settings and account. Guests see a sign-in prompt instead of sign out.</figcaption>
+        <div class="seg" style="width:260px" role="group" aria-label="Preview as" id="as8"><button type="button" aria-selected="true" data-a="guest">Preview: Guest</button><button type="button" aria-selected="false" data-a="user">Signed in</button></div>
+      </figure>
+    </div>
+  </section>
+  <section class="pg">
+    <h2>Laptop <span class="status final">Updated to match</span></h2>
+    <p>Every page on a wide screen, in the same order as the phone. On the swipe page the card stays phone-sized in the middle, with your mood and tonight's picks on either side; keyboard arrows swipe.</p>
+    <div style="display:flex;flex-direction:column;gap:30px;overflow-x:auto;padding:22px 6px 10px">
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app</span></div>
+        <div style="position:relative;height:600px;overflow:hidden">
+          <div class="lwall" id="lwall" aria-hidden="true"></div>
+          <div style="position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) 0%,rgba(3,5,12,.92) 38%,rgba(3,5,12,.35) 70%,rgba(3,5,12,.6) 100%)"></div>
+          <div style="position:relative;z-index:2"><div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main" style="display:none"><a href="#">Swipe</a><a href="#">Matches</a><a href="#">Profile</a></nav><span style="margin-left:auto;display:flex;gap:10px;align-items:center"><button class="signin" type="button">Sign in</button></span></div></div>
+          <div style="position:relative;z-index:2;padding:110px 60px;max-width:560px">
+            <h2 class="h" style="font-size:48px">Pick a mood.<br>We'll pick the movie.</h2>
+            <p style="margin:14px 0 28px;font-size:16px">Swipe through trailers matched to how you want to feel.</p>
+            <button class="cta" type="button" style="width:260px">Find my movie</button>
+            <p class="note" style="text-align:left">Starts in <b>guest mode</b>. Sign in anytime to save your matches.</p>
+          </div>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop landing</b></figcaption></figure>
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app/mood</span></div>
+        <div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main"><a class="on" href="#">Swipe</a><a href="#">Matches</a><a href="#">Profile</a></nav><span style="margin-left:auto;display:flex;gap:10px;align-items:center"><span class="pill">Guest mode</span></span></div>
+        <div class="lpage" style="display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:70px">
+          <h2 class="h" style="font-size:34px">How do you want to feel tonight?</h2>
+          <p style="margin:-6px 0 8px;font-size:14px;color:var(--muted)">Pick up to 3.</p>
+          <div class="lmood" id="lmood"></div>
+          <button class="link" type="button" style="margin-top:14px">+ Add how you feel right now (optional)</button>
+          <button class="cta" type="button" style="width:280px;margin-top:22px">Start swiping</button>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop mood check</b></figcaption></figure>
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app</span></div>
+        <div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main"><a class="on" href="#">Swipe</a><a href="#">Matches</a><a href="#">Profile</a></nav>
+          <span class="meter" style="margin-left:auto">Match <b>64%</b></span><button class="signin" type="button">Sign in</button></div>
+        <div class="lbd">
+          <aside style="display:flex;flex-direction:column;gap:14px">
+            <div class="lp"><h4>Tonight you want to feel</h4><div class="lchips"><span>Hyped</span><span>Inspired</span></div><p style="color:var(--muted)">Right now: drained</p><button class="ghost2" type="button" style="border-color:var(--main);color:var(--main)">Change mood</button></div>
+            <div class="lp"><h4>Your services</h4><div class="prov"><span class="mine">Netflix</span><span class="mine">Prime Video</span></div><p style="font-size:12px;color:var(--muted)">Change them in Profile.</p></div>
+          </aside>
+          <section style="display:flex;flex-direction:column;gap:12px">
+            <div style="position:relative;height:600px" id="lapDeck"></div>
+            <div class="acts" id="lapActs"></div>
+            <p class="keys2"><span><kbd>←</kbd> Pass</span><span><kbd>→</kbd> Like</span><span><kbd>↑</kbd> Super like</span><span><kbd>↓</kbd> Seen it</span><span><kbd>Enter</kbd> Details</span></p>
+          </section>
+          <aside style="display:flex;flex-direction:column;gap:14px">
+            <div class="lp"><h4>You liked tonight</h4><div class="lst" id="lapList"></div></div>
+            <div class="lp"><div style="display:flex;justify-content:space-between"><h4>Match meter</h4><b style="color:var(--main)">64%</b></div><div class="lmeter"><b></b><u></u></div><p style="font-size:12.5px;color:var(--muted)">Your match appears at 75%. Swipe as long as you like.</p><button class="cta" type="button">Reveal my match now</button></div>
+          </aside>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop swipe</b></figcaption></figure>
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app/movie/rocky</span></div>
+        <div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main"><a class="on" href="#">Swipe</a><a href="#">Matches</a><a href="#">Profile</a></nav><span style="margin-left:auto;display:flex;gap:10px;align-items:center"><button class="x6" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span></div>
+        <div class="ldet">
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div class="dhero"><div class="gh">Rocky</div><div class="pt">▶ Trailer preview</div>
+              <div class="dctl"><span></span><span><button class="rb" type="button" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 010 7"/></svg></button></span></div>
+              <div class="dover"><div class="prog"><i></i><span>0:12 / 0:30</span></div><div class="vt"><span>Drama</span><span>Sport</span><span>PG</span></div><h3>Rocky</h3><div class="meta2"><span>1976</span><span>2h</span><span>John G. Avildsen</span></div></div></div>
+            <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px"><button class="cta" type="button" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#000"/></svg>Watch full trailer</button><button class="ghost2" type="button" style="height:44px">+ Save</button><button class="ghost2" type="button" style="height:44px">Seen it</button></div>
+            <div class="rts"><div class="rt me">Your match<b>92%</b></div><div class="rt">IMDb<b>8.1</b>/10</div><div class="rt">TMDB<b>7.8</b>/10</div></div>
+            <div class="dbox"><span>You want inspired and hyped, and you super-liked two underdog stories.</span><div class="minis"><span>Cinderella Man</span><span>Rudy</span><span>Uplifting</span></div></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <p class="dh" style="margin:0">Story</p>
+            <p class="dtxt">A small-time Philadelphia boxer, scraping by as a loan shark's muscle, gets a once-in-a-lifetime chance to fight the heavyweight champion, and sets out to prove he can go the distance.</p>
+            <div class="credits"><span><span>Directed by</span>  John G. Avildsen</span><span><span>Written by</span>  Sylvester Stallone</span></div>
+            <p class="dh">Cast</p>
+            <div class="crow"><div class="per"><i>SS</i>Sylvester Stallone<small>Rocky</small></div><div class="per"><i>TS</i>Talia Shire<small>Adrian</small></div><div class="per"><i>BY</i>Burt Young<small>Paulie</small></div><div class="per"><i>CW</i>Carl Weathers<small>Apollo Creed</small></div><div class="per"><i>BM</i>Burgess Meredith<small>Mickey</small></div></div>
+            <p class="dh">Where to watch</p>
+            <div class="wr"><span>Stream</span><div class="lgs"><div class="lgt mine"><b>Prime</b>Prime Video</div><div class="lgt"><b>Max</b>Max</div></div></div>
+            <div class="wr"><span>Rent</span><div class="lgs"><div class="lgt"><b>Apple</b>Apple TV</div><div class="lgt"><b>Google</b>Google Play</div><div class="lgt"><b>YouTube</b>YouTube</div></div></div>
+            <p style="margin:0;font-size:11px;color:var(--muted)">Availability by JustWatch. ✓ = your services</p>
+          </div>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop movie details (opens when you click the card or press Enter)</b></figcaption></figure>
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app</span></div>
+        <div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main"><a class="on" href="#">Swipe</a><a href="#">Matches</a><a href="#">Profile</a></nav><span style="margin-left:auto;display:flex;gap:10px;align-items:center"><button class="signin" type="button">Sign in</button></span></div>
+        <div style="position:relative;height:520px;background:radial-gradient(ellipse 50% 60% at 50% 40%,rgba(107,147,255,.12),transparent 70%)">
+          <div style="position:absolute;inset:0;background:rgba(3,5,12,.6)"></div>
+          <section class="lmodal" aria-label="Seen it">
+            <div class="s5head"><div class="s5poster"></div><div><small>SEEN IT</small><h3>Inception</h3><p>How was it?</p></div></div>
+            <div class="s5btns"><button class="s5b love" type="button"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z"/></svg>Loved it</button><button class="s5b nope" type="button"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>Not for me</button></div>
+            <button class="s5later" type="button">Rate later</button>
+          </section>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop seen it (a small centered pop-up)</b></figcaption></figure>
+
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app/match</span></div>
+        <div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main"><a href="#">Swipe</a><a class="on" href="#">Matches</a><a href="#">Profile</a></nav>
+          <span style="margin-left:auto;display:flex;gap:8px"><button class="x6" type="button" aria-label="Share match"><svg viewBox="0 0 24 24"><path d="M4 12v8h16v-8M12 3v13M7 8l5-5 5 5"/></svg></button><button class="x6" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span></div>
+        <div style="padding:56px 28px 64px;display:flex;flex-direction:column;align-items:center;gap:24px;background:radial-gradient(ellipse 60% 50% at 50% 30%,rgba(107,147,255,.12),transparent 70%)">
+          <h3 class="h" style="font-size:40px">It's a movie match</h3>
+          <div class="coll" style="width:380px;height:210px"><div class="bub you" style="width:184px;height:184px">Your mood<b style="font-size:18px">Hyped + Inspired</b></div><div class="bub mov" style="width:184px;height:184px"><b style="font-size:28px">Rocky</b>1976</div><div class="pct6" style="top:160px;font-size:26px">92%</div></div>
+          <p style="margin:0;font-size:16px;text-align:center;max-width:46ch">Hopeful, high-energy and full of heart, like the underdog stories you super-liked tonight.</p>
+          <p style="margin:-10px 0 0;font-size:13px;color:var(--muted)">On <span style="color:var(--main);font-weight:700">Prime Video ✓</span> and Max</p>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center;width:320px"><button class="cta" type="button" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#000"/></svg>Watch full trailer</button><button class="s5later" type="button">Keep swiping</button></div>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop match</b></figcaption></figure>
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app/matches</span></div>
+        <div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main"><a href="#">Swipe</a><a class="on" href="#">Matches</a><a href="#">Profile</a></nav><span style="margin-left:auto;display:flex;gap:10px;align-items:center"><span class="pill" id="lwho7">Guest mode</span></span></div>
+        <div class="lpage" style="display:flex;flex-direction:column;gap:14px;max-width:900px;margin:0 auto">
+          <div style="display:flex;align-items:center;gap:20px"><h2 class="h" style="font-size:30px">Matches</h2><div class="seg" style="width:240px" role="tablist" id="lseg7"><button type="button" role="tab" aria-selected="true" data-t="tonight">Tonight</button><button type="button" role="tab" aria-selected="false" data-t="saved">Saved</button></div></div>
+          <div class="gbanner" id="lgb7"><span>You're in guest mode. Sign in to keep these after you leave.</span><button type="button">Sign in</button></div>
+          <div id="lMatchBody" style="display:flex;flex-direction:column;gap:10px"></div>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop matches</b></figcaption><div class="seg" style="width:260px" role="group" aria-label="Preview as" id="las7"><button type="button" aria-selected="true" data-a="guest">Preview: Guest</button><button type="button" aria-selected="false" data-a="user">Signed in</button></div></figure>
+      <figure style="width:auto"><div class="lap">
+        <div class="lchr"><i></i><i></i><i></i><span>vibespace.app/profile</span></div>
+        <div class="lhd"><span class="wm" style="font-size:22px">Vibe<span>Space</span></span><nav aria-label="Main"><a href="#">Swipe</a><a href="#">Matches</a><a class="on" href="#">Profile</a></nav><span style="margin-left:auto;display:flex;gap:10px;align-items:center" id="lhr8"><button class="signin" type="button">Sign in</button></span></div>
+        <div class="lpage" style="max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:16px">
+          <h2 class="h" style="font-size:30px">Profile</h2>
+          <div class="lprof">
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div class="prof" id="lprof8"></div>
+              <div class="grp"><h4>Appearance</h4><div class="rowm"><span>Theme</span><div class="seg3"><button type="button" aria-pressed="true">Dark</button><button type="button" aria-pressed="false">Light</button></div></div></div>
+              <div class="grp"><h4>Trailers</h4><div class="rowm"><span>Play trailers automatically</span><span class="sw" role="img" aria-label="On" aria-checked="true" style="display:inline-block"></span></div><div class="rowm"><span>Start with sound on</span><span class="sw" role="img" aria-label="Off" aria-checked="false" style="display:inline-block"></span></div></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div class="grp"><h4>My streaming services</h4><div class="svcs"><button type="button" aria-pressed="true">Netflix</button><button type="button" aria-pressed="true">Prime Video</button><button type="button" aria-pressed="false">Max</button><button type="button" aria-pressed="false">Hulu</button><button type="button" aria-pressed="false">Disney+</button><button type="button" aria-pressed="false">Apple TV+</button><button type="button" aria-pressed="false">Peacock</button><button type="button" aria-pressed="false">Paramount+</button></div></div>
+              <div class="grp" id="lacct8"></div>
+            </div>
+          </div>
+        </div>
+      </div><figcaption style="max-width:none"><b>Laptop profile</b></figcaption><div class="seg" style="width:260px" role="group" aria-label="Preview as" id="las8"><button type="button" aria-selected="true" data-a="guest">Preview: Guest</button><button type="button" aria-selected="false" data-a="user">Signed in</button></div></figure>
+    </div>
+  </section>
+</div>
+<script>
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $=s=>document.querySelector(s);
+/* Option A */
+const TA=['Mad Max','Paddington 2','Rocky','Get Out','Coco','La La Land','Inception','Moonlight','Up','Whiplash','Arrival','Amélie','Parasite','Her','Jaws','Spirited Away','Heat','Juno'];
+const tileA=(t,i)=>`<div class="tile" style="--c:${i%3===1?'rgba(196,181,253,.28)':'rgba(107,147,255,'+(.2+(i%4)*.06)+')'}"><span>${t}</span></div>`;
+$('#wallA').innerHTML=[0,1,2].map(c=>{const h=TA.slice(c*6,c*6+6).map((t,i)=>tileA(t,i+c)).join('');return `<div class="col ${c===1?'d':''}" style="margin-top:${c===1?-60:c===2?-20:0}px">${h}${h}</div>`}).join('');
+/* Option B */
+const TB=['Mad Max: Fury Road','Paddington 2','Rocky','Get Out','Coco','La La Land','Inception','Moonlight','Up','Whiplash','Arrival','Parasite'];
+const PAL=['#C0533A','#E0A040','#2F6E8E','#7A3B6E','#3E8E5A','#D9D2C0','#8B2E2E','#1F3A5F','#B46A9A','#5A7FB8','#E07B5A','#2E5E4E'];
+const art=k=>{const a=PAL[k%12],b=PAL[(k*5+3)%12],c=PAL[(k*7+1)%12];return `radial-gradient(circle at ${20+(k*37)%60}% ${25+(k*23)%40}%,${a} 0 18%,transparent 42%),radial-gradient(ellipse 80% 50% at ${70-(k*19)%40}% 78%,${b},transparent 70%),linear-gradient(${(k*47)%180}deg,${c},#0A0D18)`};
+const tileB=(t,k)=>`<div class="tile" style="--art:${art(k)}"><i>▶ Trailer</i><span>${t}</span></div>`;
+if($('#wallB'))$('#wallB').innerHTML=[0,1].map(c=>{const h=TB.slice(c*6,c*6+6).map((t,i)=>tileB(t,c*6+i)).join('');return `<div class="col ${c===1?'d':''}" style="margin-top:${c===1?-120:0}px">${h}${h}</div>`}).join('');
+if(!reduce&&$('#wallB')){const tiles=[...document.querySelectorAll('#wallB .tile')];let last;
+ setInterval(()=>{const box=$('#wallB').getBoundingClientRect();const vis=tiles.filter(t=>{const r=t.getBoundingClientRect();return r.top>box.top+20&&r.bottom<box.top+box.height*.6});
+  if(last)last.classList.remove('lit');const pick=vis.length?vis[Math.floor(Math.random()*vis.length)]:tiles[0];pick.classList.add('lit');last=pick},2600)}
+/* Page 2 moods */
+const MOODS=[['Hyped','#FF8A65'],['Cozy','#F5B84B'],['Inspired','#6B93FF'],['Scared','#8B7BD8'],['Laughing','#E8C468'],['Mind-blown','#3FC1C9'],['In love','#F4729A'],['Thoughtful','#C4B5FD']];
+let picked=['Hyped','Inspired'];
+function drawMoods(){$('#moods').innerHTML=MOODS.map(([m,c])=>`<button type="button" class="mood" aria-pressed="${picked.includes(m)}">${m}</button>`).join('')}
+drawMoods();
+const NOW=['Drained','Stressed','Bored','Restless','Heartbroken','Fine, actually'];let nowPick=null;
+function drawNow(){$('#nowRow').innerHTML=NOW.map(m=>`<button type="button" aria-pressed="${m===nowPick}">${m}</button>`).join('')}
+$('#nowLink').addEventListener('click',()=>{const r=$('#nowRow'),open=r.hidden;r.hidden=!open;$('#nowLink').setAttribute('aria-expanded',open);$('#nowLink').textContent=open?'Right now I feel (optional)':'+ Add how you feel right now (optional)';if(open)drawNow()});
+$('#nowRow').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;nowPick=nowPick===b.textContent?null:b.textContent;drawNow()});
+/* sign-in sheet: opens inside the phone that was tapped */
+const sheetTpl=document.querySelector('.sheet').outerHTML;
+let n=0;
+function closeSheet(phone,opener){phone.querySelectorAll('.scrim.live,.sheet.live').forEach(el=>el.remove());phone.scrollTop=0;if(opener)opener.focus({preventScroll:true})}
+document.querySelectorAll('.phone button.signin').forEach(btn=>{
+ btn.addEventListener('click',()=>{
+  const phone=btn.closest('.phone');if(phone.querySelector('.sheet.live'))return;
+  n++;
+  const html=sheetTpl.replace('class="sheet"','class="sheet live pop" role="dialog" aria-modal="true"').replace(/sem/g,'sem'+n);
+  phone.insertAdjacentHTML('beforeend','<div class="scrim live pop"></div>'+html);
+  const sh=phone.querySelector('.sheet.live');
+  phone.scrollTop=0;
+  setTimeout(()=>sh.querySelector('.google').focus({preventScroll:true}),340);
+  phone.querySelector('.scrim.live').addEventListener('click',()=>closeSheet(phone,btn));
+  sh.querySelector('.notnow').addEventListener('click',()=>closeSheet(phone,btn));
+  sh.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet(phone,btn)});
+  const done=()=>{closeSheet(phone,btn);btn.textContent='Signed in ✓'};
+  sh.querySelector('.google').addEventListener('click',done);
+  sh.querySelector('.outline').addEventListener('click',()=>{const v=sh.querySelector('input').value.trim();if(!v){sh.querySelector('input').focus();return}sh.querySelector('.outline').textContent='Link sent. Check your inbox';setTimeout(done,1400)});
+ });
+});
+/* page 3: swipe deck */
+const MV=[
+ {t:'Rocky',y:1976,rt:'2h',g:'Drama, Sport',m:92,intro:'A small-time Philly boxer gets a one-in-a-million shot at the heavyweight title.',tags:['Uplifting','Underdog story','Big heart'],cast:['SS','TS','BY','CW'],names:'Sylvester Stallone, Talia Shire +2',p:[['Prime Video',1],['Max',0],['Rent: Apple TV',2]]},
+ {t:'Cinderella Man',y:2005,rt:'2h 24m',g:'Drama, Sport',m:89,intro:'A broke Depression-era boxer fights his way back for his family.',tags:['Underdog story','Gritty','Tearjerker'],cast:['RC','RZ','PG'],names:'Russell Crowe, Renée Zellweger +1',p:[['Netflix',1],['Rent: Apple TV',2]]},
+ {t:'Hidden Figures',y:2016,rt:'2h 7m',g:'Drama, History',m:81,intro:"Three Black women mathematicians power NASA's race to orbit.",tags:['Inspiring','Feel-good','True story'],cast:['TH','OS','JM'],names:'Taraji P. Henson, Octavia Spencer +1',p:[['Prime Video',1],['Disney+',0],['Rent: Apple TV',2]]}
+];
+const ring=m=>`<div class="ring"><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(107,147,255,.2)" stroke-width="3.5"/><circle cx="22" cy="22" r="18" fill="none" stroke="#6B93FF" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${(m/100*113.1).toFixed(1)} 113.1" transform="rotate(-90 22 22)"/></svg><span>${m}%</span></div>`;
+const mcard=(v,cls)=>`<article class="mcard ${cls}"><div class="trl"><div class="gh">${v.t}</div><div class="pt"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>Trailer playing, muted</div></div>
+<div class="ctop"><span class="hint">Tap for details</span>${ring(v.m)}</div>
+<div class="stamp r">LIKE</div><div class="stamp l">NOPE</div><div class="stamp u">SUPER LIKE</div><div class="stamp d">SEEN IT</div>
+<div class="inf"><h3>${v.t}</h3><div class="meta2"><span>${v.y}</span><span>${v.rt}</span><span>${v.g}</span></div><p class="intro">${v.intro}</p>
+<div class="vt">${v.tags.map(x=>`<span>${x}</span>`).join('')}</div>
+<div class="cast">${v.cast.map(c=>`<i>${c}</i>`).join('')}<small>${v.names}</small></div>
+<div class="wtw"><small>Where to watch</small><div class="prov">${v.p.map(x=>`<span class="${x[1]===1?'mine':x[1]===2?'rent':''}">${x[0]}</span>`).join('')}</div></div></div></article>`;
+const AI={undo:'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',x:'M18 6L6 18M6 6l12 12',star:'M12 2l3.1 6.3 6.9 1-5 4.8 1.2 6.9-6.2-3.2-6.2 3.2 1.2-6.9-5-4.8 6.9-1z',heart:'M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z',eye:'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 9a3 3 0 100 6 3 3 0 000-6z'};
+$('#acts').innerHTML=[['s','#62656E','undo','Undo','undo'],['l','#E8857A','x','Pass','l'],['m','#C4B5FD','star','Super like','u'],['l','#6B93FF','heart','Like','r'],['s','#9A9EA8','eye','Seen it','d']].map(a=>`<button type="button" class="act ${a[0]}" style="color:${a[1]}" aria-label="${a[3]}" data-go="${a[4]}"><svg viewBox="0 0 24 24"><path d="${AI[a[2]]}"/></svg></button>`).join('');
+const deck=$('#deck');let di=0,meter=64,sl=3;
+const EDGE={r:'#6B93FF',l:'#E8857A',u:'#C4B5FD',d:'#9A9EA8'};
+function dRender(){deck.innerHTML=mcard(MV[(di+1)%3],'behind')+mcard(MV[di%3],'top');dBind()}
+const dirOf=(dx,dy)=>Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy<0?'u':'d');
+function paint(c,dx,dy){const dir=dirOf(dx,dy),dist=Math.hypot(dx,dy);c.style.transform=`translate(${dx}px,${dy}px) rotate(${dx/14}deg)`;c.querySelectorAll('.stamp').forEach(x=>x.style.opacity=0);if(dist>12){c.querySelector('.stamp.'+dir).style.opacity=Math.min(1,dist/100);c.style.setProperty('--edge',EDGE[dir])}else c.style.setProperty('--edge','var(--line)')}
+function fly(dir){const c=deck.querySelector('.mcard.top');if(!c)return;const v={r:[480,30],l:[-480,30],u:[0,-720],d:[0,720]}[dir];paint(c,v[0]/5,v[1]/5);
+ requestAnimationFrame(()=>{c.style.transition=reduce?'none':'transform .35s ease-in';c.style.transform=`translate(${v[0]}px,${v[1]}px) rotate(${v[0]/14}deg)`});
+ if(dir==='r'||dir==='u'){meter=Math.min(100,meter+(dir==='u'?8:4));if(dir==='u')$('#slc').textContent=++sl}
+ $('#mTxt').textContent=meter+'%';$('#mRing').setAttribute('stroke-dasharray',`${(meter/100*44).toFixed(1)} 44`);
+ setTimeout(()=>{di++;dRender()},reduce?0:320)}
+function dBind(){const c=deck.querySelector('.mcard.top');let sx,sy,drag=false;
+ c.addEventListener('pointerdown',e=>{drag=true;sx=e.clientX;sy=e.clientY;c.setPointerCapture(e.pointerId);c.style.transition='none'});
+ c.addEventListener('pointermove',e=>{if(drag)paint(c,e.clientX-sx,e.clientY-sy)});
+ c.addEventListener('pointerup',e=>{if(!drag)return;drag=false;const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.hypot(dx,dy)>100)fly(dirOf(dx,dy));else{c.style.transition='transform .25s';paint(c,0,0);c.style.transform=''}})}
+$('#acts').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const g=b.dataset.go;if(g==='undo'){di=Math.max(0,di-1);dRender()}else fly(g)});
+deck.addEventListener('keydown',e=>{const k={ArrowRight:'r',ArrowLeft:'l',ArrowUp:'u',ArrowDown:'d'}[e.key];if(k){e.preventDefault();fly(k)}});
+dRender();
+/* page 4: sticky header on scroll */
+$('#dScroll').addEventListener('scroll',e=>$('#dSticky').classList.toggle('show',e.target.scrollTop>210),{passive:true});
+/* page 5 */
+document.querySelectorAll('.s5sheet [data-r]').forEach(b=>b.addEventListener('click',()=>{$('#s5done').textContent=b.dataset.r;setTimeout(()=>$('#s5done').textContent='',2400)}));
+/* page 6 reveal */
+function reveal6(){const c=$('#coll'),p=$('#pct6');c.classList.add('pre');p.textContent='0%';
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{c.classList.remove('pre');if(reduce){p.textContent='92%';return}
+  let v=0;setTimeout(()=>{const t=setInterval(()=>{v=Math.min(92,v+4);p.textContent=v+'%';if(v>=92)clearInterval(t)},28)},700)}))}
+$('#replay6').addEventListener('click',reveal6);
+const io6=new IntersectionObserver(es=>{if(es[0].isIntersecting){reveal6();io6.disconnect()}},{threshold:.5});io6.observe($('#coll'));
+/* page 7 */
+const STAR='<svg viewBox="0 0 24 24" aria-label="Super liked"><path d="M12 2l3.1 6.3 6.9 1-5 4.8 1.2 6.9-6.2-3.2-6.2 3.2 1.2-6.9-5-4.8 6.9-1z" fill="#C4B5FD"/></svg>';
+const HEART='<svg viewBox="0 0 24 24" aria-label="Liked"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z" fill="#6B93FF"/></svg>';
+const row7=(t,y,av,m,ic='')=>`<button type="button" class="it"><span class="ps"></span><div><strong>${t}</strong><small>${y} · ${av}</small></div>${ic}<em>${m}</em></button>`;
+let as7='guest',t7='tonight';
+const L7={
+ tonight:()=>`<div class="pin"><span class="ps"></span><div><small>TONIGHT'S MATCH</small><strong>Rocky</strong><p>Hyped + Inspired · <span style="color:var(--main)">Prime Video ✓</span></p></div><b>92%</b></div>
+ <p class="when">You liked tonight</p><div class="lst">${row7('Cinderella Man',2005,'<span class="y">Netflix ✓</span>','89%',STAR)}${row7('Rudy',1993,'Rent only','87%',STAR)}${row7('Hidden Figures',2016,'<span class="y">Prime Video ✓</span>','81%',HEART)}${row7('Creed',2015,'Rent only','79%',HEART)}</div>`,
+ saved:()=>as7==='guest'
+  ?`<div style="text-align:center;padding:40px 10px;display:flex;flex-direction:column;gap:10px;align-items:center"><strong style="font-size:16px;color:var(--title)">Nothing saved in guest mode</strong><span style="font-size:13px;color:var(--muted)">Sign in to keep your matches, super likes and saved movies from every visit.</span><button class="cta" type="button" style="width:auto;padding:0 22px;margin-top:6px">Sign in</button></div>`
+  :`<p class="when">Saved for later</p><div class="lst">${row7('Hidden Figures',2016,'<span class="y">Prime Video ✓</span>','81%')}${row7('Inception',2010,'Max','76%')}</div>
+   <p class="when">Past matches</p><div class="lst">${row7('Paddington 2',2017,'Dec 2 · Cozy','91%')}${row7('Get Out',2017,'Nov 28 · Scared','89%')}${row7('La La Land',2016,'Nov 21 · In love','88%')}</div>`
+};
+function show7(t){t7=t;$('#list7').innerHTML=L7[t]();$('#seg7').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
+ $('#gb7').hidden=as7!=='guest'||t!=='tonight';$('#who7').textContent=as7==='guest'?'Guest mode':'Signed in'}
+$('#seg7').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show7(b.dataset.t)});
+$('#as7').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;as7=b.dataset.a;$('#as7').querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));show7(t7)});
+show7('tonight');
+/* page 8 */
+let as8='guest';
+const SV8=['Netflix','Prime Video','Max','Hulu','Disney+','Apple TV+','Peacock','Paramount+'];let mine8=['Netflix','Prime Video'];
+function drawSvc8(){$('#svc8').innerHTML=SV8.map(x=>`<button type="button" aria-pressed="${mine8.includes(x)}">${x}</button>`).join('')}
+$('#svc8').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=b.textContent.replace(/^✓\s*/,'');mine8=mine8.includes(x)?mine8.filter(y=>y!==x):[...mine8,x];drawSvc8()});
+function draw8(){
+ $('#prof8').innerHTML=as8==='guest'
+  ?'<span class="av g">?</span><div><strong>Guest</strong><small>Nothing is saved after you leave</small></div><button type="button">Sign in</button>'
+  :'<span class="av">A</span><div><strong>Alex</strong><small>alex@example.com</small></div>';
+ $('#acct8').innerHTML='<h4>Account</h4>'+(as8==='guest'
+  ?'<button class="linkrow" type="button"><span>Clear tonight\'s swipes</span><span>›</span></button><button class="linkrow" type="button"><span>How VibeSpace works</span><span>›</span></button>'
+  :'<button class="linkrow" type="button"><span>Reset my taste</span><span>›</span></button><button class="linkrow" type="button"><span>How VibeSpace works</span><span>›</span></button><button class="linkrow" type="button"><span class="danger">Sign out</span><span></span></button>');
+}
+$('#as8').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;as8=b.dataset.a;$('#as8').querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));draw8()});
+$('#theme8').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('#theme8').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ const m=b.dataset.m,light=m==='light'||(m==='system'&&matchMedia('(prefers-color-scheme: light)').matches);$('#me8').classList.toggle('light',light)});
+document.querySelectorAll('#me8 .sw').forEach(t=>t.addEventListener('click',()=>t.setAttribute('aria-checked',t.getAttribute('aria-checked')!=='true')));
+drawSvc8();draw8();
+/* how it works */
+let hwOpener=null;
+function hwOpen(btn){hwOpener=btn;$('#hwS').hidden=false;$('#hw').hidden=false;$('#hwClose').focus({preventScroll:true})}
+function hwClose(){$('#hwS').hidden=true;$('#hw').hidden=true;if(hwOpener)hwOpener.focus({preventScroll:true})}
+$('#acct8').addEventListener('click',e=>{const b=e.target.closest('.linkrow');if(b&&b.textContent.includes('How VibeSpace works'))hwOpen(b)});
+$('#hwClose').addEventListener('click',hwClose);$('#hwS').addEventListener('click',hwClose);
+$('#hw').addEventListener('keydown',e=>{if(e.key==='Escape')hwClose()});
+/* swipe tutorial */
+const TS=[{d:'r',h:'Swipe right to like',p:"We'll show you more movies like it.",t:'translate(26px,0) rotate(10deg)',c:'#6B93FF',st:'LIKE'},
+ {d:'l',h:'Swipe left to pass',p:'Not your vibe? It goes away.',t:'translate(-26px,0) rotate(-10deg)',c:'#E8857A',st:'NOPE'},
+ {d:'u',h:'Swipe up to super like',p:'Really want it? It saves to your Matches.',t:'translate(0,-14px)',c:'#C4B5FD',st:'SUPER LIKE'},
+ {d:'d',h:'Swipe down if you\u2019ve seen it',p:"Tell us how it was. We won't show it again.",t:'translate(0,14px)',c:'#9A9EA8',st:'SEEN IT'}];
+let tI=0,tT=null;
+function tStep(){const st=TS[tI],c=$('#tCard');$('#tH').textContent=st.h;$('#tP').textContent=st.p;$('#tSt').textContent=st.st;
+ c.style.setProperty('--tc',st.c);document.querySelectorAll('#tut .tlab').forEach(l=>{l.classList.toggle('on',l.classList.contains(st.d));l.style.setProperty('--tc2',st.c)});
+ document.querySelectorAll('#tDots i').forEach((d,i)=>d.classList.toggle('on',i===tI));
+ c.classList.add('go');c.style.transform=st.t;setTimeout(()=>{c.style.transform='';c.classList.remove('go')},1100);tI=(tI+1)%4}
+function tShow(){$('#tut').hidden=false;tI=0;tStep();clearInterval(tT);if(!reduce)tT=setInterval(tStep,2000);$('#tGo').focus({preventScroll:true})}
+function tHide(){$('#tut').hidden=true;clearInterval(tT)}
+$('#tSkip').addEventListener('click',tHide);$('#tGo').addEventListener('click',tHide);$('#tAgain').addEventListener('click',tShow);
+$('#tut').addEventListener('keydown',e=>{if(e.key==='Escape')tHide()});
+tStep();if(!reduce)tT=setInterval(tStep,2000);
+/* laptop */
+$('#lapDeck').innerHTML=mcard(MV[1],'behind')+mcard(MV[0],'top');
+$('#lapActs').innerHTML=$('#acts').innerHTML.replace(/data-go="[a-z]+"/g,'');
+$('#lapList').innerHTML=row7('Cinderella Man',2005,'<span class="y">Netflix ✓</span>','89%',STAR)+row7('Rudy',1993,'Rent only','87%',STAR)+row7('Hidden Figures',2016,'<span class="y">Prime Video ✓</span>','81%',HEART);
+/* phone meter sheet + mood pill */
+function mtOpen(){$('#mtPct').textContent=meter+'%';$('#mtBar').style.right=(100-meter)+'%';$('#mtS').hidden=false;$('#mtSheet').hidden=false;$('#mtReveal').focus({preventScroll:true})}
+function mtClose(){$('#mtS').hidden=true;$('#mtSheet').hidden=true;$('#meterBtn').focus({preventScroll:true})}
+$('#meterBtn').addEventListener('click',mtOpen);$('#mtS').addEventListener('click',mtClose);$('#mtKeep').addEventListener('click',mtClose);
+$('#mtSheet').addEventListener('keydown',e=>{if(e.key==='Escape')mtClose()});
+$('#mtReveal').addEventListener('click',()=>{mtClose();document.getElementById('coll').scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});setTimeout(reveal6,reduce?0:600)});
+$('#moodPill').addEventListener('click',()=>document.getElementById('moods').scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'}));
+/* laptop extras */
+$('#lmood').innerHTML=MOODS.map(([m])=>`<button type="button" class="mood" aria-pressed="${['Hyped','Inspired'].includes(m)}">${m}</button>`).join('');
+let lw7='guest',lt7='tonight',lw8='guest';
+function lm7(){
+ const body=lt7==='tonight'
+  ?`<div class="pin"><span class="ps"></span><div><small>TONIGHT'S MATCH</small><strong>Rocky</strong><p>Hyped + Inspired · <span style="color:var(--main)">Prime Video ✓</span></p></div><b>92%</b></div><p class="when">You liked tonight</p><div class="lst lrows">${row7('Cinderella Man',2005,'<span class="y">Netflix ✓</span>','89%',STAR)+row7('Rudy',1993,'Rent only','87%',STAR)+row7('Hidden Figures',2016,'<span class="y">Prime Video ✓</span>','81%',HEART)+row7('Creed',2015,'Rent only','79%',HEART)}</div>`
+  :lw7==='guest'
+   ?`<div style="text-align:center;padding:60px 10px;display:flex;flex-direction:column;gap:10px;align-items:center"><strong style="font-size:17px;color:var(--title)">Nothing saved in guest mode</strong><span style="font-size:13.5px;color:var(--muted)">Sign in to keep your matches, super likes and saved movies from every visit.</span><button class="cta" type="button" style="width:auto;padding:0 24px;margin-top:6px">Sign in</button></div>`
+   :`<div class="lrows" style="align-items:start"><div><p class="when">Saved for later</p><div class="lst">${row7('Hidden Figures',2016,'<span class="y">Prime Video ✓</span>','81%')+row7('Inception',2010,'Max','76%')+row7('Cinderella Man',2005,'<span class="y">Netflix ✓</span>','89%',STAR)}</div></div><div><p class="when">Past matches</p><div class="lst">${row7('Paddington 2',2017,'Dec 2 · Cozy','91%')+row7('Get Out',2017,'Nov 28 · Scared','89%')+row7('La La Land',2016,'Nov 21 · In love','88%')}</div></div></div>`;
+ $('#lMatchBody').innerHTML=body;$('#lgb7').hidden=!(lw7==='guest'&&lt7==='tonight');$('#lwho7').outerHTML=lw7==='guest'?'<span class="pill" id="lwho7">Guest mode</span>':'<span class="av" id="lwho7" style="width:32px;height:32px;font-size:13px">N</span>';
+ $('#lseg7').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===lt7));
+}
+$('#lseg7').addEventListener('click',e=>{const b=e.target.closest('button');if(b){lt7=b.dataset.t;lm7()}});
+$('#las7').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lw7=b.dataset.a;$('#las7').querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));lm7()});
+function lp8(){
+ $('#lprof8').innerHTML=lw8==='guest'?'<span class="av g">?</span><div><strong>Guest</strong><small>Nothing is saved after you leave</small></div><button type="button">Sign in</button>':'<span class="av">A</span><div><strong>Alex</strong><small>alex@example.com</small></div>';
+ $('#lacct8').innerHTML='<h4>Account</h4>'+(lw8==='guest'?'<button class="linkrow" type="button"><span>Clear tonight\'s swipes</span><span>›</span></button><button class="linkrow" type="button"><span>How VibeSpace works</span><span>›</span></button>':'<button class="linkrow" type="button"><span>Reset my taste</span><span>›</span></button><button class="linkrow" type="button"><span>How VibeSpace works</span><span>›</span></button><button class="linkrow" type="button"><span class="danger">Sign out</span><span></span></button>');
+ $('#lhr8').innerHTML=lw8==='guest'?'<button class="signin" type="button">Sign in</button>':'<span class="av" style="width:32px;height:32px;font-size:13px">N</span>';
+}
+$('#las8').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lw8=b.dataset.a;$('#las8').querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));lp8()});
+lm7();lp8();
+$('#lwall').innerHTML=[0,1,2,3,4].map(c=>{const h=[0,1,2,3].map(i=>{const k=c*4+i;return `<div class="tile" style="--art:radial-gradient(ellipse 100% 70% at 50% 20%,${k%3===1?'rgba(196,181,253,.28)':'rgba(107,147,255,'+(.2+(k%4)*.06)+')'},transparent 75%),#060912"><span>${TA[k%18]}</span></div>`}).join('');return `<div class="col ${c%2?'d':''}" style="margin-top:${-(c*47)%120}px">${h}${h}</div>`}).join('');
+</script>
+</body>
+</html>
