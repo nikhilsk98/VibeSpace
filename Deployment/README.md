@@ -17,7 +17,7 @@ platform in [`infra/terraform/`](../infra/terraform/README.md))
 | Image | `us-east1-docker.pkg.dev/vibespace-mlops/vibespace-images/vibespace-api:<version>-<commit>`, 0.65 GB compressed / 1.9 GB unpacked |
 | Startup | 4.0 s locally (model load 1.2 s); 19 s on a Cloud Run cold start (1 vCPU, CPU boost) |
 | Latency | `/predict` p50 21 ms / p95 28 ms in the container; about 150 ms end to end from a laptop |
-| Scaling | min 0 / max 2 instances, concurrency 10, 1 vCPU, 2 GiB; scales to zero (no cost when idle) |
+| Scaling | min 0 / max 2 instances, concurrency 40 (10 before Part 5b; the app's page loads send parallel bursts), 1 vCPU, 2 GiB; scales to zero (no cost when idle) |
 
 The API and the web page are run by the VibeSpace team.
 

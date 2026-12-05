@@ -225,9 +225,11 @@ else
   echo "    WARNING: no Firebase web config found: sign-in stays off (guest mode only)"
 fi
 for kv in "${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}"; do env_vars="${env_vars},${kv}"; done
+# concurrency 40 as on staging: one page load of the app sends a burst of parallel requests (code, posters, /api),
+# and at 10 two visitors could already start a second instance and wait for its cold start
 deploy_args=(
   run deploy "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}"
-  --service-account "${RUN_SA}" --cpu 1 --memory 2Gi --cpu-boost --concurrency 10 --timeout 60
+  --service-account "${RUN_SA}" --cpu 1 --memory 2Gi --cpu-boost --concurrency 40 --timeout 60
   --min-instances 0 --max-instances 2 --port 8080 --tag "${TAG}"
   --labels "app=vibespace,model-version=${VERSION},commit=${GIT_SHA}"
   --add-cloudsql-instances "${SQL_CONNECTION}" --set-secrets "${RUN_SECRETS}"
