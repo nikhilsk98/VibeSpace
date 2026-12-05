@@ -1,0 +1,204 @@
+# Deploy the VibeSpace API (Cloud Run service vibespace-api) with a smoke-tested, no-traffic-first rollout.
+#
+# Triggers:
+#   - model-train.yml finished successfully on main  -> deploy only if the champion changed (--if-changed)
+#   - push to main touching Deployment/** (code, configs, Dockerfile; not docs) -> deploy
+#   - manual run (workflow_dispatch) -> deploy if the champion changed, or always with force: true
+# Steps: lint + offline tests (job test) -> Workload Identity login -> Deployment/deploy/deploy.sh
+# --builder docker (pull champion, DVC data, buildx image, new revision with no traffic + tag, smoke test, 100% traffic or keep the previous revision)
+# -> job summary -> GitHub issue "New model deployed: <version>" / "Deployment rolled back: <reason>"
+# -> optional Slack message (only when the SLACK_WEBHOOK_URL secret exists).
+# Under `act` (local runs) every Google Cloud step is skipped and a dry-run path checks the helpers instead.
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [model-train]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - "Deployment/**"
+      - "!Deployment/**/*.md"
+      - "!Deployment/docs/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Deploy even if the live service already runs the champion"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry run: print the deployment plan, change nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+concurrency:
+  group: deploy-vibespace-api
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: lint and tests
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: Deployment
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            Deployment/requirements.txt
+            Deployment/requirements-dev.txt
+
+      - name: Install (CPU PyTorch, serving + dev requirements, Model-Pipeline package)
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
+          pip install -r requirements.txt -r requirements-dev.txt
+          pip install --no-deps ../Model-Pipeline
+
+      - name: Lint (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Tests (offline, coverage >= 85%)
+        run: python -m pytest --cov --cov-report=term
+
+  deploy:
+    name: build, smoke test, shift traffic
+    needs: test
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+        working-directory: Deployment
+    env:
+      SLACK_ENABLED: ${{ secrets.SLACK_WEBHOOK_URL != '' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Choose mode
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_FORCE: ${{ inputs.force }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args="--builder docker"
+          if [[ "${EVENT}" == "workflow_run" ]]; then args="${args} --if-changed"; fi
+          if [[ "${EVENT}" == "workflow_dispatch" && "${INPUT_FORCE:-false}" != "true" ]]; then
+            args="${args} --if-changed"
+          fi
+          if [[ "${INPUT_DRY_RUN:-false}" == "true" ]]; then args="${args} --dry-run"; fi
+          echo "DEPLOY_ARGS=${args}" >> "$GITHUB_ENV"
+          echo "Deploy options: ${args}"
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: ${{ !env.ACT }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        if: ${{ !env.ACT }}
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set up Docker Buildx
+        if: ${{ !env.ACT }}
+        uses: docker/setup-buildx-action@v3
+
+      - name: Deploy (deploy.sh)
+        id: deploy
+        if: ${{ !env.ACT }}
+        env:
+          STATUS_FILE: ${{ github.workspace }}/Deployment/deploy/last_deploy.json # also for dry runs
+        run: |
+          set -euo pipefail
+          gcloud config set project vibespace-mlops
+          # shellcheck disable=SC2086  # DEPLOY_ARGS is a list of options
+          bash deploy/deploy.sh ${DEPLOY_ARGS}
+
+      - name: Dry-run path (local act runs only, no Google Cloud)
+        if: ${{ env.ACT }}
+        run: |
+          set -euo pipefail
+          echo "act: Google Cloud steps skipped; checking the deploy helpers and the notification path"
+          test "$(python3 deploy/helpers.py champion-changed --champion v2 --deployed v1)" = "true"
+          test "$(python3 deploy/helpers.py champion-changed --champion v1 --deployed v1)" = "false"
+          python3 deploy/helpers.py record --file deploy/last_deploy.json --status dry_run \
+            --version act-dry-run --reason "local act run" > /dev/null
+          bash -n deploy/deploy.sh deploy/smoke_test.sh deploy/stage_context.sh
+          echo "Would run: bash deploy/deploy.sh ${DEPLOY_ARGS}"
+
+      - name: Job summary
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 deploy/helpers.py summary --file deploy/last_deploy.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Notification message
+        id: notify
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 monitoring/notify.py --event auto --deploy-status deploy/last_deploy.json \
+            --run-url "${RUN_URL}" --out notify-out
+          echo "event=$(cat notify-out/event.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Open a GitHub issue (deployed / rolled back / failed)
+        if: ${{ always() && !env.ACT && steps.notify.outputs.event != 'none' && steps.notify.outputs.event != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh issue create --repo "${GITHUB_REPOSITORY}" --title "$(cat notify-out/title.txt)" \
+            --body-file notify-out/body.md
+
+      - name: Slack notification (only when the SLACK_WEBHOOK_URL secret exists)
+        if: ${{ always() && env.SLACK_ENABLED == 'true' && steps.notify.outputs.event != 'none' }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          python3 monitoring/notify.py --event auto --deploy-status deploy/last_deploy.json \
+            --run-url "${RUN_URL}" --out notify-out --slack
+
+      - name: Upload deployment status
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-${{ github.run_id }}
+          path: |
+            Deployment/deploy/last_deploy.json
+            Deployment/build/smoke_result.json
+            Deployment/notify-out/
+          if-no-files-found: warn
+          retention-days: 30
