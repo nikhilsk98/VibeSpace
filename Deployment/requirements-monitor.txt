@@ -1,0 +1,8 @@
+# Drift monitor (monitoring/monitor.py), in its own environment: Evidently 0.7 does not support pandas 3 yet,
+# so this environment uses pandas 2.3 (the serving / decay environment keeps pandas 3.1, as Model-Pipeline).
+evidently==0.7.23
+pandas==2.3.3
+numpy==2.4.6
+scipy==1.17.1
+PyYAML==6.0.3
+pyarrow==26.0.1

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VibeSpace</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f7fb; --fg: #1d1d27; --muted: #5d5f6e; --card: #ffffff; --line: #dedfe8;
+    --accent: #5b4bdb; --accent-fg: #ffffff; --chip: #ecebfb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111118; --fg: #ececf3; --muted: #a2a4b5; --card: #1b1b25; --line: #2c2d3a;
+            --accent: #8b7dff; --accent-fg: #111118; --chip: #262540; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header, main, footer { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { margin: 8px 0 0; font-size: 28px; }
+  h2 { font-size: 18px; margin: 24px 0 8px; }
+  .muted { color: var(--muted); }
+  .moods { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .mood { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 12px;
+          padding: 12px; text-align: left; cursor: pointer; font: inherit; }
+  .mood b { display: block; font-size: 16px; }
+  .mood span { font-size: 13px; color: var(--muted); }
+  .mood[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px;
+            margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;
+             margin-top: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  select, input, textarea { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--line);
+                            background: var(--bg); color: var(--fg); font: inherit; }
+  .genres { display: flex; flex-wrap: wrap; gap: 6px; }
+  .genres label { display: inline-flex; align-items: center; gap: 4px; background: var(--chip);
+                  padding: 2px 8px; border-radius: 999px; margin: 0; color: var(--fg); }
+  .genres input { width: auto; }
+  button.primary { background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 8px;
+                   padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .status { margin: 12px 0; min-height: 1.5em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+          display: flex; flex-direction: column; }
+  .poster { aspect-ratio: 2 / 3; background: var(--chip); display: flex; align-items: center;
+            justify-content: center; color: var(--muted); font-size: 13px; }
+  .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .title { font-weight: 700; }
+  .match { display: inline-block; background: var(--accent); color: var(--accent-fg); border-radius: 999px;
+           padding: 0 8px; font-size: 13px; font-weight: 700; width: fit-content; }
+  .why { margin: 4px 0 0; padding-left: 16px; font-size: 13px; color: var(--muted); }
+  .card a { color: var(--accent); font-size: 13px; margin-top: auto; }
+  .dna { display: grid; grid-template-columns: 150px 1fr 48px; gap: 6px 10px; align-items: center;
+         margin-top: 12px; }
+  .bar { height: 10px; background: var(--chip); border-radius: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); margin-top: 24px; }
+  @media (max-width: 520px) { .grid { grid-template-columns: repeat(2, 1fr); } .dna { grid-template-columns: 110px 1fr 40px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>VibeSpace</h1>
+  <div class="muted">Pick the feeling you want tonight. Movies are matched on their predicted Movie DNA.</div>
+</header>
+<main>
+  <h2>What do you want to feel?</h2>
+  <div class="moods" id="moods" role="group" aria-label="Moods"><span class="muted">Loading moods…</span></div>
+
+  <details>
+    <summary>Filters (optional)</summary>
+    <div class="filters">
+      <div><label for="current">I feel right now</label><select id="current"><option value="">No preference</option></select></div>
+      <div><label for="lang">Language</label>
+        <select id="lang">
+          <option value="">Any language</option><option value="en">English</option><option value="hi">Hindi</option>
+          <option value="fr">French</option><option value="ja">Japanese</option><option value="ko">Korean</option>
+          <option value="es">Spanish</option><option value="ta">Tamil</option><option value="te">Telugu</option>
+        </select></div>
+      <div><label for="runtime">Max runtime (minutes)</label><input id="runtime" type="number" min="30" max="400" step="5" placeholder="Any"></div>
+      <div><label for="k">How many</label><input id="k" type="number" min="1" max="30" value="12"></div>
+    </div>
+    <div style="margin-top:10px"><label>Exclude genres</label><div class="genres" id="genres"></div></div>
+  </details>
+
+  <div class="status" id="status" aria-live="polite"></div>
+  <div class="grid" id="results"></div>
+
+  <details id="predict-box">
+    <summary>Try the Movie DNA predictor</summary>
+    <div class="filters">
+      <div style="grid-column: 1 / -1"><label for="p-overview">Plot overview</label>
+        <textarea id="p-overview" rows="3">A retired hitman is pulled back into the criminal underworld when gangsters kill the dog his late wife left him.</textarea></div>
+      <div><label for="p-genres">Genres (comma separated)</label><input id="p-genres" value="action, thriller"></div>
+      <div><label for="p-runtime">Runtime</label><input id="p-runtime" type="number" value="101"></div>
+      <div><label for="p-year">Release year</label><input id="p-year" type="number" value="2014"></div>
+      <div><label for="p-lang">Language code</label><input id="p-lang" value="en"></div>
+    </div>
+    <p><button class="primary" id="p-run" type="button">Predict DNA</button></p>
+    <div id="p-out"></div>
+  </details>
+</main>
+<footer><div id="footer">VibeSpace · loading model info…</div></footer>
+<script>
+"use strict";
+const GENRES = ["action","adventure","animation","comedy","crime","documentary","drama","family","fantasy",
+  "film_noir","history","horror","music","mystery","romance","science_fiction","thriller","tv_movie","war","western"];
+const $ = (id) => document.getElementById(id);
+let selected = null;
+
+function el(tag, attrs, children) {
+  const node = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => {
+    if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+  });
+  (children || []).forEach((c) => node.appendChild(c));
+  return node;
+}
+
+async function api(path, body) {
+  const options = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
+  const res = await fetch(path, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = Array.isArray(data.detail) ? data.detail.map((d) => d.msg).join("; ") : (data.detail || res.statusText);
+    throw new Error(detail);
+  }
+  return data;
+}
+
+function renderGenres() {
+  const box = $("genres");
+  GENRES.forEach((g) => {
+    const input = el("input", { type: "checkbox", value: g });
+    box.appendChild(el("label", {}, [input, document.createTextNode(g.replace("_", " "))]));
+  });
+}
+
+async function loadMoods() {
+  const data = await api("/moods");
+  const box = $("moods");
+  box.textContent = "";
+  data.moods.forEach((m) => {
+    const button = el("button", { class: "mood", type: "button", "aria-pressed": "false", title: "Like: " + m.examples.slice(0, 3).join(", ") }, [
+      el("b", { text: m.emoji + " " + m.name }), el("span", { text: m.description })]);
+    button.addEventListener("click", () => {
+      selected = m.id;
+      document.querySelectorAll(".mood").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      recommend();
+    });
+    box.appendChild(button);
+  });
+  data.current_moods.forEach((c) => $("current").appendChild(el("option", { value: c.id, text: c.name })));
+}
+
+async function recommend() {
+  if (!selected) return;
+  const body = { mood: selected, k: Number($("k").value) || 12 };
+  if ($("current").value) body.current_mood = $("current").value;
+  if ($("lang").value) body.languages = [$("lang").value];
+  if ($("runtime").value) body.max_runtime = Number($("runtime").value);
+  const excluded = [...document.querySelectorAll("#genres input:checked")].map((i) => i.value);
+  if (excluded.length) body.exclude_genres = excluded;
+  $("status").textContent = "Finding movies…";
+  $("results").textContent = "";
+  try {
+    const data = await api("/recommend", body);
+    $("status").textContent = data.results.length
+      ? data.results.length + " picks from " + data.candidates_after_filters + " movies that pass your filters."
+      : "No movie passes these filters. Try removing some.";
+    data.results.forEach((r) => $("results").appendChild(card(r)));
+  } catch (err) {
+    $("status").textContent = "Something went wrong: " + err.message;
+  }
+}
+
+function card(r) {
+  const poster = el("div", { class: "poster" });
+  if (r.poster_url) poster.appendChild(el("img", { src: r.poster_url, alt: r.title + " poster", loading: "lazy" }));
+  else poster.textContent = "No poster";
+  const why = el("ul", { class: "why" }, r.why.map((w) => el("li", { text: w.text })));
+  const meta = [r.year, (r.genres || []).slice(0, 3).join(", "), r.runtime ? Math.round(r.runtime) + " min" : ""]
+    .filter(Boolean).join(" · ");
+  const body = el("div", { class: "body" }, [
+    el("div", { class: "title", text: r.title }),
+    el("div", { class: "muted", text: meta }),
+    el("span", { class: "match", text: Math.round(r.match_score * 100) + "% match" }),
+    why]);
+  if (r.trailer_url) body.appendChild(el("a", { href: r.trailer_url, target: "_blank", rel: "noopener noreferrer", text: "Watch trailer ↗" }));
+  return el("article", { class: "card" }, [poster, body]);
+}
+
+async function predict() {
+  const out = $("p-out");
+  out.textContent = "Predicting…";
+  const body = {
+    overview: $("p-overview").value,
+    genres: $("p-genres").value.split(",").map((g) => g.trim()).filter(Boolean),
+  };
+  if ($("p-runtime").value) body.runtime = Number($("p-runtime").value);
+  if ($("p-year").value) body.release_year = Number($("p-year").value);
+  if ($("p-lang").value) body.language = $("p-lang").value;
+  try {
+    const data = await api("/predict", body);
+    out.textContent = "";
+    const grid = el("div", { class: "dna" });
+    Object.entries(data.dna).forEach(([name, value]) => {
+      const bar = el("div", { class: "bar" }, [el("i", { style: "width:" + Math.round(value * 100) + "%" })]);
+      grid.append(el("span", { text: name.replace("_", " ") }), bar, el("span", { text: value.toFixed(2) }));
+    });
+    out.appendChild(grid);
+  } catch (err) {
+    out.textContent = "Error: " + err.message;
+  }
+}
+
+async function loadInfo() {
+  try {
+    const info = await api("/model-info");
+    $("footer").textContent = "VibeSpace · Movie DNA model " + info.model_version + " (" + info.model_type +
+      ", validation MAE " + (info.metrics.val ? info.metrics.val.mae.toFixed(3) : "n/a") + ") · " +
+      info.catalog_size + " movies · mood mapping " + info.mood_mapping_version;
+  } catch (err) {
+    $("footer").textContent = "VibeSpace · model info unavailable";
+  }
+}
+
+renderGenres();
+loadMoods().catch((err) => { $("moods").textContent = "Could not load moods: " + err.message; });
+loadInfo();
+$("p-run").addEventListener("click", predict);
+["current", "lang", "runtime", "k"].forEach((id) => $(id).addEventListener("change", recommend));
+$("genres").addEventListener("change", recommend);
+</script>
+</body>
+</html>

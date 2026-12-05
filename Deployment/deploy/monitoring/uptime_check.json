@@ -1,0 +1,20 @@
+{
+  "displayName": "vibespace-api /health",
+  "monitoredResource": {
+    "type": "uptime_url",
+    "labels": {"project_id": "${PROJECT_ID}", "host": "${HOST}"}
+  },
+  "httpCheck": {
+    "requestMethod": "GET",
+    "path": "/health",
+    "port": 443,
+    "useSsl": true,
+    "validateSsl": true,
+    "headers": {"X-VibeSpace-Simulation": "uptime"}
+  },
+  "contentMatchers": [{"content": "\"status\":\"ok\"", "matcher": "CONTAINS_STRING"}],
+  "period": "300s",
+  "timeout": "30s",
+  "selectedRegions": ["USA_VIRGINIA", "USA_OREGON", "USA_IOWA"],
+  "userLabels": {"app": "vibespace"}
+}

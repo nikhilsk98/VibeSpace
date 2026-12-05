@@ -1,0 +1,8 @@
+{
+  "type": "email",
+  "displayName": "VibeSpace alerts (${ALERT_EMAIL})",
+  "description": "Email channel for the VibeSpace API alert policies.",
+  "labels": {"email_address": "${ALERT_EMAIL}"},
+  "userLabels": {"app": "vibespace"},
+  "enabled": true
+}

@@ -1,0 +1,25 @@
+# Virtual environments
+.venv/
+.venv-monitor/
+
+# Built artifacts baked into the image (champion bundle, encoder, catalog DNA, reference); configs are tracked
+/assets/*
+!/assets/.gitkeep
+
+# Build context, deployment and monitoring outputs
+/build/
+/deploy/last_deploy.json
+/deploy/last_deploy_dry_run.json
+/deploy/monitoring/resources.json
+/monitoring-out/
+
+# Python / tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage*
+coverage.xml
+htmlcov/
+/notify-out/

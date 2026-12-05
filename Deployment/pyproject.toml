@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vibespace-serving"
+version = "1.0.0"
+description = "VibeSpace deployment: serving API, cloud deployment, monitoring, drift detection and retraining"
+requires-python = ">=3.11,<3.12"
+authors = [{ name = "VibeSpace team" }]
+
+[tool.setuptools.packages.find]
+include = ["app*", "monitoring*", "scripts*", "deploy*"]
+
+[tool.coverage.run]
+source = ["app", "monitoring", "scripts", "deploy"]
+omit = ["app/__main__.py"]
+branch = false
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 85
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+]
