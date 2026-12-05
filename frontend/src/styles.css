@@ -2540,6 +2540,14 @@ a {
   flex-direction: column;
   gap: 2px;
 }
+/* laptop: the lists under Tonight and Saved run in two columns (design, laptop matches) */
+@media (min-width: 900px) {
+  .mlist .lst {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+}
 a.pin {
   color: inherit;
   text-decoration: none;
