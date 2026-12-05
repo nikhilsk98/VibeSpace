@@ -85,6 +85,11 @@ class ModelConfig:
     ci: dict[str, Any] = field(default_factory=dict)
     tuning: dict[str, Any] = field(default_factory=dict)
     bias: dict[str, Any] = field(default_factory=dict)
+    # Model 1 v1.1 sections (all optional; older configs keep working)
+    calibration: dict[str, Any] = field(default_factory=dict)
+    encoder: dict[str, Any] = field(default_factory=dict)
+    face_validity: dict[str, Any] = field(default_factory=dict)
+    catalog_dna: dict[str, Any] = field(default_factory=dict)
     sample_size: int | None = None
     # fast runs (--tuned-params on the full data) write their reports to reports/fast/, so the committed
     # full-run reports in reports/part1-3 are never overwritten; --write-reports turns this off
@@ -223,6 +228,10 @@ def load_config(
         ci=dict(raw.get("ci") or {}),
         tuning=deep_merge(_read_yaml(tuning_file) if tuning_file.is_file() else {}, tuning_override),
         bias=deep_merge(_read_yaml(bias_file) if bias_file.is_file() else {}, bias_override),
+        calibration=dict(raw.get("calibration") or {}),
+        encoder=dict(raw.get("encoder") or {}),
+        face_validity=dict(raw.get("face_validity") or {}),
+        catalog_dna=dict(raw.get("catalog_dna") or {}),
         sample_size=sample_size,
     )
     _validate(cfg)

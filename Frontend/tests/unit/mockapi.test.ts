@@ -17,48 +17,77 @@ describe("mock API", () => {
     expect(parseAuth(undefined)).toBeNull();
   });
 
-  it("requires auth for v2 and serves public endpoints", () => {
+  it("requires auth for v2 and serves public endpoints in the v2 shapes", () => {
     const s = createState();
-    expect(handle(s, "GET", "/v2/me", undefined).status).toBe(401);
-    expect(handle(s, "GET", "/health").body.status).toBe("ok");
-    expect(handle(s, "GET", "/moods").body.moods).toHaveLength(10);
-    expect(handle(s, "GET", "/moods").body.moods[0].target).toBeUndefined();
+    const denied = handle(s, "GET", "/v2/me", undefined);
+    expect(denied.status).toBe(401);
+    expect(denied.body.error.code).toBe("unauthenticated");
+    expect(handle(s, "GET", "/v2/health").body.status).toBe("ok");
+    expect(handle(s, "GET", "/v2/moods").body.moods).toHaveLength(10);
+    expect(handle(s, "GET", "/v2/moods").body.moods[0].target).toBeUndefined();
+    const id = handle(s, "POST", "/v2/sessions", A, { mood: "cozy" }).body.cards[0].movie_id;
+    expect(handle(s, "GET", `/v2/movies/${id}`).body.dna.energy).toBeTypeOf("number");
+    expect(handle(s, "GET", "/v2/movies/999999").status).toBe(404);
+    expect(handle(s, "GET", "/nope").status).toBe(404);
   });
 
-  it("changes the deck after 5 likes and records likes", () => {
+  it("changes the deck after 5 likes, records likes and replays swipes", () => {
     const s = createState();
-    const sess = handle(s, "POST", "/v2/sessions", A, { mood: "beast_mode" }).body;
+    const created = handle(s, "POST", "/v2/sessions", A, { mood: "beast_mode" });
+    expect(created.status).toBe(201);
+    const sess = created.body;
+    expect(sess.cards[0].dna).toBeUndefined();
     const initial = sess.cards.map((c: { movie_id: number }) => c.movie_id);
     let next = sess.cards;
     for (let i = 0; i < 5; i++)
       next = handle(s, "POST", `/v2/sessions/${sess.session_id}/swipes`, A, {
         movie_id: next[0].movie_id,
         action: "like",
-      }).body.next_cards;
+      }).body.cards;
     expect(next.map((c: { movie_id: number }) => c.movie_id).slice(0, 5)).not.toEqual(initial.slice(5, 10));
-    expect(handle(s, "GET", "/v2/me/likes", A).body.likes).toHaveLength(5);
-    expect(handle(s, "GET", "/v2/me", A).body.profile_dna).not.toBeNull();
+    const swipes = `/v2/sessions/${sess.session_id}/swipes`;
+    expect(handle(s, "POST", swipes, A, { movie_id: initial[0], action: "like" }).body.swipe.replayed).toBe(
+      true,
+    );
+    expect(handle(s, "POST", swipes, A, { movie_id: initial[0], action: "skip" }).status).toBe(409);
+    expect(handle(s, "POST", swipes, A, { movie_id: initial[0], action: "maybe" }).status).toBe(422);
+    expect(handle(s, "GET", `/v2/sessions/${sess.session_id}/cards`, A).body.cards.length).toBeGreaterThan(0);
+    expect(handle(s, "GET", `/v2/sessions/${sess.session_id}/cards`, "Bearer dev:eve").status).toBe(404);
+    const likes = handle(s, "GET", "/v2/me/likes", A).body;
+    expect(likes.items).toHaveLength(5);
+    expect(likes.next_page_token).toBeNull();
+    const me = handle(s, "GET", "/v2/me", A).body;
+    expect(me.profile.dna).not.toBeNull();
+    expect(me.stats).toMatchObject({ sessions: 1, swipes: 5, likes: 5 });
     expect(handle(s, "POST", "/v2/sessions", A, { mood: "nope" }).status).toBe(422);
-    expect(handle(s, "DELETE", "/v2/me", A).body.deleted).toBe(true);
-    expect(handle(s, "GET", "/v2/me", A).body.n_likes).toBe(0);
+    expect(handle(s, "DELETE", "/v2/me", A)).toEqual({ status: 204, body: undefined });
+    expect(handle(s, "GET", "/v2/me", A).body.profile.n_likes).toBe(0);
   });
 
   it("computes room results with member matches and fairness", () => {
     const s = createState();
-    const room = handle(s, "POST", "/v2/rooms", A, { mood: "cozy" }).body;
-    expect(
-      handle(s, "POST", "/v2/rooms/join", "Bearer dev:bob", { code: room.code.toLowerCase() }).body.members,
-    ).toHaveLength(2);
-    expect(handle(s, "GET", `/v2/rooms/${room.room_id}`, "Bearer dev:eve").status).toBe(403);
-    const cards = handle(s, "GET", `/v2/rooms/${room.room_id}/cards`, "Bearer dev:bob").body.cards;
-    handle(s, "POST", `/v2/rooms/${room.room_id}/swipes`, "Bearer dev:bob", {
-      movie_id: cards[0].movie_id,
+    const created = handle(s, "POST", "/v2/rooms", A, { mood: "cozy" });
+    expect(created.status).toBe(201);
+    const room = created.body;
+    const joined = handle(s, "POST", `/v2/rooms/${room.code.toLowerCase()}/join`, "Bearer dev:bob", {}).body;
+    expect(joined.members).toHaveLength(2);
+    expect(joined.members[1]).toMatchObject({ member: 2, is_you: true });
+    expect(handle(s, "POST", `/v2/rooms/${room.code}/join`, "Bearer dev:bob", {}).body.members).toHaveLength(
+      2,
+    );
+    expect(handle(s, "GET", `/v2/rooms/${room.code}/results`, "Bearer dev:eve").status).toBe(403);
+    const swiped = handle(s, "POST", `/v2/rooms/${room.code}/swipes`, "Bearer dev:bob", {
+      movie_id: joined.cards[0].movie_id,
       action: "love",
-    });
-    const res = handle(s, "GET", `/v2/rooms/${room.room_id}/results`, A).body;
-    expect(res.n_members).toBe(2);
-    expect(Object.keys(res.results[0].member_matches)).toEqual(["alice", "bob"]);
-    expect(handle(s, "POST", "/v2/rooms/join", A, { code: "NOPE" }).status).toBe(404);
+    }).body;
+    expect(swiped.swipe.action).toBe("love");
+    expect(swiped.cards.map((c: { movie_id: number }) => c.movie_id)).not.toContain(joined.cards[0].movie_id);
+    const res = handle(s, "GET", `/v2/rooms/${room.code}/results`, A).body;
+    expect(res.members).toHaveLength(2);
+    expect(res.results[0].members.map((m: { member: number }) => m.member)).toEqual([1, 2]);
+    expect(res.results[0].everyone_liked).toBe(false);
+    expect(res.match_found).toBe(false);
+    expect(handle(s, "POST", "/v2/rooms/NOPE/join", A, {}).status).toBe(404);
   });
 
   it("follows the session and fairness formulas", () => {
@@ -83,6 +112,7 @@ describe("mock API", () => {
     expect(updateVector(zero, one, "love").energy).toBeCloseTo(0.75);
     expect(updateVector(zero, one, "skip").energy).toBeCloseTo(0.425);
     expect(fairness({ a: 0.9, b: 0.3 })).toBeCloseTo(0.6 - 0.1);
+    expect(fairness([0.9, 0.3])).toBeCloseTo(0.5);
     expect(fairness({})).toBe(0);
   });
 });

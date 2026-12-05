@@ -56,6 +56,19 @@ Results of the full TMDB `genome` stage (the run the committed reports come from
   pipeline reads), all passing on these outputs.
 - 0 critical and 0 warning anomalies.
 
+**Full catalog (`--catalog full`).** The TMDB `rest` stage adds the ≈48,600 MovieLens movies without Tag
+Genome data. Those outputs are separate DVC outputs, so the genome-stage model inputs above (and their
+`dvc.lock` hashes) never change:
+
+| Output | What it is |
+|---|---|
+| `data/processed/catalog_full/movies_catalog.parquet` | 61,404 movies: the 13,666 genome movies (same rows as `movies_clean.parquet`, `has_dna_labels = true`) plus 47,738 more |
+| `data/processed/catalog_full/plot_embeddings.npy` + `plot_embeddings_index.parquet` | 61,306 × 384 float32, L2-normalised; the genome vectors are identical to `data/processed/plot_embeddings.npy` |
+| `data/metrics/catalog_full/` and `reports/catalog_full_report.md` | validation (3 GX suites), statistics, drift against the genome catalog, anomalies and slice counts |
+
+Every column, guarantee and the code to load these files are in
+[`docs/data_contract.md`](docs/data_contract.md).
+
 ---
 
 ## 2. Architecture
@@ -107,6 +120,7 @@ runs them in this order. The same functions run without Airflow through `scripts
 
 ```
 VibeSpace/                          # repository root (DVC is initialised here: .dvc/, .dvcignore)
+├── .github/workflows/data-ci.yml   # data pipeline CI: ruff, stale dvc.lock check, tests + coverage
 └── Data-Pipeline/
     ├── dags/
     │   └── data_pipeline_dag.py    # the two Airflow DAGs (optimised + sequential baseline)
@@ -122,6 +136,7 @@ VibeSpace/                          # repository root (DVC is initialised here: 
     │   ├── build_dna_labels.py     # Tag Genome -> 12 DNA percentile labels
     │   ├── dna_sanity_report.py    # top/bottom 10 per dimension + automatic checks
     │   ├── encode_plots.py         # MiniLM plot embeddings, batched and cached
+    │   ├── catalog_full.py         # full catalog: TMDB rest fetch, build, encode, validate (--catalog full)
     │   ├── gx_suites.py            # Great Expectations suite definitions
     │   ├── validate.py             # runs the GX suites, writes results, fails on errors
     │   ├── generate_stats.py       # schema + statistics per run, drift (PSI) vs previous run
@@ -134,23 +149,25 @@ VibeSpace/                          # repository root (DVC is initialised here: 
     │   ├── gantt.py                # Gantt charts from the Airflow REST API
     │   ├── io_utils.py             # atomic parquet / JSON / numpy / text writes, CSV helpers
     │   ├── logging_utils.py        # logging setup, START / DONE / FAILED step logging
+    │   ├── run_log.py              # per-run log logs/runs/<run_id>.json (timestamps, durations)
+    │   ├── check_dvc_lock.py       # fails when dvc.lock has stale code / config hashes (CI)
     │   └── exceptions.py           # one exception class per failure type
     ├── tests/                      # pytest unit, integration and DAG tests (offline)
     │   ├── fixtures/               # tiny MovieLens layout + fake TMDB JSON + build_fixtures.py
     │   └── helpers.py, conftest.py # fake HTTP sessions, fake encoder, temp configs
-    ├── logs/                       # pipeline.log, alerts.log, Airflow task logs (git-ignored)
+    ├── logs/                       # pipeline.log, alerts.log, runs/<run_id>.json, Airflow task logs (git-ignored)
     ├── configs/
     │   └── movie_dna_mapping_v1.yaml   # Tag Genome tag -> DNA dimension mapping (v1, reviewed by the team)
     ├── gx/expectations/            # the GX suites exported as JSON
-    ├── reports/                    # dna_sanity_report.md, bias_report.md (full genome run);
+    ├── reports/                    # dna_sanity_report.md, bias_report.md (full genome run), catalog_full_report.md;
     │                               #   sample runs write to reports/sample/ (git-ignored)
-    ├── docs/                       # optimization.md, Gantt charts, requirements_checklist.md
-    ├── dvc.yaml                    # 12 DVC stages, one per pipeline step
+    ├── docs/                       # data_contract.md, optimization.md, Gantt charts, requirements_checklist.md
+    ├── dvc.yaml                    # 16 DVC stages, one per pipeline step
     ├── dvc.lock                    # hashes of the last versioned outputs
     ├── Dockerfile                  # Airflow 2.10.5 + requirements.txt, CPU-only torch
     ├── docker-compose.yaml         # Postgres, airflow-init, scheduler, webserver
     ├── requirements.txt            # runtime dependencies
-    ├── requirements-dev.txt        # + Airflow, pytest, pytest-cov, ruff (local venv)
+    ├── requirements-dev.txt        # + Airflow, pytest, pytest-cov, ruff, dvc-gs (local venv)
     ├── pytest.ini, ruff.toml       # test and lint settings
     ├── .env.example                # every setting, copy to .env
     └── README.md                   # this file
@@ -168,8 +185,8 @@ VibeSpace/                          # repository root (DVC is initialised here: 
 | Docker Desktop | give it **8 GB of memory** (Settings → Resources), needed only for Airflow |
 | DVC | installed by `requirements.txt` (`dvc==3.59.1`), so no separate install is needed |
 | Disk | about 6 GB free for data and the DVC cache |
-| Google Cloud CLI | optional, only to `dvc pull` from the team bucket (section 12) |
-| TMDB API key | free; see below |
+| Google Cloud CLI | only to `dvc pull` from the team bucket (see *Team setup* in section 5) |
+| TMDB API key | free; see below. Only needed to **run** the pipeline (the TMDB fetch steps). Tests, `dvc pull` and reading the data need no key |
 
 **Getting a TMDB key:**
 1. Create a free account at <https://www.themoviedb.org>.
@@ -185,7 +202,7 @@ VibeSpace/                          # repository root (DVC is initialised here: 
 git clone https://github.com/nikhilsk98/VibeSpace.git
 cd VibeSpace/Data-Pipeline
 
-cp .env.example .env              # then edit .env and paste your TMDB_API_KEY
+cp .env.example .env              # paste your TMDB_API_KEY here only if you will run the pipeline
 echo "AIRFLOW_UID=$(id -u)" >> .env   # Docker writes files as your user
 
 python3.11 -m venv .venv
@@ -194,7 +211,8 @@ python3.11 -m venv .venv
     --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt
 ```
 
-`requirements-dev.txt` includes `requirements.txt` plus Airflow, pytest, pytest-cov and ruff. Always use the
+`requirements-dev.txt` includes `requirements.txt` plus Airflow, pytest, pytest-cov, ruff and the DVC GCS plugin
+(`dvc-gs`). Always use the
 Airflow constraints file, so the local venv resolves to the same versions as the Airflow image. Here is why
 some versions are pinned:
 - Airflow 2.10.5 pins pandas 2.1.4, numpy 1.26.4, pyarrow 16.1, SQLAlchemy 1.4 and sympy 1.13.3.
@@ -203,14 +221,50 @@ some versions are pinned:
 - fairlearn 0.12.0 works with scikit-learn 1.5.2.
 - sentence-transformers 3.4.1 works with transformers 4.48.3.
 
+**Every package is pinned** (`==`). The pins of packages that the Airflow constraints file also pins (pandas,
+numpy, pyarrow, requests, PyYAML, python-dotenv, tenacity, the Postgres provider) match it exactly. To update
+a pin:
+1. Change the version in `requirements.txt` or `requirements-dev.txt`. For a package in the constraints file,
+   it must match the constraints of the Airflow version in use, or pip refuses to install.
+2. Reinstall into a fresh venv with the constraints file (command above).
+3. Run `.venv/bin/python -m pytest`, `.venv/bin/ruff check .` and `.venv/bin/python -m scripts.check_dvc_lock`.
+4. If an output changes (for example a new encoder or Arrow version), re-run the affected stages on the full
+   data, `dvc push`, and commit `dvc.lock` together with the new pins.
+5. Rebuild the Airflow image (`docker compose build`), which installs the same `requirements.txt`.
+
+### Team setup (access to the data, no pipeline run needed)
+
+Team members can download every versioned output from the private DVC remote instead of running the
+pipeline. This needs no TMDB key.
+
+1. Send the bucket owner the Gmail address you will use. They grant it `roles/storage.objectUser` on
+   `gs://vibespace-dvc-nsk` (section 12).
+2. Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and log in **for client
+   libraries** with that account (DVC uses these credentials, not `gcloud auth login`):
+
+   ```bash
+   gcloud auth application-default login
+   ```
+
+3. Pull the data with the venv's DVC (or `source .venv/bin/activate` first and run plain `dvc`):
+
+   ```bash
+   .venv/bin/dvc pull                                     # everything in dvc.lock (≈2 GB with the full catalog)
+   .venv/bin/dvc pull validate_catalog_full build_catalog_full encode_catalog_full   # only the full catalog
+   .venv/bin/dvc status                                   # should print "Data and pipelines are up to date."
+   ```
+
+A permission error means the grant is missing or `application-default` is logged in with another account.
+
 ### `.env` variables
 
 `.env` is git-ignored and never committed. Secrets are masked whenever the config is logged.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TMDB_API_KEY` | (none, required) | TMDB v3 API key (32 chars) or v4 read access token (starts with `eyJ`) |
+| `TMDB_API_KEY` | (none) | TMDB v3 API key (32 chars) or v4 read access token (starts with `eyJ`); required only by the TMDB fetch steps |
 | `TMDB_STAGE` | `genome` | which movies to fetch: `genome`, `rest` or `all` (section 6) |
+| `CATALOG` | `genome` | `full` also builds the full catalog (section 11); with `genome` the four catalog steps are skipped |
 | `SAMPLE_SIZE` | empty = all | run on N randomly chosen movies (reproducible, seed 42) |
 | `TMDB_MAX_WORKERS` | `8` | TMDB thread-pool size (CLI runs; the DAGs set their own, see section 10) |
 | `TMDB_RATE_LIMIT` | `20` | TMDB requests per second shared by all workers (CLI runs) |
@@ -582,7 +636,16 @@ docker compose exec airflow-scheduler airflow dags trigger vibespace_data_pipeli
 .venv/bin/python -m scripts.run_pipeline all --skip dvc_version                    # full genome stage
 .venv/bin/python -m scripts.run_pipeline all --stage rest                          # TMDB stage "rest" (≈48k requests)
 .venv/bin/python -m scripts.run_pipeline all --no-cache --run-id my_run            # ignore caches, name the run
+.venv/bin/python -m scripts.run_pipeline all --catalog full --skip dvc_version      # genome stage + full catalog
+.venv/bin/python -m scripts.run_pipeline fetch_tmdb_catalog build_catalog_full \
+    encode_catalog_full validate_catalog_full --catalog full                        # only the full-catalog steps
 ```
+
+The four full-catalog steps (`fetch_tmdb_catalog`, `build_catalog_full`, `encode_catalog_full`,
+`validate_catalog_full`) run only with `--catalog full` (or `CATALOG=full`, or the DAG param `catalog`).
+Otherwise they return `{"skipped": true}`. `fetch_tmdb_catalog` fetches the TMDB `rest` stage into its own
+cache (`data/raw/tmdb_catalog/`); the first run makes ≈48,600 requests (about 25 minutes at 40 req/s), later
+runs only read the cache. The genome outputs are inputs of these steps and are never rewritten by them.
 
 The `--sample-size N` option:
 - picks a reproducible random sample of N movies (seed 42);
@@ -614,25 +677,31 @@ MovieLens download and the ≈90 MB encoder download.
 - **DVC** holds the data: everything under `data/` (raw, interim, processed, metrics, caches).
 - DVC is initialised at the repository root (`.dvc/`, `.dvcignore`). `data/` is git-ignored.
 
-**Stages:** `dvc.yaml` declares 12 stages, one per pipeline step (`download_movielens` … `bias_slicing`).
+**Stages:** `dvc.yaml` declares 16 stages, one per pipeline step: the 12 genome-stage steps
+(`download_movielens` … `bias_slicing`) and the 4 full-catalog steps (`fetch_tmdb_catalog` …
+`validate_catalog_full`).
 Each stage lists:
 - its command (`python -m scripts.run_pipeline <step>`);
 - its dependencies: its script and its upstream files;
 - its outputs.
 
-Caches and history folders use `persist: true`. The two reports are outputs with `cache: false`, so Git
-keeps them and DVC records their hashes.
+Caches and every Parquet / NumPy output use `persist: true`, and the writers skip a file whose content is
+unchanged. Without this, `dvc repro` deletes the outputs before a stage runs, and the rewritten Parquet files
+can differ in bytes (not in values) between machines, which would change the model-input hashes. The three
+reports are outputs with `cache: false`, so Git keeps them and DVC records their hashes.
 
 **In Airflow:** the last task, `dvc_version`, runs `dvc commit --force` (records hashes in `dvc.lock`), then
 `dvc push`, then `dvc status`. For sample runs it does nothing (section 11), so only full runs are ever
 versioned.
 
-**`dvc status` after a rerun:** stages can be listed as changed even when the data is identical, because some
-outputs (the step summaries in `data/interim/` and `data/processed/`, the validation, statistics, anomaly and
-bias files in `data/metrics/`, and the two reports) contain timestamps, run IDs or durations. The four
-model inputs (`movies_clean.parquet`, `movie_dna_labels.parquet`, `plot_embeddings.npy`,
-`plot_embeddings_index.parquet`) are byte-identical on a cached rerun; only those are hash-checked by the
-model pipeline.
+**`dvc status` after a rerun:** a rerun from the caches leaves every output byte-identical, so `git status`
+and `dvc status` stay clean. Values that change from run to run (timestamps, run IDs, durations, per-run
+statistics history) are not written to DVC outputs or committed reports. They go to the per-run log
+`logs/runs/<run_id>.json` (section 14), which is neither in Git nor in DVC.
+
+**Stale `dvc.lock` check:** `python -m scripts.check_dvc_lock` recomputes the hash of every code and config
+dependency and of every committed report, and fails with the stage names when `dvc.lock` is out of date
+(a script changed but the stage was not re-run). CI runs it on every pull request (section 13).
 
 **Re-encoding embeddings from scratch:** encoding the plots again without the embedding cache
 (`data/cache/embeddings/`) gives the same vectors up to float noise (max absolute difference ≈ 3e-7, cosine
@@ -641,14 +710,17 @@ pipeline's hash check correctly refuses it. The supported paths are the DVC-vers
 (`dvc pull`, then a normal run reuses every vector), or a deliberate re-encode followed by `dvc commit`
 (and `dvc push`) so `dvc.lock` records the new file.
 
+Run DVC from `Data-Pipeline/` with the venv's binary (`.venv/bin/dvc`), or activate the venv first
+(`source .venv/bin/activate`):
+
 ```bash
-dvc status        # do the workspace files match dvc.lock?
-dvc repro         # reproduce all stages without Airflow (only changed stages run)
-dvc dag           # show the stage graph
-dvc push          # upload data to the remote
-dvc pull          # download data for the current dvc.lock
+.venv/bin/dvc status        # do the workspace files match dvc.lock?
+.venv/bin/dvc repro         # reproduce all stages without Airflow (only changed stages run)
+.venv/bin/dvc dag           # show the stage graph
+.venv/bin/dvc push          # upload data to the remote
+.venv/bin/dvc pull          # download data for the current dvc.lock
 git add dvc.lock && git commit -m "Version data"    # record a data version in Git
-git checkout <commit> && dvc pull                    # restore the data of an older version
+git checkout <commit> && .venv/bin/dvc pull          # restore the data of an older version
 ```
 
 ### The remote is a private GCS bucket
@@ -667,14 +739,11 @@ never use `localstore` unless you pass `-r localstore`.
 1. The bucket owner grants your Google account `roles/storage.objectUser` on the bucket only:
    `gcloud storage buckets add-iam-policy-binding gs://vibespace-dvc-nsk --member=user:EMAIL --role=roles/storage.objectUser`
 2. Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and log in for client
-   libraries (DVC uses these credentials):
+   libraries (DVC uses these credentials). The GCS plugin `dvc-gs` comes with `requirements-dev.txt`:
 
 ```bash
 gcloud auth application-default login     # pick the Google account that was granted access
-.venv/bin/pip install "dvc[gs]==3.59.1" \
-    --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt
-                                          # adds the GCS plugin to the venv from section 5
-dvc pull                                  # downloads all outputs for the current dvc.lock
+.venv/bin/dvc pull                        # downloads all outputs for the current dvc.lock
 ```
 
 **Without access** (for example a grader): `dvc pull` fails with a permission error, which is expected.
@@ -721,16 +790,29 @@ Airflow runs; the task still runs `dvc commit` and `dvc status`. Then run `dvc p
 | `test_bias_slicing.py` | 11 | representation, inverse-frequency weights, re-sampling, 70/15/15 split, Tag Genome excluded from features, a built-in slice gap is detected, small samples, sample runs leave committed reports and full metrics alone |
 | `test_dvc_versioning.py` | 7 | commit / push / status, push disabled, DVC errors, missing `dvc.yaml`, DVC not installed, sample runs are never committed or pushed, full runs still commit |
 | `test_config.py` | 18 | env parsing, overrides, invalid values, secrets masked, bearer detection, derived paths, sample report folder, sample data tree (`data/sample/`) with shared raw inputs and caches |
-| `test_io_utils.py` | 6 | atomic JSON / parquet / numpy / text writes, hashes, CSV helpers |
+| `test_io_utils.py` | 9 | atomic JSON / parquet / numpy / text writes, hashes, CSV helpers, identical content keeps the existing file |
 | `test_tasks.py` | 9 | params → config, DAG tasks ↔ pipeline steps, CLI argument handling and failures, step logging |
 | `test_gantt.py` | 4 | Airflow REST API parsing, errors, chart drawing, CLI |
-| `test_dag.py` | 7 | DAGs import without errors, no cycles, expected edges, baseline is a chain, retries / callbacks / docs on every task, permanent errors skip retries |
-| `test_integration.py` | 3 | whole pipeline on fixtures twice (second run resumes from caches and compares stats); bad TMDB key stops the run; a sample run including `dvc_version` after a full run leaves every full output and report byte-identical and writes only to `data/sample/` |
+| `test_dag.py` | 8 | DAGs import without errors, no cycles, expected edges (including the full-catalog tasks), `catalog` param, baseline is a chain, retries / callbacks / docs on every task, permanent errors skip retries |
+| `test_integration.py` | 6 | whole pipeline on fixtures three times (later runs resume from caches; the third run leaves every output byte-identical); bad TMDB key stops the run; a sample run including `dvc_version` after a full run leaves every full output and report byte-identical and writes only to `data/sample/`; the full catalog on fixtures; a full-catalog sample run stays in `data/sample/`; catalog steps are skipped without `--catalog full` |
+| `test_catalog_full.py` | 5 | genome rows must equal `movies_clean` (only the catalog-relative `popularity_bucket` may differ), genome vectors must be identical, encoding fails when they differ, steps skipped without `catalog=full` |
+| `test_check_dvc_lock.py` | 5 | current lock passes, changed code and report fail with stage names, missing files and directory hashes, helpers, the repository's own `dvc.lock` is current |
+| `test_run_log.py` | 5 | run-id sanitising, step entries merged, corrupt log replaced, task layer records success and failure, a log write failure never fails the step |
 
 **Current results:**
-- **244 passed**: 234 unit, 3 integration and 7 DAG tests.
+- **266 passed**: 252 unit, 6 integration and 8 DAG tests.
 - **97% line coverage** on `scripts/` + `dags/`.
 - `ruff check .` reports **All checks passed**.
+
+### Continuous integration (`.github/workflows/data-ci.yml`)
+
+Every pull request and push that changes `Data-Pipeline/` runs, on Python 3.11 with the Airflow constraints:
+1. `ruff check .`
+2. `python -m scripts.check_dvc_lock` (stale `dvc.lock` check, section 12)
+3. the Airflow DAG import tests (`tests/test_dag.py`)
+4. the full offline test suite with coverage, failing under 85%
+
+CI needs no data, no Google Cloud access and no secrets; the coverage XML is uploaded as an artifact.
 
 ---
 
@@ -739,6 +821,9 @@ Airflow runs; the task still runs `dvc commit` and `dvc status`. Then run `dvc p
 **Logs:**
 - `logs/pipeline.log`: a rotating file (10 MB × 5). It also goes to the console.
 - Every step logs `START`, then `DONE` with its duration, or `FAILED` with the full traceback.
+- `logs/runs/<run_id>.json`: one file per run with every step's start time, duration, status and returned
+  summary (including the per-run statistics and anomaly results). Run-specific values live only here, so the
+  versioned outputs stay byte-identical across reruns.
 - Airflow task logs go to `logs/airflow/`.
 - Alerts are written to `logs/alerts.log`.
 - The config is logged with secrets masked.
@@ -853,7 +938,7 @@ On a new machine:
 
 1. Install the prerequisites (section 4) and get a TMDB key.
 2. Clone the repository and complete the setup (section 5): `.env`, venv, constrained install.
-3. `.venv/bin/python -m pytest` should give 244 passed. The tests are fully offline.
+3. `.venv/bin/python -m pytest` should give 266 passed. The tests are fully offline and need no TMDB key.
 4. Run a quick check: `.venv/bin/python -m scripts.run_pipeline all --sample-size 200 --skip dvc_version`.
 5. Run the full pipeline, either in Airflow (`docker compose build && docker compose up airflow-init &&
    docker compose up -d`, then trigger `vibespace_data_pipeline`) or with
@@ -861,7 +946,7 @@ On a new machine:
 
 Running the pipeline **downloads all data again from the original sources** (MovieLens and TMDB). A grader
 does not need access to our DVC remote. Team members with access to the private bucket can skip steps 4–5
-and run `dvc pull` instead (section 12).
+and run `.venv/bin/dvc pull` instead (*Team setup* in section 5).
 
 **What is fixed:**
 - All randomness uses `RANDOM_SEED=42`.
@@ -869,7 +954,7 @@ and run `dvc pull` instead (section 12).
   uses the same.
 - The MovieLens archive is verified by MD5.
 - The DNA mapping is versioned (`mapping_version` in every label row).
-- `dvc.lock` records the hash of every output of our last full run.
+- `dvc.lock` records the hash of every output of our last full run, and CI checks that it is not stale.
 
 **What can differ:** TMDB metadata changes over time, so catalog counts and the drift statistics of a new
 run may differ slightly from the committed reports. Re-encoding the plots without the embedding cache gives
@@ -889,7 +974,7 @@ from real runs.
 | **Key components** | | |
 | 1. Data acquisition | `scripts/acquire_movielens.py`, `scripts/acquire_tmdb.py`, `scripts/build_tmdb_table.py`, `requirements.txt` (section 6) | `test_acquire_movielens.py`, `test_acquire_tmdb.py`, `test_build_tmdb_table.py` |
 | 2. Data preprocessing | `scripts/join_ids.py`, `scripts/clean.py`, `scripts/build_dna_labels.py`, `scripts/encode_plots.py` (section 7) | `test_join_ids.py`, `test_clean.py`, `test_build_dna_labels.py`, `test_encode_plots.py` |
-| 3. Test modules | `tests/` (section 13) | 244 passed, 97% coverage |
+| 3. Test modules | `tests/` (section 13) | 266 passed, 97% coverage |
 | 4. Airflow DAGs | `dags/data_pipeline_dag.py`, `scripts/tasks.py`, `docker-compose.yaml` (section 10) | `test_dag.py`; full genome runs, all 13 tasks `success` |
 | 5. DVC | `dvc.yaml`, `dvc.lock`, `.dvc/config`, `scripts/dvc_versioning.py` (section 12) | `test_dvc_versioning.py` |
 | 6. Tracking and logging | `scripts/logging_utils.py`, `scripts/alerts.py`, Airflow task logs (section 14) | `test_tasks.py`, `test_alerts.py` |
@@ -903,7 +988,7 @@ from real runs.
 | 4. Documentation | `reports/bias_report.md`, section 16 | trade-offs and decision documented |
 | **Evaluation criteria** | | |
 | 1. Proper documentation | this README, docstrings in every module, folder structure (section 3) | — |
-| 2. Modular code | one pure-function module per step, thin task layer | 244 tests, `ruff` clean |
+| 2. Modular code | one pure-function module per step, thin task layer | 266 tests, `ruff` clean |
 | 3. Pipeline orchestration | section 10 | `test_dag.py` |
 | 4. Tracking and logging | sections 9 and 14 | `test_tasks.py`, `test_alerts.py` |
 | 5. Data version control | section 12 | `dvc.lock`, `test_dvc_versioning.py` |
@@ -911,7 +996,7 @@ from real runs.
 | 7. Schema and statistics generation | section 8 | `test_validate.py`, `test_generate_stats.py` |
 | 8. Anomaly detection and alerts | section 9 | `test_anomalies.py` |
 | 9. Bias detection and mitigation | section 16 | `reports/bias_report.md` |
-| 10. Test modules | section 13 | 244 passed |
+| 10. Test modules | section 13 | 266 passed |
 | 11. Reproducibility | section 17 | fresh-clone install + tests + sample run |
 | 12. Error handling and logging | section 14 | `test_acquire_*.py`, `test_integration.py::test_pipeline_stops_on_bad_tmdb_key` |
 | **Additional guidelines** | | |
@@ -933,8 +1018,9 @@ from real runs.
 | Webserver not reachable | `docker compose ps`; wait for `healthy`; `docker compose logs airflow-webserver` |
 | `pip` resolution errors | install with the Airflow constraints file exactly as in section 5, using Python 3.11 |
 | `dvc pull` fails with `403` / permission denied | the bucket is private: ask for `roles/storage.objectUser` on `gs://vibespace-dvc-nsk` and rerun `gcloud auth application-default login` with that account; without access, run the pipeline instead (section 17) |
-| `dvc pull` says the `gs` scheme is unsupported | install the plugin with the constraints file, as in section 12 (without it, pip upgrades shared packages such as `protobuf` and Great Expectations breaks) |
+| `dvc pull` says the `gs` scheme is unsupported | you are running a DVC outside the venv; use `.venv/bin/dvc`, or reinstall `requirements-dev.txt` with the constraints file (section 5), which includes `dvc-gs` |
 | `dvc push` fails | check `dvc remote list` shows `gcs` as `gs://vibespace-dvc-nsk/dvc` and that your account has `roles/storage.objectUser`; in Docker set `DVC_PUSH=false` and push from the host (section 12) |
+| CI fails at "Stale dvc.lock check" | a script or config changed without re-running its stage; re-run the listed stages on the full data (`.venv/bin/dvc repro <stage>`), `dvc push`, commit `dvc.lock` |
 | Match rate below 90% | check the reasons in `data/interim/join_quarantine.parquet` and the failures in `data/interim/fetch_tmdb_summary.json` |
 | Reports in `reports/` changed after a test run | only full runs write there; sample runs write to `reports/sample/`. Undo with `git restore Data-Pipeline/reports/` |
 | Where are the outputs of my sample run? | in `data/sample/processed/` (plus `data/sample/interim/`, `data/sample/metrics/`); `data/processed/` and `dvc.lock` are not changed by sample runs |
@@ -948,8 +1034,10 @@ from real runs.
   bias report tracks this on every run.
 * **Mapping v1:** reviewed by the team. Changes to it will be released as a new version
   (`movie_dna_mapping_v2.yaml`) and recorded in `mapping_version`.
-* **TMDB stage `rest` not yet run:** the ≈48,600 movies without Tag Genome data are not in the catalog yet.
-  Running that stage is the main step to improve representation of small slices.
+* **Full catalog has no DNA labels for most movies:** the TMDB `rest` stage is now run and versioned
+  (`data/processed/catalog_full/`, 61,404 movies), which raises Hindi films from 76 to 881 and Indian regional
+  films from 9 to 670. Only the 13,666 genome movies have DNA labels; the others get their scores from the
+  model.
 * **DVC remote access:** data is in a private GCS bucket that team members reach with their own Google
   accounts (section 12). CI already reads it: the model training workflow (`model-train.yml`) pulls the
   processed files with the service account `vibespace-ci` through Workload Identity Federation (read-only,

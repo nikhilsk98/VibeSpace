@@ -35,6 +35,7 @@ Course mapping (every guideline item → files, tests, evidence):
 21. [Testing](#21-testing)
 22. [Configuration](#22-configuration)
 23. [Known limitations](#23-known-limitations)
+24. [Model 1 v1.1 (Phase 4)](#24-model-1-v11-phase-4)
 
 ---
 
@@ -92,7 +93,7 @@ cd ../Model-Pipeline
 python3.11 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pip install -e . --no-deps       # makes `vibespace_model` importable (CLI and tests)
-.venv/bin/python -m pytest                 # 204 offline tests, no data needed
+.venv/bin/python -m pytest                 # 260 offline tests, no data needed
 ```
 
 Never install `dvc[gs]` without the constraints file: pip would upgrade shared packages and break Great
@@ -170,12 +171,17 @@ All commands run from `Model-Pipeline/`:
 | `rollback` | 4 | champion back to the previous one (or `--to-version`), after a checksum check |
 | `protect` | 4 | copy past champions into the protected store (`--version` for one, default: whole history) |
 | `ci-run` | 5 | CI sequence `train → validate → bias → promote` (`--ci-step` for one step, `--out` folder) |
+| `experiment` | v1.1 | `--experiment lightgbm-wide\|calibration\|genre-dropout\|encoder\|report`: the v1.1 experiments and their results table (section 24) |
+| `predict-catalog` | v1.1 | Movie DNA for every catalog movie (contract C2); `--publish` uploads it + `catalog/current.json` |
 
 Options: `--sample-size N` (random subset; outputs go to `reports/sample/` and `artifacts/sample/`),
 `--skip-hash-check` (fixture data only), `--tuned-params reports/part2/best_params.json` (reuse tuned
 parameters instead of searching; sensitivity is then skipped), `--write-reports` (see below), `--dry-run`
-(registry and CI commands: a local folder `artifacts/registry-dry-run/` instead of GCP), `--bundle`,
-`--version`, `--to-version`, `--dest`, `--local-alias`, `--tuning-config`, `--bias-config`, `--log-level`.
+(registry and CI commands: a local folder `artifacts/registry-dry-run/` instead of GCP; since v1.1 a dry run
+first mirrors the **real** champion read-only, `--champion-source local` uses the folder's own), `--bundle`,
+`--version`, `--to-version`, `--dest`, `--local-alias`, `--tuning-config`, `--bias-config`, `--log-level`;
+v1.1: `--experiment`, `--minutes`, `--catalog`, `--embeddings`, `--index`, `--labels`, `--encoder-info`,
+`--publish`, `--champion-source`.
 
 **Fast runs never overwrite the committed reports.** `reports/part1–3/` hold the full run (Optuna search +
 sensitivity). A run with `--tuned-params` writes its reports to `reports/fast/part1–3/` instead (git-ignored),
@@ -530,10 +536,11 @@ Final model: 38.5% lower validation MAE than the mean baseline; test RMSE 0.2029
 MAE per dimension ranges from 0.136 (energy) to 0.180 (inspiration). Training times (CPU): tuned MLP 2.8 s,
 default LightGBM 35 s, tuned LightGBM 309 s.
 
-**Current champion (GCP):** `v20261116-035311-46abd39`, the tuned MLP retrained by `model-train` on `main`
-([run 43800488718](https://github.com/nikhilsk98/VibeSpace/actions/runs/43800488718); validation MAE
-0.15417, test MAE 0.15635; promoted within tolerance, 0.00003 worse than the previous champion
-`v20261116-034810-ec4bd52`). Earlier champions, all now "superseded" and protected:
+**Current champion (GCP):** `v20261123-005112-62822a4`, the tuned MLP retrained by `model-train` on `main`
+(validation MAE 0.15417, test MAE 0.15635; promoted within tolerance, 0.00003 worse than the previous
+champion `v20261116-054659-4cb65e6`). The first champion trained on GitHub was `v20261116-035311-46abd39`
+([run 43800488718](https://github.com/nikhilsk98/VibeSpace/actions/runs/43800488718)). Earlier champions, all
+now "superseded" and protected:
 `v20261115-005730-e63b305` (Part 3 bundle), `v20261115-011119-e63b305` (first real `ci-run`, from a laptop)
 and `v20261116-034810-ec4bd52` (first `model-train` run on GitHub, on `ml-integration`). Local MLflow: v1–v2
 Part 1 LightGBM (the second from the reproducibility rerun), v3 Part 2 (`candidate`), v4 Part 3 final
@@ -577,8 +584,14 @@ tuning, bias, registry and CI configs. No data or model files are committed.
 | `test_promote.py` | promotion rule (better, within tolerance, worse, failed gates, no champion), dry-run flow promote → worse candidate not promoted → rollback (previous, specific, missing, corrupted), MLflow alias mirroring, registry CLI |
 | `test_champion_store.py` | champion copy on promotion, idempotency, cleanup simulation (champions never deleted), rollback to a cleaned-up champion, corrupted protected copy, backfill without TEST entries |
 | `test_ci_run.py`, `test_notify.py` | `ci-run` sequencing and exit codes (validation / bias failure block the registry, promote guard, "not promoted" visible with exit 0), overrides, dry-run never calls gcloud; notification payloads, warning annotation, no-op without a webhook, post to a local fake server |
+| `test_calibration.py` (v1.1) | isotonic fit equals scikit-learn, apply, save/load, checksum tampering, bundles with and without a calibrator (old bundles unchanged), metrics with known values, adoption rule |
+| `test_face_validity_dropout.py` (v1.1) | genre membership, genre AUC and gap, degenerate genres; MLP genre dropout off = bit-identical v1.0 training, on = seeded and reproducible; group resolution against the fitted builder |
+| `test_encoder_finetune.py` (v1.1) | fine-tune on a tiny in-memory encoder: learns, restores the best checkpoint, reproducible, early stopping, time cap; leakage guard on every batch (validation / test movies in training, overlap, wrong early-stopping rows); pooling and L2-normalised re-encoding |
+| `test_catalog_dna.py` (v1.1) | C2 schema and label-vs-prediction logic, contract validation errors, embedding alignment and drops, fine-tuned-encoder guard, publish + download SHA-256 check + pointer, CLI with `--bundle` and with the registry champion |
+| `test_dry_run_champion.py` (v1.1) | dry run against a fake "real" registry: a better champion blocks promotion, a worse one allows it, the real registry stays byte-identical; read-only backend refuses every write |
+| `test_experiments.py` (v1.1) | every experiment runner and the results table on fixtures, CLI `experiment`, `ci-run` with calibration switched on, encoder info in the model card |
 
-Current status: **204 tests pass** (Parts 1–3: 148, Part 4: 33, Part 5: 23), coverage **98%** of
+Current status: **260 tests pass** (Parts 1–3: 148, Part 4: 33, Part 5: 23, v1.1: 56), coverage **98%** of
 `src/vibespace_model`, ruff clean, actionlint clean.
 
 ## 22. Configuration
@@ -586,7 +599,8 @@ Current status: **204 tests pass** (Parts 1–3: 148, Part 4: 33, Part 5: 23), c
 | File | Sections |
 |---|---|
 | `configs/model_config.yaml` | paths, data files + hash-checked files, targets, features (incl. `allow_missing_columns`, default `false`), split, slices, model defaults, explain, gate, `registry` (project, repositories, packages incl. `champion_package`, bucket, promotion tolerance, dry-run folder), `ci` (family, tuned params, expected split hash, local alias) |
-| `configs/tuning.yaml` | sampler, pruner, budgets and time caps, search spaces, sensitivity settings |
+| `configs/model_config.yaml` (v1.1) | `calibration` (switch `enabled`, method, bins, precision@k, adoption tolerance), `encoder` (plot encoder name, `finetuned`, fine-tune settings), `face_validity` (genre map, genre-dropout rate), `catalog_dna` (bucket prefix / pointer), `registry.dry_run_champion_source`, `ci.params.feature_dropout` |
+| `configs/tuning.yaml` | sampler, pruner, budgets and time caps, search spaces (LightGBM `learning_rate` 0.002–0.2, up to 5,000 trees since v1.1), `wide_lightgbm` (v1.1 study: 20-minute cap, own study name), sensitivity settings |
 | `configs/bias.yaml` | slice columns, gate (size, ratio), bootstrap, mitigation |
 
 Relative paths resolve against `Model-Pipeline/`. Environment overrides: `RANDOM_SEED`,
@@ -599,9 +613,16 @@ Relative paths resolve against `Model-Pipeline/`. Environment overrides: `RANDOM
 - **Small language slices:** Hindi (11–12 films per evaluation split) and Indian regional films (1 per split)
   cannot be gated or judged reliably; this comes from the Tag Genome's coverage (see the data pipeline's
   bias report). More labelled films for these groups is the real fix.
-- **LightGBM tuning:** its best `learning_rate` (0.0100) sits at the **bottom of its search range**
-  (0.01–0.2), and the search stopped at its time cap after 24 of 50 trials; a wider range with more trees
-  might improve LightGBM slightly (at a large time cost; the MLP is ahead by 5%).
+- **LightGBM tuning:** in v1.0 its best `learning_rate` (0.0100) sat at the bottom of the range. **Closed in
+  v1.1:** with 0.002–0.2 and up to 5,000 trees the optimum is inside the range (0.0111) and LightGBM still
+  trails the MLP by 5.8% (section 24).
+- **Range compression (audit F11) remains:** predictions spread about 0.81× as much as the labels; isotonic
+  calibration fixed the per-level bias but cost +0.00255 MAE and compressed the range further, so it was not
+  adopted (`docs/calibration.md`).
+- **Fine-tuned encoder not adopted:** +0.00092 validation MAE gain (needs 0.002); it needs `transformers`
+  and ideally a GPU, neither part of `requirements.txt` (section 24).
+- **Genre face validity uses a fixed genre map** (`face_validity.genre_map`) chosen by the team; the AUC gap
+  measures genre reliance relative to the labels, not correctness.
 - **Validation is used twice** (early stopping and the tuning objective), so validation scores are slightly
   optimistic; the test scores (MAE 0.1563 vs 0.1541) show the effect is small.
 - **macOS OpenMP:** the pip wheels of PyTorch and LightGBM each bring an OpenMP runtime, and two runtimes in
@@ -623,3 +644,34 @@ Relative paths resolve against `Model-Pipeline/`. Environment overrides: `RANDOM
   problem fixed in [PR #21](https://github.com/nikhilsk98/VibeSpace/pull/21). The workflows now run on GitHub
   (section 19; setup record in `docs/ci_setup_for_later.md`).
 - Only Model 1 (Movie DNA) is in scope; the ranker (Model 3) comes later.
+
+## 24. Model 1 v1.1 (Phase 4)
+
+Details, numbers and reproduction commands: [`docs/model_v1_1.md`](docs/model_v1_1.md); results table:
+[`reports/v1_1/results.md`](reports/v1_1/results.md); calibration: [`docs/calibration.md`](docs/calibration.md);
+contract C2: [`docs/catalog_dna_contract.md`](docs/catalog_dna_contract.md).
+
+| Change | Outcome |
+|---|---|
+| Wider LightGBM search (`learning_rate` from 0.002, up to 5,000 trees, 20-minute study) | best rate 0.0111 now inside the range; LightGBM 0.16312 vs MLP 0.15412 validation MAE → MLP stays |
+| Per-dimension isotonic calibration (`calibration.py`, `model/calibrator.pkl` with SHA-256, applied in `predict`) | calibration error 0.0328 → 0.0138 but test MAE +0.00255 (> 0.002) → **not adopted** (`calibration.enabled: false`) |
+| Plot-encoder fine-tune (`encoder_finetune.py`, training split only, leakage guard on every batch) | validation MAE gain +0.00092 (< 0.002) → **not adopted**; frozen `all-MiniLM-L6-v2` kept |
+| Genre dropout p = 0.3 (audit F12) | validation MAE +0.00076, genre-AUC gap 0.0829 → 0.0797 → **adopted** (`ci.params.feature_dropout`) |
+| Dry run reads the real champion (audit F14) | `ci-run --dry-run` mirrors the champion read-only and applies the real rule |
+| Full-catalog Movie DNA (contract C2) | `predict-catalog --publish` → `catalog/catalog_dna_<version>.parquet` + `catalog/current.json`; `model-train.yml` publishes after every promotion |
+
+Current catalog DNA: `gs://vibespace-model-registry-nsk/catalog/catalog_dna_v20261123-005112-62822a4.parquet`
+(13,666 genome-catalog movies, SHA-256 `6766669a82ae…`). The adopted v1.1 recipe becomes champion only through
+`model-train` in CI after the merge (dry run against the real champion: 0.15488 vs 0.15417, within tolerance).
+
+Optional environment for the encoder fine-tune (GPU; not needed for anything else):
+
+```bash
+# any NVIDIA GPU with a CUDA 12.8 or newer PyTorch build; the virtual environment lives outside the repository
+GPU_VENV=/path/outside/the/repo/gpu-venv
+python3.11 -m venv "$GPU_VENV"
+"$GPU_VENV"/bin/pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
+grep -v '^torch==' requirements.txt | "$GPU_VENV"/bin/pip install -r /dev/stdin transformers==4.48.3
+"$GPU_VENV"/bin/pip install --no-deps -e .
+"$GPU_VENV"/bin/python -m vibespace_model.encoder_finetune --device cuda   # about 80 s on a recent NVIDIA GPU
+```

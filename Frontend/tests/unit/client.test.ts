@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, createApiClient } from "@/api/client";
 
 function response(status: number, body: unknown) {
-  return new Response(body === undefined ? "" : typeof body === "string" ? body : JSON.stringify(body), {
+  return new Response(body === undefined ? null : typeof body === "string" ? body : JSON.stringify(body), {
     status,
   });
 }
@@ -35,7 +35,7 @@ describe("createApiClient", () => {
     await api.movie(5);
     expect(getToken).not.toHaveBeenCalled();
     const urls = fetchImpl.mock.calls.map((c) => (c as unknown as [string])[0]);
-    expect(urls).toEqual(["http://api/moods", "http://api/health", "http://api/v2/movies/5"]);
+    expect(urls).toEqual(["http://api/v2/moods", "http://api/v2/health", "http://api/v2/movies/5"]);
   });
 
   it("maps every endpoint to its path and method", async () => {
@@ -46,16 +46,15 @@ describe("createApiClient", () => {
     await api.me();
     await api.deleteMe();
     await api.likes();
+    await api.likes("next page");
     await api.createRoom({
       mood: "cozy",
       current_mood: null,
       filters: { languages: [], exclude_genres: [] },
     });
     await api.joinRoom("ABCD");
-    await api.room("r");
-    await api.roomCards("r");
-    await api.roomSwipe("r", 4, "skip");
-    await api.roomResults("r");
+    await api.roomSwipe("ABCD", 4, "skip");
+    await api.roomResults("ABCD");
     const calls = fetchImpl.mock.calls.map((c) => {
       const [u, i] = c as unknown as [string, RequestInit];
       return `${i.method} ${u.replace("http://api", "")}`;
@@ -66,16 +65,27 @@ describe("createApiClient", () => {
       "GET /v2/me",
       "DELETE /v2/me",
       "GET /v2/me/likes",
+      "GET /v2/me/likes?page_token=next%20page",
       "POST /v2/rooms",
-      "POST /v2/rooms/join",
-      "GET /v2/rooms/r",
-      "GET /v2/rooms/r/cards",
-      "POST /v2/rooms/r/swipes",
-      "GET /v2/rooms/r/results",
+      "POST /v2/rooms/ABCD/join",
+      "POST /v2/rooms/ABCD/swipes",
+      "GET /v2/rooms/ABCD/results",
     ]);
   });
 
-  it("throws ApiError with the API detail message", async () => {
+  it("throws ApiError with the v2 error message", async () => {
+    const api = createApiClient(
+      "http://api",
+      async () => "t",
+      vi.fn(async () => response(404, { error: { code: "not_found", message: "no room with that code" } })),
+    );
+    await expect(api.joinRoom("NOPE")).rejects.toMatchObject({
+      status: 404,
+      message: "no room with that code",
+    });
+  });
+
+  it("throws ApiError with a FastAPI detail message", async () => {
     const api = createApiClient(
       "http://api",
       async () => "t",
@@ -119,7 +129,7 @@ describe("createApiClient", () => {
   });
 
   it("returns undefined for empty bodies and uses the global fetch by default", async () => {
-    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(response(200, undefined));
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(response(204, undefined));
     const api = createApiClient("http://api", async () => "t");
     await expect(api.deleteMe()).resolves.toBeUndefined();
     spy.mockRestore();

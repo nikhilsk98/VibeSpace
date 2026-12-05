@@ -1,7 +1,8 @@
 """Recommender monitoring with delayed labels: like-rate, online NDCG and ranker-feature drift from swipe logs.
 
-Swipes are the labels the recommender gets back (``app/events.py``: ``event="swipe"``). For the last
-``window_days`` versus the ``baseline_days`` before it this computes:
+Swipes are the labels the recommender gets back: the ``event="swipe"`` lines of API v2 (``app/v2/service.py``).
+Optional fields (``session_id``, retriever/ranker versions, ranker features) follow ``app/events.py``; replayed
+swipes are counted once. For the last ``window_days`` versus the ``baseline_days`` before it this computes:
 
 - **like-rate** (like or love / all swipes), overall, per mood and per retriever/ranker version;
 - **online NDCG@k** per session: relevance love 2, like 1, skip 0, in the order the cards were served;
@@ -84,6 +85,8 @@ def to_frame(events: Iterable[dict[str, Any]], exclude: list[str]) -> pd.DataFra
     for e in events:
         if e.get("event") != "swipe" or e.get("action") not in RELEVANCE or not e.get("time"):
             continue
+        if e.get("replayed") is True:  # an idempotent retry of a swipe already counted
+            continue
         if e.get("simulation") in exclude:
             continue
         rows.append(
@@ -124,9 +127,11 @@ def ndcg_at_k(relevances: list[int], k: int) -> float | None:
 
 
 def online_ndcg(frame: pd.DataFrame, k: int) -> float | None:
-    """Mean NDCG@k over sessions with at least one like or love."""
+    """Mean NDCG@k over sessions with at least one like or love (swipes without a session id are left out)."""
     scores = []
-    for _, session in frame.groupby("session_id"):
+    for session_id, session in frame.groupby("session_id"):
+        if not session_id:
+            continue
         value = ndcg_at_k([RELEVANCE[a] for a in session.sort_values("position")["action"]], k)
         if value is not None:
             scores.append(value)

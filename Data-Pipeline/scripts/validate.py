@@ -10,7 +10,6 @@ exported to ``gx/expectations`` and any failed suite raises
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -65,7 +64,9 @@ def run_suites(frames: dict[str, pd.DataFrame], suites: dict[str, list[Expectati
     context = gx.get_context(mode="ephemeral")
     context.variables.progress_bars = ProgressBarsConfig(globally=False, metric_calculations=False)
     source = context.data_sources.add_pandas("vibespace")
-    report: dict[str, Any] = {"validated_at": datetime.now(UTC).isoformat(), "suites": {}}
+    # No timestamp here: the report is a DVC output and must be identical when a run is repeated
+    # (the run time is recorded in logs/runs/<run_id>.json by the task layer).
+    report: dict[str, Any] = {"suites": {}}
     for name, specs in suites.items():
         if name not in frames:
             raise KeyError(f"No data frame provided for suite {name!r}")

@@ -29,7 +29,7 @@ export const routes: RouteObject[] = [
           { path: "/deck/:sessionId", element: page(<DeckPage />) },
           { path: "/profile", element: page(<ProfilePage />) },
           { path: "/rooms", element: page(<RoomsPage />) },
-          { path: "/rooms/:roomId", element: page(<RoomPage />) },
+          { path: "/rooms/:code", element: page(<RoomPage />) },
           { path: "/join/:code", element: page(<JoinPage />) },
           { path: "/settings", element: page(<SettingsPage />) },
           { path: "*", element: page(<NotFoundPage />) },

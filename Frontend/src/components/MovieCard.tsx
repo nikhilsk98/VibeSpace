@@ -37,7 +37,7 @@ export function MovieCard({ card, priority = false }: { card: Card; priority?: b
           <span className="font-normal text-slate-500 dark:text-slate-400">{year}</span>
         </h2>
         <ul aria-label="Genres" className="flex flex-wrap gap-1.5">
-          {card.genres.slice(0, 4).map((g) => (
+          {(card.genres ?? []).slice(0, 4).map((g) => (
             <li
               key={g}
               className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs capitalize dark:bg-slate-800"

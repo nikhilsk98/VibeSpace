@@ -1,0 +1,13 @@
+**/.venv
+**/__pycache__
+**/*.pyc
+**/data
+**/artifacts
+**/mlflow
+**/ci-out
+**/docker-out
+**/reports
+**/.git
+**/dvc-storage
+Frontend
+Deployment

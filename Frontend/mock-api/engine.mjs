@@ -57,10 +57,18 @@ export function why(movie, target, weights) {
     }));
 }
 
+/** A card as API v2 returns it (contract C4 `Card`): no DNA vector, scores and the "why" lines. */
 export function toCard(movie, target, weights) {
-  const match = 1 - weightedDistance(movie.dna, target, weights);
-  const { dna, ...rest } = movie;
-  return { ...rest, match_score: Number(match.toFixed(4)), why: why(movie, target, weights), dna };
+  const match = Number((1 - weightedDistance(movie.dna, target, weights)).toFixed(4));
+  const { dna: _dna, ...rest } = movie;
+  return {
+    ...rest,
+    match_score: match,
+    rank_score: match,
+    dna_source: "label",
+    sources: ["dna_knn"],
+    why: why(movie, target, weights),
+  };
 }
 
 /** Top-k cards for `target` among movies not in `seen`, with MMR diversity. */
@@ -96,7 +104,7 @@ export function moodTarget(moods, moodId, currentId) {
   return { target: applyLimits(mood.target, current?.limits), weights: mood.weights };
 }
 
-/** Fairness score: mean member match - 0.5 * max(0, 0.5 - min member match). */
+/** Fairness score: mean member match - 0.5 * max(0, 0.5 - min member match) (array or object of matches). */
 export function fairness(matches) {
   const values = Object.values(matches);
   if (!values.length) return 0;

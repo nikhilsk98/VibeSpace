@@ -14,7 +14,7 @@ export default function JoinPage() {
     if (started.current) return;
     started.current = true;
     join.mutate(code.toUpperCase(), {
-      onSuccess: (room) => navigate(`/rooms/${room.room_id}`, { replace: true }),
+      onSuccess: (room) => navigate(`/rooms/${room.code}`, { replace: true }),
     });
   }, [code, join, navigate]);
 

@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import { useDeckStore } from "@/store/deck";
-import { card, fakeApi, fakeAuth, renderApp } from "./fixtures";
+import type { Member } from "@/api/types";
+import { card, fakeApi, fakeAuth, MEMBERS, renderApp, room } from "./fixtures";
 
 describe("routing and auth", () => {
   it("sends signed-out users to sign-in and signs in with Google", async () => {
@@ -108,14 +109,13 @@ describe("profile", () => {
   it("shows empty and error states", async () => {
     const api = fakeApi({
       me: vi.fn(async () => ({
-        uid: "u1",
+        user_id: "u1",
         display_name: null,
-        email: null,
-        n_likes: 0,
-        n_sessions: 0,
-        profile_dna: null,
+        created_at: "2026-12-01T00:00:00Z",
+        profile: { dna: null, n_likes: 0, history_weight: 0 },
+        stats: {},
       })),
-      likes: vi.fn(async () => ({ likes: [] })),
+      likes: vi.fn(async () => ({ items: [], next_page_token: null })),
     });
     renderApp("/profile", { api });
     expect(await screen.findByText("No taste profile yet")).toBeInTheDocument();
@@ -136,7 +136,7 @@ describe("rooms", () => {
     await userEvent.type(await screen.findByLabelText("Room code"), " abc123 ");
     await userEvent.click(screen.getByRole("button", { name: "Join" }));
     expect(api.joinRoom).toHaveBeenCalledWith("ABC123");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/rooms/r1"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/rooms/ABC123"));
     await router.navigate("/rooms");
     await userEvent.click(await screen.findByRole("button", { name: "Create room" }));
     await waitFor(() => expect(api.createRoom).toHaveBeenCalled());
@@ -158,14 +158,15 @@ describe("rooms", () => {
   it("shows the room, swipes, and live results with each member's match and fairness", async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const { api } = renderApp("/rooms/r1");
+    const { api } = renderApp("/rooms/ABC123");
     expect(await screen.findByTestId("room-code")).toHaveTextContent("ABC123");
     expect(screen.getByTestId("room-members")).toHaveTextContent("2 members: You, Bob");
     const results = await screen.findByTestId("room-results");
     expect(within(results).getByText(/fairness 75%/)).toBeInTheDocument();
     expect(within(results).getByText("60%")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: /Like/ }));
-    expect(api.roomSwipe).toHaveBeenCalledWith("r1", 11, "like");
+    expect(api.joinRoom).toHaveBeenCalledWith("ABC123");
+    expect(api.roomSwipe).toHaveBeenCalledWith("ABC123", 11, "like");
     await waitFor(() => expect(screen.getByLabelText("Swipe deck")).toHaveAttribute("data-queue", "12,13"));
     await userEvent.click(screen.getByRole("button", { name: "Copy link" }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/join/ABC123"));
@@ -178,19 +179,14 @@ describe("rooms", () => {
       configurable: true,
     });
     const api = fakeApi({
-      room: vi.fn(async () => ({
-        room_id: "r1",
-        code: "ABC123",
-        mood: "cozy",
-        host_uid: "u1",
-        status: "open" as const,
-        members: [{ uid: "u1", display_name: null, n_swipes: 0 }],
-      })),
-      roomResults: vi.fn(async () => ({ room_id: "r1", n_members: 1, results: [] })),
+      joinRoom: vi.fn(async () =>
+        room({ members: [{ member: 1, display_name: null, is_you: true, swipes: 0 }] }),
+      ),
+      roomResults: vi.fn(async () => Promise.reject(new ApiError(500, "results failed", "r"))),
       roomSwipe: vi.fn(async () => Promise.reject(new ApiError(500, "room swipe failed", "r"))),
     });
-    renderApp("/rooms/r1", { api });
-    expect(await screen.findByText("No results yet")).toBeInTheDocument();
+    renderApp("/rooms/ABC123", { api });
+    expect(await screen.findByText("results failed")).toBeInTheDocument();
     expect(screen.getByTestId("room-members")).toHaveTextContent("1 member: You");
     await userEvent.click(await screen.findByRole("button", { name: /Skip/ }));
     expect(await screen.findByText("room swipe failed")).toBeInTheDocument();
@@ -200,22 +196,27 @@ describe("rooms", () => {
 
   it("shows room errors", async () => {
     const api = fakeApi({
-      room: vi.fn(async () => Promise.reject(new ApiError(404, "room not found", "r"))),
+      joinRoom: vi.fn(async () => Promise.reject(new ApiError(404, "no room with that code", "r"))),
     });
     renderApp("/rooms/x", { api });
-    expect(await screen.findByText("room not found")).toBeInTheDocument();
+    expect(await screen.findByText("no room with that code")).toBeInTheDocument();
     const api2 = fakeApi({
-      roomCards: vi.fn(async () => Promise.reject(new ApiError(500, "cards failed", "r"))),
-      roomResults: vi.fn(async () => Promise.reject(new ApiError(500, "results failed", "r"))),
+      roomResults: vi.fn(async () => ({
+        code: "ABC123",
+        status: "open",
+        members: [MEMBERS[0] as Member, { member: 2, display_name: null, is_you: false, swipes: 0 }],
+        results: [],
+        match_found: false,
+      })),
     });
-    renderApp("/rooms/r1", { api: api2 });
-    expect(await screen.findByText("cards failed")).toBeInTheDocument();
-    expect(await screen.findByText("results failed")).toBeInTheDocument();
+    renderApp("/rooms/ABC123", { api: api2 });
+    expect(await screen.findByText("No results yet")).toBeInTheDocument();
+    expect(screen.getByTestId("room-members")).toHaveTextContent("2 members: You, Guest 2");
   });
 
   it("joins through a deep link", async () => {
     const { api, router } = renderApp("/join/abc123");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/rooms/r1"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/rooms/ABC123"));
     expect(api.joinRoom).toHaveBeenCalledTimes(1);
     expect(api.joinRoom).toHaveBeenCalledWith("ABC123");
     const api2 = fakeApi({

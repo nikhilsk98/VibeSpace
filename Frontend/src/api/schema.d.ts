@@ -11,7 +11,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Health */
+    /**
+     * Health
+     * @description Cheap liveness: no database or Redis call (``/v2/health`` checks those).
+     */
     get: operations["health_health_get"];
     put?: never;
     post?: never;
@@ -89,6 +92,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v2/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Readiness of API v2 (database, Redis, catalog, plugins) */
+    get: operations["v2_health_v2_health_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/moods": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Target moods and current moods (public) */
+    get: operations["v2_moods_v2_moods_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v2/movies/{movie_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One movie with its Movie DNA (public) */
+    get: operations["get_movie_v2_movies__movie_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v2/sessions": {
     parameters: {
       query?: never;
@@ -98,7 +152,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create Session */
+    /** Start a solo session and get the first cards */
     post: operations["create_session_v2_sessions_post"];
     delete?: never;
     options?: never;
@@ -113,7 +167,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Session Cards */
+    /** Next cards of a session (no swipe) */
     get: operations["session_cards_v2_sessions__session_id__cards_get"];
     put?: never;
     post?: never;
@@ -132,7 +186,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Swipe */
+    /**
+     * Swipe a card (like, love or skip) and get the next cards
+     * @description Updates the session vector (like: s + 0.3 (m - s), love: 0.5, skip: s - 0.15 (m - s), clipped to [0, 1]) and, on like / love, the long-term profile. Retrying the same swipe is safe (replayed = true); a different action on an already swiped movie is a 409.
+     */
     post: operations["swipe_v2_sessions__session_id__swipes_post"];
     delete?: never;
     options?: never;
@@ -147,11 +204,14 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Me */
+    /** Profile and counts */
     get: operations["me_v2_me_get"];
     put?: never;
     post?: never;
-    /** Delete Me */
+    /**
+     * Delete all of the user's VibeSpace data (profile, sessions, swipes, room memberships)
+     * @description The Firebase account itself is deleted by the app (Firebase SDK); a later call starts afresh.
+     */
     delete: operations["delete_me_v2_me_delete"];
     options?: never;
     head?: never;
@@ -165,7 +225,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Likes */
+    /** Liked and loved movies, newest first (paginated) */
     get: operations["likes_v2_me_likes_get"];
     put?: never;
     post?: never;
@@ -184,7 +244,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Create Room */
+    /** Open a group room (you are its first member) */
     post: operations["create_room_v2_rooms_post"];
     delete?: never;
     options?: never;
@@ -192,7 +252,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v2/rooms/join": {
+  "/v2/rooms/{code}/join": {
     parameters: {
       query?: never;
       header?: never;
@@ -201,49 +261,15 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Join Room */
-    post: operations["join_room_v2_rooms_join_post"];
+    /** Join a room (idempotent) and get your cards */
+    post: operations["join_room_v2_rooms__code__join_post"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/v2/rooms/{room_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get Room */
-    get: operations["get_room_v2_rooms__room_id__get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v2/rooms/{room_id}/cards": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Room Cards */
-    get: operations["room_cards_v2_rooms__room_id__cards_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v2/rooms/{room_id}/swipes": {
+  "/v2/rooms/{code}/swipes": {
     parameters: {
       query?: never;
       header?: never;
@@ -252,40 +278,26 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Room Swipe */
-    post: operations["room_swipe_v2_rooms__room_id__swipes_post"];
+    /** Swipe in a room and get your next cards (room swipes do not change your long-term profile) */
+    post: operations["room_swipe_v2_rooms__code__swipes_post"];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  "/v2/rooms/{room_id}/results": {
+  "/v2/rooms/{code}/results": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** Room Results */
-    get: operations["room_results_v2_rooms__room_id__results_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v2/movies/{movie_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Movie */
-    get: operations["movie_v2_movies__movie_id__get"];
+    /**
+     * Group results ranked by fairness score, with each member's match
+     * @description fairness = mean member match - 0.5 * max(0, 0.5 - min member match).
+     */
+    get: operations["room_results_v2_rooms__code__results_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -300,7 +312,7 @@ export interface components {
   schemas: {
     /**
      * Card
-     * @description One movie card of the swipe deck.
+     * @description A movie card.
      */
     Card: {
       /** Movie Id */
@@ -308,36 +320,77 @@ export interface components {
       /** Title */
       title: string;
       /** Year */
-      year: number | null;
-      /** Genres */
-      genres: string[];
-      /** Runtime */
-      runtime: number | null;
+      year?: number | null;
       /** Language */
-      language: string | null;
+      language?: string | null;
+      /** Genres */
+      genres?: string[];
+      /** Runtime */
+      runtime?: number | null;
       /** Poster Url */
-      poster_url: string | null;
+      poster_url?: string | null;
       /** Trailer Url */
-      trailer_url: string | null;
+      trailer_url?: string | null;
       /**
        * Match Score
-       * @description 1 - weighted DNA distance to the target, in [0, 1]
+       * @description 1 - weighted DNA distance to your session vector, in [0, 1]
        */
       match_score: number;
       /**
-       * Why
-       * @description Top 3 matching dimensions
+       * Rank Score
+       * @description Ranker relevance, normalised to [0, 1] over this request's candidates
        */
-      why: components["schemas"]["Reason"][];
-      dna: components["schemas"]["DnaScores"];
+      rank_score: number;
+      /**
+       * Dna Source
+       * @description label (Tag Genome) or predicted (Model 1)
+       */
+      dna_source?: string | null;
+      /**
+       * Sources
+       * @description Retrievers that proposed this movie
+       */
+      sources?: string[];
+      /** Why */
+      why: components["schemas"]["app__v2__schemas__Reason"][];
+    };
+    /**
+     * CardsMeta
+     * @description How the cards were produced.
+     */
+    CardsMeta: {
+      /** Retrievers */
+      retrievers: string[];
+      /** Ranker */
+      ranker: string;
+      /** Catalog Version */
+      catalog_version: string;
+      /** Candidates */
+      candidates: number;
+      /** After Filters */
+      after_filters: number;
+      /**
+       * Fallbacks
+       * @description Plugins that failed and were replaced
+       */
+      fallbacks?: string[];
+      /** Timings Ms */
+      timings_ms: {
+        [key: string]: number;
+      };
     };
     /**
      * CardsResponse
-     * @description Output of ``GET /v2/sessions/{session_id}/cards`` and ``GET /v2/rooms/{room_id}/cards``.
+     * @description Next cards of a session.
      */
     CardsResponse: {
+      /** Session Id */
+      session_id: string;
       /** Cards */
       cards: components["schemas"]["Card"][];
+      meta: components["schemas"]["CardsMeta"];
+      /** Request Id */
+      request_id?: string | null;
     };
     /**
      * CurrentMoodInfo
@@ -356,12 +409,19 @@ export interface components {
       };
     };
     /**
-     * Deleted
-     * @description Output of ``DELETE /v2/me``.
+     * DependencyHealth
+     * @description State of one backing service.
      */
-    Deleted: {
-      /** Deleted */
-      deleted: boolean;
+    DependencyHealth: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "ok" | "error" | "disabled";
+      /** Latency Ms */
+      latency_ms?: number | null;
+      /** Error */
+      error?: string | null;
     };
     /**
      * DnaScores
@@ -394,13 +454,37 @@ export interface components {
       inspiration: number;
     };
     /**
+     * ErrorBody
+     * @description Error details.
+     */
+    ErrorBody: {
+      /**
+       * Code
+       * @example not_found
+       */
+      code: string;
+      /** Message */
+      message: string;
+      /** Details */
+      details?: unknown | null;
+    };
+    /**
+     * ErrorResponse
+     * @description Every non-success ``/v2`` response.
+     */
+    ErrorResponse: {
+      error: components["schemas"]["ErrorBody"];
+      /** Request Id */
+      request_id?: string | null;
+    };
+    /**
      * Filters
-     * @description Hard filters applied to every card of a session or room.
+     * @description Hard constraints applied to every card of a session or room.
      */
     Filters: {
       /**
        * Languages
-       * @description ISO 639-1 codes
+       * @description ISO 639-1 codes, e.g. en, hi
        */
       languages?: string[];
       /**
@@ -429,87 +513,100 @@ export interface components {
       catalog_size: number;
     };
     /**
-     * Like
+     * LikeItem
      * @description A liked or loved movie.
      */
-    Like: {
+    LikeItem: {
       /** Movie Id */
       movie_id: number;
-      /** Title */
-      title: string;
-      /** Year */
-      year: number | null;
-      /** Genres */
-      genres: string[];
-      /** Poster Url */
-      poster_url: string | null;
       /**
        * Action
        * @enum {string}
        */
-      action: "like" | "love";
+      action: "like" | "love" | "skip";
       /**
        * Liked At
-       * @description ISO 8601 date-time
+       * Format: date-time
        */
       liked_at: string;
-      dna: components["schemas"]["DnaScores"];
+      /** Title */
+      title?: string | null;
+      /** Year */
+      year?: number | null;
+      /** Genres */
+      genres?: string[];
+      /** Poster Url */
+      poster_url?: string | null;
     };
     /**
      * LikesResponse
-     * @description Output of ``GET /v2/me/likes``.
+     * @description One page of likes, newest first.
      */
     LikesResponse: {
-      /** Likes */
-      likes: components["schemas"]["Like"][];
+      /** Items */
+      items: components["schemas"]["LikeItem"][];
+      /**
+       * Next Page Token
+       * @description Pass as page_token for the next page; null on the last page
+       */
+      next_page_token: string | null;
+      /** Request Id */
+      request_id?: string | null;
     };
     /**
-     * Me
-     * @description The signed-in user's profile.
+     * MeResponse
+     * @description The signed-in user.
      */
-    Me: {
-      /** Uid */
-      uid: string;
+    MeResponse: {
+      /** User Id */
+      user_id: string;
       /** Display Name */
       display_name: string | null;
-      /** Email */
-      email: string | null;
-      /** N Likes */
-      n_likes: number;
-      /** N Sessions */
-      n_sessions: number;
-      /** @description Running mean of liked movies' DNA; null before any like */
-      profile_dna: components["schemas"]["DnaScores"] | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      profile: components["schemas"]["ProfileOut"];
+      /** Stats */
+      stats: {
+        [key: string]: number;
+      };
+      /** Request Id */
+      request_id?: string | null;
     };
     /**
-     * Member
-     * @description One member of a group room.
+     * MemberMatch
+     * @description One member's match with a movie.
      */
-    Member: {
-      /** Uid */
-      uid: string;
+    MemberMatch: {
+      /** Member */
+      member: number;
       /** Display Name */
       display_name: string | null;
-      /** N Swipes */
-      n_swipes: number;
+      /** Is You */
+      is_you: boolean;
+      /** Match */
+      match: number;
+      /** Action */
+      action?: ("like" | "love" | "skip") | null;
     };
     /**
-     * ModelVersions
-     * @description Versions of the models that produced a response.
+     * MemberOut
+     * @description A room member as other members see them.
      */
-    ModelVersions: {
-      /** Movie Dna */
-      movie_dna: string;
+    MemberOut: {
       /**
-       * Retriever
-       * @description two_tower:<version> or dna
+       * Member
+       * @description Join order, starting at 1
        */
-      retriever: string;
-      /**
-       * Ranker
-       * @description lightgbm:<version> or score
-       */
-      ranker: string;
+      member: number;
+      /** Display Name */
+      display_name: string | null;
+      /** Is You */
+      is_you: boolean;
+      /** Swipes */
+      swipes: number;
     };
     /**
      * MoodInfo
@@ -578,6 +675,46 @@ export interface components {
       vote_average?: number | null;
     };
     /**
+     * MovieResponse
+     * @description One catalog movie with its Movie DNA.
+     */
+    MovieResponse: {
+      /** Movie Id */
+      movie_id: number;
+      /** Title */
+      title: string;
+      /** Year */
+      year?: number | null;
+      /** Language */
+      language?: string | null;
+      /** Genres */
+      genres?: string[];
+      /** Runtime */
+      runtime?: number | null;
+      /** Popularity */
+      popularity?: number | null;
+      /** Vote Average */
+      vote_average?: number | null;
+      /** Vote Count */
+      vote_count?: number | null;
+      /** Poster Url */
+      poster_url?: string | null;
+      /** Trailer Url */
+      trailer_url?: string | null;
+      /** Has Dna Labels */
+      has_dna_labels: boolean;
+      /** Dna Source */
+      dna_source?: string | null;
+      /** Dna */
+      dna?: {
+        [key: string]: number;
+      } | null;
+      /** Catalog Version */
+      catalog_version?: string | null;
+      /** Request Id */
+      request_id?: string | null;
+    };
+    /**
      * PredictResponse
      * @description Output of ``POST /predict``.
      */
@@ -591,18 +728,26 @@ export interface components {
       request_id: string;
     };
     /**
-     * Reason
-     * @description One DNA dimension that explains a match.
+     * ProfileOut
+     * @description Long-term taste.
      */
-    Reason: {
-      /** Dimension */
-      dimension: string;
-      /** Movie Score */
-      movie_score: number;
-      /** Target */
-      target: number;
-      /** Text */
-      text: string;
+    ProfileOut: {
+      /**
+       * Dna
+       * @description Running mean DNA of liked movies (null before the first like)
+       */
+      dna: {
+        [key: string]: number;
+      } | null;
+      /** N Likes */
+      n_likes: number;
+      /**
+       * History Weight
+       * @description n / (n + 5): how much the profile shapes new sessions
+       */
+      history_weight: number;
+      /** Updated At */
+      updated_at?: string | null;
     };
     /**
      * RecommendRequest
@@ -682,116 +827,181 @@ export interface components {
        */
       match_score: number;
       /** Why */
-      why: components["schemas"]["Reason"][];
-    };
-    /**
-     * Room
-     * @description A group room.
-     */
-    Room: {
-      /** Room Id */
-      room_id: string;
-      /** Code */
-      code: string;
-      /** Mood */
-      mood: string;
-      /** Host Uid */
-      host_uid: string;
-      /** Members */
-      members: components["schemas"]["Member"][];
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: "open" | "closed";
+      why: components["schemas"]["app__schemas__Reason"][];
     };
     /**
      * RoomCreate
-     * @description Input of ``POST /v2/rooms``.
+     * @description Open a group room.
      */
     RoomCreate: {
-      /** Mood */
+      /**
+       * Mood
+       * @example laugh_out_loud
+       */
       mood: string;
       /** Current Mood */
       current_mood?: string | null;
       filters?: components["schemas"]["Filters"];
+      /** K */
+      k?: number | null;
     };
     /**
      * RoomJoin
-     * @description Input of ``POST /v2/rooms/join``.
+     * @description Join a room (body optional).
      */
     RoomJoin: {
+      /** K */
+      k?: number | null;
+    };
+    /**
+     * RoomResponse
+     * @description A room and the caller's next cards.
+     */
+    RoomResponse: {
       /** Code */
       code: string;
+      /** Mood */
+      mood: string;
+      /** Current Mood */
+      current_mood?: string | null;
+      filters: components["schemas"]["Filters"];
+      /** Status */
+      status: string;
+      /** Members */
+      members: components["schemas"]["MemberOut"][];
+      /** Cards */
+      cards: components["schemas"]["Card"][];
+      meta: components["schemas"]["CardsMeta"];
+      /** Request Id */
+      request_id?: string | null;
     };
     /**
      * RoomResult
-     * @description One movie of the room results, with each member's match and the fairness score.
+     * @description A candidate movie for the group.
      */
     RoomResult: {
-      movie: components["schemas"]["Card"];
+      /** Movie Id */
+      movie_id: number;
+      /** Title */
+      title: string;
+      /** Year */
+      year?: number | null;
+      /** Poster Url */
+      poster_url?: string | null;
       /**
-       * Member Matches
-       * @description uid -> match in [0, 1]
+       * Fairness Score
+       * @description mean match - 0.5 * max(0, 0.5 - min match)
        */
-      member_matches: {
-        [key: string]: number;
-      };
-      /**
-       * Fairness
-       * @description mean member match - 0.5 * max(0, 0.5 - min member match)
-       */
-      fairness: number;
+      fairness_score: number;
+      /** Mean Match */
+      mean_match: number;
+      /** Min Match */
+      min_match: number;
+      /** Everyone Liked */
+      everyone_liked: boolean;
+      /** Members */
+      members: components["schemas"]["MemberMatch"][];
     };
     /**
-     * RoomResults
-     * @description Output of ``GET /v2/rooms/{room_id}/results``.
+     * RoomResultsResponse
+     * @description Group results, best fairness score first.
      */
-    RoomResults: {
-      /** Room Id */
-      room_id: string;
+    RoomResultsResponse: {
+      /** Code */
+      code: string;
+      /** Status */
+      status: string;
+      /** Members */
+      members: components["schemas"]["MemberOut"][];
       /** Results */
       results: components["schemas"]["RoomResult"][];
-      /** N Members */
-      n_members: number;
+      /**
+       * Match Found
+       * @description True when at least one movie was liked or loved by every member
+       */
+      match_found: boolean;
+      /** Request Id */
+      request_id?: string | null;
     };
     /**
-     * Session
-     * @description A swipe session and its first cards.
+     * RoomSwipeResponse
+     * @description A room swipe's outcome and the member's next cards (``profile_likes`` is 0: rooms leave profiles alone).
      */
-    Session: {
-      /** Session Id */
-      session_id: string;
+    RoomSwipeResponse: {
+      /** Code */
+      code: string;
       /** Mood */
       mood: string;
       /** Current Mood */
-      current_mood: string | null;
+      current_mood?: string | null;
+      filters: components["schemas"]["Filters"];
+      /** Status */
+      status: string;
+      /** Members */
+      members: components["schemas"]["MemberOut"][];
       /** Cards */
       cards: components["schemas"]["Card"][];
-      session_dna: components["schemas"]["DnaScores"];
-      /** N Swipes */
-      n_swipes: number;
-      model_versions: components["schemas"]["ModelVersions"];
+      meta: components["schemas"]["CardsMeta"];
+      /** Request Id */
+      request_id?: string | null;
+      swipe: components["schemas"]["SwipeOutcome"];
     };
     /**
      * SessionCreate
-     * @description Input of ``POST /v2/sessions``.
+     * @description Start a solo session.
      */
     SessionCreate: {
-      /** Mood */
+      /**
+       * Mood
+       * @description Target mood id from GET /moods
+       * @example cozy
+       */
       mood: string;
-      /** Current Mood */
+      /**
+       * Current Mood
+       * @description Optional: how you feel now
+       */
       current_mood?: string | null;
       filters?: components["schemas"]["Filters"];
       /**
        * K
-       * @default 10
+       * @description Number of cards (default 10)
        */
-      k: number;
+      k?: number | null;
+    };
+    /**
+     * SessionResponse
+     * @description A new session and its first cards.
+     */
+    SessionResponse: {
+      /** Session Id */
+      session_id: string;
+      /** Cards */
+      cards: components["schemas"]["Card"][];
+      meta: components["schemas"]["CardsMeta"];
+      /** Request Id */
+      request_id?: string | null;
+      /** Mood */
+      mood: string;
+      /** Current Mood */
+      current_mood?: string | null;
+      filters: components["schemas"]["Filters"];
+      /**
+       * Target Dna
+       * @description Mood target after the current-mood caps
+       */
+      target_dna: {
+        [key: string]: number;
+      };
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
     };
     /**
      * SwipeCreate
-     * @description Input of ``POST /v2/sessions/{session_id}/swipes`` and ``POST /v2/rooms/{room_id}/swipes``.
+     * @description One swipe on a card.
      */
     SwipeCreate: {
       /** Movie Id */
@@ -801,19 +1011,84 @@ export interface components {
        * @enum {string}
        */
       action: "like" | "love" | "skip";
+      /**
+       * K
+       * @description Number of next cards to return
+       */
+      k?: number | null;
     };
     /**
-     * SwipeResult
-     * @description The next cards after a swipe (the session vector moves towards liked movies).
+     * SwipeOutcome
+     * @description What a swipe changed.
      */
-    SwipeResult: {
+    SwipeOutcome: {
+      /** Movie Id */
+      movie_id: number;
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "like" | "love" | "skip";
+      /**
+       * Replayed
+       * @description True when this exact swipe was already recorded (safe retry)
+       */
+      replayed: boolean;
+      /**
+       * Session Dna
+       * @description Session vector after the swipe
+       */
+      session_dna: {
+        [key: string]: number;
+      };
+      /**
+       * Profile Likes
+       * @description Likes + loves in the long-term profile
+       */
+      profile_likes: number;
+    };
+    /**
+     * SwipeResponse
+     * @description Swipe outcome and the next cards.
+     */
+    SwipeResponse: {
       /** Session Id */
       session_id: string;
-      /** Next Cards */
-      next_cards: components["schemas"]["Card"][];
-      session_dna: components["schemas"]["DnaScores"];
-      /** N Swipes */
-      n_swipes: number;
+      /** Cards */
+      cards: components["schemas"]["Card"][];
+      meta: components["schemas"]["CardsMeta"];
+      /** Request Id */
+      request_id?: string | null;
+      swipe: components["schemas"]["SwipeOutcome"];
+    };
+    /**
+     * V2HealthResponse
+     * @description Readiness of API v2.
+     */
+    V2HealthResponse: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "ok" | "degraded" | "disabled";
+      /** Environment */
+      environment: string;
+      database: components["schemas"]["DependencyHealth"];
+      redis: components["schemas"]["DependencyHealth"];
+      /** Catalog Version */
+      catalog_version: string;
+      /** Catalog Size */
+      catalog_size: number;
+      /** Recommendable */
+      recommendable: number;
+      /** Retriever */
+      retriever: string[];
+      /** Ranker */
+      ranker: string;
+      /** Plugins */
+      plugins: {
+        [key: string]: string;
+      };
     };
     /** ValidationError */
     ValidationError: {
@@ -827,6 +1102,37 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
+    };
+    /**
+     * Reason
+     * @description One DNA dimension that explains a match.
+     */
+    app__schemas__Reason: {
+      /** Dimension */
+      dimension: string;
+      /** Movie Score */
+      movie_score: number;
+      /** Target */
+      target: number;
+      /** Text */
+      text: string;
+    };
+    /**
+     * Reason
+     * @description One "why" of a card.
+     */
+    app__v2__schemas__Reason: {
+      /** Dimension */
+      dimension: string;
+      /** Movie Score */
+      movie_score: number;
+      /**
+       * Target
+       * @description The value your session asks for on this dimension
+       */
+      target: number;
+      /** Text */
+      text: string;
     };
   };
   responses: never;
@@ -965,121 +1271,10 @@ export interface operations {
       };
     };
   };
-  create_session_v2_sessions_post: {
+  v2_health_v2_health_get: {
     parameters: {
       query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SessionCreate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Session"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  session_cards_v2_sessions__session_id__cards_get: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path: {
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CardsResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  swipe_v2_sessions__session_id__swipes_post: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path: {
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SwipeCreate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SwipeResult"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  me_v2_me_get: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
+      header?: never;
       path?: never;
       cookie?: never;
     };
@@ -1091,27 +1286,24 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Me"];
+          "application/json": components["schemas"]["V2HealthResponse"];
         };
       };
-      /** @description Validation Error */
-      422: {
+      /** @description Degraded or disabled */
+      503: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["V2HealthResponse"];
         };
       };
     };
   };
-  delete_me_v2_me_delete: {
+  v2_moods_v2_moods_get: {
     parameters: {
       query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
+      header?: never;
       path?: never;
       cookie?: never;
     };
@@ -1123,265 +1315,57 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Deleted"];
+          "application/json": components["schemas"]["MoodsResponse"];
         };
       };
-      /** @description Validation Error */
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
   };
-  likes_v2_me_likes_get: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["LikesResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  create_room_v2_rooms_post: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["RoomCreate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Room"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  join_room_v2_rooms_join_post: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["RoomJoin"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Room"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  get_room_v2_rooms__room_id__get: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path: {
-        room_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Room"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  room_cards_v2_rooms__room_id__cards_get: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path: {
-        room_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CardsResponse"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  room_swipe_v2_rooms__room_id__swipes_post: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path: {
-        room_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["SwipeCreate"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SwipeResult"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  room_results_v2_rooms__room_id__results_get: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Bearer <Firebase ID token> */
-        authorization: string;
-      };
-      path: {
-        room_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["RoomResults"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
-  movie_v2_movies__movie_id__get: {
+  get_movie_v2_movies__movie_id__get: {
     parameters: {
       query?: never;
       header?: never;
@@ -1398,16 +1382,1011 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Card"];
+          "application/json": components["schemas"]["MovieResponse"];
         };
       };
-      /** @description Validation Error */
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_session_v2_sessions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SessionCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SessionResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  session_cards_v2_sessions__session_id__cards_get: {
+    parameters: {
+      query?: {
+        /** @description Number of cards (default 10) */
+        k?: number | null;
+      };
+      header?: never;
+      path: {
+        /** @description Session id returned by POST /v2/sessions */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CardsResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  swipe_v2_sessions__session_id__swipes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Session id returned by POST /v2/sessions */
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SwipeCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SwipeResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  me_v2_me_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  delete_me_v2_me_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  likes_v2_me_likes_get: {
+    parameters: {
+      query?: {
+        page_size?: number;
+        page_token?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LikesResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  create_room_v2_rooms_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RoomCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RoomResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  join_room_v2_rooms__code__join_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Room code (6 characters, case-insensitive) */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["RoomJoin"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RoomResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  room_swipe_v2_rooms__code__swipes_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Room code (6 characters, case-insensitive) */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SwipeCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RoomSwipeResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  room_results_v2_rooms__code__results_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Room code (6 characters, case-insensitive) */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RoomResultsResponse"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Missing, invalid or expired Firebase ID token */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not allowed (for example: not a member of the room) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict (already swiped differently, room full or closed) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };

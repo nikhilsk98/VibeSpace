@@ -1,0 +1,4 @@
+# Load test of the staging API v2 (tests/load/locustfile.py). Separate from the service and test requirements.
+locust==2.48.0
+google-auth==2.63.3
+requests==2.34.2

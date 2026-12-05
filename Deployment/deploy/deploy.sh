@@ -195,7 +195,9 @@ fi
 
 # ------------------------------------------------------------------ 6. new revision without traffic
 step "6/8 Deploy a new revision (tag ${TAG})"
+# production asks for the Part 3 plug-ins; the image falls back to dna / score when a bundle is missing
 env_vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},TORCH_THREADS=1"
+env_vars="${env_vars},RETRIEVER=${RETRIEVER:-two_tower},RANKER=${RANKER:-lightgbm}"
 for kv in "${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}"; do env_vars="${env_vars},${kv}"; done
 deploy_args=(
   run deploy "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}"

@@ -1,6 +1,6 @@
 /** TanStack Query hooks for every API call the screens use. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { RoomCreate, SessionCreate, SwipeAction } from "@/api/types";
+import type { Room, RoomCreate, SessionCreate, SwipeAction } from "@/api/types";
 import { useServices } from "@/services";
 import { useAuthStore } from "@/store/auth";
 
@@ -9,9 +9,8 @@ export const keys = {
   me: (uid: string) => ["me", uid] as const,
   likes: (uid: string) => ["likes", uid] as const,
   sessionCards: (id: string) => ["session-cards", id] as const,
-  room: (id: string) => ["room", id] as const,
-  roomCards: (id: string) => ["room-cards", id] as const,
-  roomResults: (id: string) => ["room-results", id] as const,
+  room: (code: string) => ["room", code] as const,
+  roomResults: (code: string) => ["room-results", code] as const,
 };
 
 function useUid(): string {
@@ -72,44 +71,47 @@ export function useDeleteMe() {
 
 export function useCreateRoom() {
   const { api } = useServices();
-  return useMutation({ mutationFn: (body: RoomCreate) => api.createRoom(body) });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RoomCreate) => api.createRoom(body),
+    onSuccess: (room: Room) => qc.setQueryData(keys.room(room.code), room),
+  });
 }
 
 export function useJoinRoom() {
   const { api } = useServices();
-  return useMutation({ mutationFn: (code: string) => api.joinRoom(code) });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) => api.joinRoom(code),
+    onSuccess: (room: Room) => qc.setQueryData(keys.room(room.code), room),
+  });
 }
 
-/** The room and its live results refresh every few seconds while the page is open. */
-export function useRoom(roomId: string, live = true) {
+/**
+ * The room as this member sees it (members, status and their cards). There is no read-only room endpoint:
+ * joining is idempotent, so opening a room page (or reloading it) joins and returns the member's cards.
+ */
+export function useRoom(code: string) {
+  const { api } = useServices();
+  return useQuery({ queryKey: keys.room(code), queryFn: () => api.joinRoom(code), staleTime: Infinity });
+}
+
+/** Members and the live group results refresh every few seconds while the room page is open. */
+export function useRoomResults(code: string, live = true) {
   const { api } = useServices();
   return useQuery({
-    queryKey: keys.room(roomId),
-    queryFn: () => api.room(roomId),
+    queryKey: keys.roomResults(code),
+    queryFn: () => api.roomResults(code),
     refetchInterval: live ? 3000 : false,
   });
 }
 
-export function useRoomCards(roomId: string) {
-  const { api } = useServices();
-  return useQuery({ queryKey: keys.roomCards(roomId), queryFn: () => api.roomCards(roomId) });
-}
-
-export function useRoomResults(roomId: string, live = true) {
-  const { api } = useServices();
-  return useQuery({
-    queryKey: keys.roomResults(roomId),
-    queryFn: () => api.roomResults(roomId),
-    refetchInterval: live ? 3000 : false,
-  });
-}
-
-export function useRoomSwipe(roomId: string) {
+export function useRoomSwipe(code: string) {
   const { api } = useServices();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ movieId, action }: { movieId: number; action: SwipeAction }) =>
-      api.roomSwipe(roomId, movieId, action),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.roomResults(roomId) }),
+      api.roomSwipe(code, movieId, action),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.roomResults(code) }),
   });
 }

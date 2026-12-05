@@ -16,6 +16,8 @@ from app.main import Services, create_app
 from app.recsys_wiring import package_importable, read_manifest, resolve
 from scripts import pull_recsys
 
+PROD = {"RETRIEVER": "two_tower", "RANKER": "lightgbm"}  # what deploy/deploy.sh sets in production
+
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -82,7 +84,8 @@ def test_pull_all_components(registry: Path, tmp_path: Path, capsys: pytest.Capt
     assert (assets / "recsys/two_tower/user_tower.onnx").is_file() and (assets / "recsys/ranker/ranker.txt").is_file()
     assert "two_tower: ok tt-1" in capsys.readouterr().out
 
-    wiring = resolve({}, manifest, assets, importable=lambda: True)
+    assert resolve({}, manifest, assets, importable=lambda: True).retriever == "dna"  # unset: same as API v2
+    wiring = resolve(PROD, manifest, assets, importable=lambda: True)
     assert (wiring.retriever, wiring.ranker) == ("two_tower", "lightgbm") and not wiring.fallbacks
     assert wiring.versions == {"catalog_dna": "v9", "two_tower": "tt-1", "ranker": "rk-1"}
 
@@ -94,7 +97,7 @@ def test_missing_champions_are_recorded_not_fatal(tmp_path: Path) -> None:
     assert pull_recsys.main(["--assets", str(assets), "--local-registry", str(empty)]) == 0
     manifest = read_manifest(assets / "recsys_manifest.json")
     assert all(v["status"] == "missing" for v in manifest["components"].values())
-    wiring = resolve({}, manifest, assets, importable=lambda: True)
+    wiring = resolve(PROD, manifest, assets, importable=lambda: True)
     assert (wiring.retriever, wiring.ranker) == ("dna", "score") and len(wiring.fallbacks) == 2
     assert wiring.versions == {"catalog_dna": None, "two_tower": None, "ranker": None}
 
@@ -149,9 +152,10 @@ def test_gcloud_fetch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     ("env", "importable", "expected", "reason"),
     [
         ({"RETRIEVER": "dna", "RANKER": "score"}, False, ("dna", "score"), None),
-        ({"RETRIEVER": "magic"}, True, ("dna", "lightgbm"), "unknown"),
-        ({"RANKER": "magic"}, True, ("two_tower", "score"), "unknown"),
-        ({}, False, ("dna", "score"), "not installed"),
+        ({}, True, ("dna", "score"), None),
+        ({"RETRIEVER": "magic", "RANKER": "lightgbm"}, True, ("dna", "lightgbm"), "unknown"),
+        ({"RETRIEVER": "two_tower", "RANKER": "magic"}, True, ("two_tower", "score"), "unknown"),
+        (PROD, False, ("dna", "score"), "not installed"),
     ],
 )
 def test_flag_resolution(
@@ -173,7 +177,7 @@ def test_manifest_edge_cases(tmp_path: Path) -> None:
     assert read_manifest(bad) == {}
     bad.write_text("[1]")
     assert read_manifest(bad) == {}
-    odd = resolve({}, {"components": ["x"]}, tmp_path, importable=lambda: True)
+    odd = resolve(PROD, {"components": ["x"]}, tmp_path, importable=lambda: True)
     assert odd.retriever == "dna" and odd.to_dict()["requested_retriever"] == "two_tower"
     assert package_importable("json") and not package_importable("vibespace_no_such_pkg")
     assert not package_importable("")

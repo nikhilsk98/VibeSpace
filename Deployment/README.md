@@ -7,6 +7,9 @@ service, and a daily drift and decay monitor starts retraining when the data mov
 
 **Live service:** <https://vibespace-api-jx7ktsdmqa-ue.a.run.app> (web page at `/`, API docs at `/docs`)
 
+**Staging (API v1 + v2):** <https://vibespace-api-staging-jx7ktsdmqa-ue.a.run.app> (see [API v2](#api-v2-contract-c4);
+platform in [`infra/terraform/`](../infra/terraform/README.md))
+
 | Item | Value |
 |---|---|
 | Model served | `v20261123-005112-62822a4` (MLP, validation MAE 0.1542, test MAE 0.1563) |
@@ -25,6 +28,7 @@ The API and the web page are run by the VibeSpace team.
 - [Architecture](#architecture)
 - [Why Cloud Run](#why-cloud-run)
 - [API](#api)
+- [API v2 (contract C4)](#api-v2-contract-c4)
 - [How the parts work](#how-the-parts-work)
 - [Replicate from scratch (Cloud Shell)](#replicate-from-scratch-cloud-shell)
 - [Local development](#local-development)
@@ -157,6 +161,194 @@ them (the same flags as the Data-Pipeline cleaning step).
 
 ---
 
+## API v2 (contract C4)
+
+API v2 adds Tinder-style swipe sessions, long-term taste profiles and group rooms under `/v2`, on top of the
+v1 endpoints above (which keep working unchanged). The contract is the committed
+[`openapi.json`](openapi.json) (OpenAPI 3.1, version `2.0.0`); a test fails whenever the code and the file
+drift apart, and schemathesis checks every `/v2` operation against it.
+
+**Staging:** <https://vibespace-api-staging-jx7ktsdmqa-ue.a.run.app> (`/docs`, `/v2/health`). Production
+`vibespace-api` does not serve v2 yet: without `DATABASE_URL` every `/v2` route answers `503 unavailable`.
+
+### Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/v2/health` | public | Database, Redis, catalog version and size, active retriever / ranker plug-ins (`503` when degraded) |
+| GET | `/v2/moods` | optional | Target moods and current moods (same shape as v1 `/moods`) |
+| GET | `/v2/movies/{movie_id}` | optional | One movie with its Movie DNA, poster and trailer |
+| POST | `/v2/sessions` | required | Start a solo session for a mood (optional current mood, filters, `k`); returns the first cards |
+| GET | `/v2/sessions/{session_id}/cards` | required | Next cards (`k` 1 to 30, default 10); never repeats a swiped movie |
+| POST | `/v2/sessions/{session_id}/swipes` | required | `like`, `love` or `skip` one card; updates the session and profile, returns the next cards. Idempotent: the same swipe again is a safe retry (`replayed: true`), a different action on the same movie is `409` |
+| GET | `/v2/me` | required | Profile (running mean DNA of liked movies, `n_likes`, history weight) and counts |
+| GET | `/v2/me/likes` | required | Liked and loved movies, newest first (`page_size` 1 to 100, `page_token`) |
+| DELETE | `/v2/me` | required | Delete the account and everything that belongs to it (`204`) |
+| POST | `/v2/rooms` | required | Open a group room (6-character code, up to 8 members) |
+| POST | `/v2/rooms/{code}/join` | required | Join (idempotent) and get your cards |
+| POST | `/v2/rooms/{code}/swipes` | required | A member's swipe; room swipes do not change long-term profiles |
+| GET | `/v2/rooms/{code}/results` | required | Movies ranked by the group fairness score, with every member's match |
+
+**Auth.** `Authorization: Bearer <Firebase ID token>` (project `vibespace-mlops`; Google sign-in on the web
+app). The API verifies the token with the Firebase Admin SDK (signature, expiry, revocation) and creates the
+user row on the first call. A token on a public route is optional and only raises the rate limit.
+Custom-token sign-ins (no Google account) are accepted only for uids starting `smoke-` or `loadtest-`: the
+staging smoke test and the load test use them.
+
+**Errors.** Every `/v2` error has one shape, with a stable code:
+`{"error": {"code": "...", "message": "...", "details": ...}, "request_id": "..."}`. Codes: `bad_request`
+(400, malformed JSON), `unauthenticated` (401, with `WWW-Authenticate: Bearer`), `forbidden` (403),
+`not_found` (404; malformed ids also answer 404), `conflict` (409), `validation_error` (422, including
+unknown query parameters), `rate_limited` (429, with `Retry-After`), `unavailable` (503), `internal` (500).
+
+**Rate limits** (Redis, shared by all instances): 60 requests / minute per signed-in user and 20 / minute per
+client IP without a token on `/v2`; 300 / minute per IP on v1 `POST /predict` and `/recommend`. Limited
+responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`.
+
+**CORS.** `https://vibespace-web.web.app`, `https://vibespace-web.firebaseapp.com` (Firebase Hosting, Part 5)
+and `http://localhost:5173` (Vite dev server); methods GET, POST, DELETE; no cookies.
+
+```bash
+URL=https://vibespace-api-staging-jx7ktsdmqa-ue.a.run.app
+TOKEN=...   # a Firebase ID token (web app sign-in, or: python deploy/staging.py users create --count 1 --file u.json)
+
+curl -s $URL/v2/health
+curl -s -X POST $URL/v2/sessions -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"mood": "cozy", "current_mood": "stressed", "filters": {"languages": ["en"], "max_runtime": 130}, "k": 5}'
+# {"session_id":"…","cards":[{"movie_id":…,"title":"…","match_score":0.95,"rank_score":0.95,
+#   "why":[…],"poster_url":"…","trailer_url":"…"}, …],"meta":{"retrievers":["dna_knn"],"ranker":"score",…}}
+curl -s -X POST $URL/v2/sessions/<session_id>/swipes -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"movie_id": 862, "action": "love"}'
+curl -s $URL/v2/me -H "Authorization: Bearer $TOKEN"
+```
+
+### How recommendations work
+
+```text
+mood target (+ current-mood caps)
+  -> query vector q = caps((1 - h) s + h p)       s: session vector, p: profile DNA, h = n / (n + 5)
+  -> candidates: pgvector DNA-KNN top 100 (HNSW, iterative scan) U two-tower top 200 (C3, RETRIEVER=two_tower)
+  -> filters: has DNA, language, runtime, excluded genres, already swiped, at least 50 TMDB votes
+  -> ranker: score = 1 - weighted DNA distance (+ small quality tie-break), or LightGBM LambdaRank (C3, RANKER=lightgbm)
+  -> MMR (lambda 0.7) for variety -> cards with "why" (the 3 dimensions that contribute most)
+```
+
+- **Session.** Starts at the mood target. like: `s <- s + 0.3 (m - s)`; love: `s <- s + 0.5 (m - s)`;
+  skip: `s <- s - 0.15 (m - s)`, clipped to [0, 1] (`m` is the swiped movie's DNA). Sessions and rooms live in
+  Redis for 24 hours (refreshed on every swipe); concurrent swipes on one session never lose an update
+  (optimistic `WATCH`/`MULTI` with retries).
+- **Profile.** Running mean DNA of every liked and loved movie in Postgres. Its weight grows with history
+  (`h = n / (n + 5)`); a new user gets the mood target alone.
+- **Rooms.** Each member keeps a personal vector. Results score each candidate by
+  `mean match - 0.5 * max(0, 0.5 - min match)`, so a movie one member would hate drops. Explicit room
+  swipes nudge that member's match (love +0.15, like +0.10, skip -0.30).
+- **Plug-ins and fallbacks.** The two-tower retriever and the LightGBM ranker load from Part 3's bundles when
+  `RETRIEVER` / `RANKER` and their bundle folders are set. A missing bundle, a failing plug-in or an
+  unreachable registry never fails a request: the DNA retriever and the score ranker stand in, and the
+  fallback is reported in `meta.fallbacks` and in `/v2/health`.
+- **Catalog.** `scripts/load_catalog.py` loads C1 (catalog) + C2 (catalog DNA from the registry) + C3 (two-tower
+  movie vectors) into Postgres, falling back to the labelled DNA when C2 is not published. It writes a
+  content-hashed `catalog_versions` row and skips the load when nothing changed; running instances pick up a
+  new version within 5 minutes. On staging: 13,666 movies, DNA from C2 `v20261123-005112-62822a4`, tower
+  vectors from C3 `v20261205-040430-d961f28`.
+
+**Data model** (Alembic migration `0001`): `users`, `profiles`, `movies` (`dna vector(12)` with an HNSW
+index, `tower vector`), `catalog_versions`, `sessions`, `swipes` (unique per session and movie), `rooms`,
+`room_members`, `room_swipes`. Deleting a user cascades to everything they own.
+
+### Configuration
+
+Defaults live in [`configs/v2.yaml`](configs/v2.yaml); every value below can be overridden by an environment
+variable. Secrets come from Secret Manager on Cloud Run and from local `.env` files (never committed) elsewhere.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | unset (v2 off) | Postgres URL; enables v2. Cloud Run: `postgresql+asyncpg://…@/vibespace?host=/cloudsql/<instance>` (secret `vibespace-db-url`) |
+| `REDIS_URL` | unset (in-memory, dev only) | Sessions, rooms and rate limits (secret `vibespace-redis-url`, Upstash, TLS) |
+| `FIREBASE_PROJECT_ID` / `GOOGLE_CLOUD_PROJECT` | unset | Project whose ID tokens are accepted |
+| `FIREBASE_AUTH_EMULATOR_HOST` | unset | Local Firebase Auth emulator (never set on Cloud Run) |
+| `VIBESPACE_V1` | `on` | `on`, `off`, or `auto` (v1 only when its model assets exist; staging uses `auto`) |
+| `VIBESPACE_ENV` | `dev` | Environment name in logs and `/v2/health` |
+| `RETRIEVER` / `TWO_TOWER_BUNDLE_DIR` | `dna` / unset | `two_tower` adds the C3 retriever when its bundle folder exists |
+| `RANKER` / `RANKER_BUNDLE_DIR` | `score` / unset | `lightgbm` uses the C3 ranker when its bundle folder exists |
+| `RATE_LIMITS_ENABLED` | `true` | Turn the limits off (tests only) |
+| `RATE_LIMIT_AUTHENTICATED` / `RATE_LIMIT_ANONYMOUS` / `RATE_LIMIT_V1` | `60/minute` / `20/minute` / `300/minute` | Limits |
+| `CORS_ALLOW_ORIGINS` | the three origins above | Comma-separated list |
+| `TRACING` / `TRACE_SAMPLE_RATIO` | `off` / `0.1` | `cloud_trace` (staging) or `console`; FastAPI, SQLAlchemy and Redis spans |
+| `VIBESPACE_CONFIG_DIR` | `configs/` | Folder with `v2.yaml` |
+
+### Local development
+
+```bash
+cd Deployment
+make install            # .venv with the serving + dev requirements (CPU PyTorch)
+make dev                # Postgres + pgvector, Redis, Firebase Auth emulator and the API on http://localhost:8080
+                        # (migrations and the catalog load first: the DVC catalog when Data-Pipeline/data/processed
+                        #  has it, else a synthetic fixture)
+make dev-services       # only the three services; then `make migrate load-catalog serve` runs the API from .venv
+make dev-down           # stop everything and delete the database volume
+make lint               # ruff, ruff format --check, mypy (app.v2)
+make test               # unit + contract tests on fakes; the integration tests also run when `make dev-services` is up
+make test-integration   # integration tests only (fails when the services are down)
+make openapi            # regenerate openapi.json after an API change (the tests fail until you do)
+```
+
+Emulator tokens for local calls: sign up a user against the emulator
+(`POST http://localhost:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake` with an email and a
+password) and send its `idToken`.
+
+**Tests.** Unit and API tests run offline on fakes (in-memory repository, fakeredis, a fake token verifier);
+schemathesis drives every `/v2` operation from `openapi.json` (valid and invalid inputs, every documented
+status, no 5xx). Integration tests (`tests/integration`) run the migrations up and down, the repository,
+pgvector recall against brute force, the Redis store and the full flow with Firebase emulator tokens against
+the docker-compose services. Coverage on `app` and `scripts` is above 95%.
+
+### Typed client for Part 5
+
+Generate the web app's client from the committed contract, not from a running server:
+
+```bash
+npx openapi-typescript Deployment/openapi.json -o web/src/api/schema.d.ts   # types only, use with openapi-fetch
+# or a full client: npx @hey-api/openapi-ts -i Deployment/openapi.json -o web/src/api
+```
+
+Regenerate whenever `openapi.json` changes. Operation ids are stable FastAPI names (for example
+`create_session_v2_sessions_post`); errors always use the `ErrorResponse` schema.
+
+### Staging deploy
+
+`bash deploy/deploy_staging.sh` (or the `deploy-staging` workflow) builds the image into
+`vibespace-images/vibespace-api-staging`, runs the migrations and the catalog loader through the Cloud SQL Auth
+Proxy (pinned and checksum-verified), deploys a new `vibespace-api-staging` revision (image only: Terraform
+owns the rest of the service) and smoke tests v1 and v2. The v2 smoke test signs in a fresh `smoke-*`
+Firebase test user (custom token signed by the `vibespace-smoke` service account through IAM, no key file),
+walks session, swipe, cards, profile, likes and a room, and deletes the user. `--dry-run` prints the plan.
+Infrastructure: [`infra/terraform/README.md`](../infra/terraform/README.md).
+
+**Load test** (`make load-test`): Locust, 50 users for 5 minutes against staging, run from a laptop. Each user
+signs in as a throwaway `loadtest-*` test user, which is deleted afterwards. Every user waits 1 to 3 s between
+actions:
+- new session ×1
+- swipe ×8
+- cards ×2
+- profile, likes, movie and room ×1 each
+
+Results on 2026-12-05 (staging: max 2 instances, concurrency 40; Cloud SQL `db-f1-micro`):
+
+| Run | Change before the run | Requests | Errors | req/s | p50 | p95 | p99 |
+|---|---|---|---|---|---|---|---|
+| 1 | none | 4,872 | 0 | 16.3 | 1.3 s | 2.1 s | 2.6 s |
+| 2 | rate-limit Redis calls moved off the event loop | 4,853 | 0 | 16.2 | 350 ms | 4.8 s | 6.4 s |
+| 3 | 23 → 13 database round trips per swipe | 5,211 | 1 (0.02%) | 17.4 | 550 ms | 3.5 s | 4.9 s |
+
+**How to read it:**
+- **Run 1** queued on the event loop: slowapi's synchronous Redis calls took about 45 ms per request, with the CPU at 37%.
+- **Runs 2 and 3** show the real limit, the database tier. While the shared-core `db-f1-micro` still has CPU burst, the API serves about 24 req/s at a p50 of about 185 ms and a p95 of about 400 ms, measured server-side over the first ~100 s of run 3. Then the database is capped near its baseline CPU, and requests wait on it.
+- **The run 3 error** was a Cloud Run 500 ("waiting too long for an available instance"). It happened while a second instance was starting, which takes about 40 s.
+- **For sustained traffic**, raise the database tier (`db_tier` in `infra/terraform`; `db-g1-small` is about +$17/month). That is the owner's budget call.
+
+---
+
 ## How the parts work
 
 **Serving (`app/`).** FastAPI with pydantic v2 validation. At startup the app loads the champion bundle
@@ -265,9 +457,9 @@ python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
 .venv/bin/pip install --no-deps -e ../Model-Pipeline
 
-.venv/bin/python -m pytest              # 221 tests, offline (fakes, tiny model; 1-2 skip without built assets), coverage >= 85%
+.venv/bin/python -m pytest              # v1 + v2 tests, offline (fakes), coverage >= 85% (API v2: see `make` targets)
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
-shellcheck deploy/*.sh && actionlint ../.github/workflows/deploy.yml ../.github/workflows/monitor.yml
+shellcheck deploy/*.sh && actionlint ../.github/workflows/*.yml
 
 # run the real image locally (needs the processed data: dvc pull in Data-Pipeline)
 .venv/bin/python scripts/pull_champion.py                 # into assets/model
@@ -346,37 +538,37 @@ are in `assets/recsys_manifest.json`, in the startup log line and in `GET /model
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RETRIEVER` | `two_tower` | `two_tower` or `dna` (automatic fallback to `dna`) |
-| `RANKER` | `lightgbm` | `lightgbm` or `score` (automatic fallback to `score`) |
+| `RETRIEVER` | `dna` (`two_tower` set by `deploy.sh`) | `two_tower` or `dna` (automatic fallback to `dna`); also read by API v2 |
+| `RANKER` | `score` (`lightgbm` set by `deploy.sh`) | `lightgbm` or `score` (automatic fallback to `score`); also read by API v2 |
 | `VIBESPACE_LOG_SALT` | `vibespace` | salt of the hashed user id in swipe events |
 | `VIBESPACE_FAULT_RATE`, `VIBESPACE_FAULT_AFTER_REQUESTS` | off | canary drills only (see above) |
 | `CANARY_STEPS`, `CANARY_WATCH_SECONDS`, `CANARY_PROBE_INTERVAL_SECONDS` | `configs/canary.yaml` | canary overrides for `deploy.sh` |
 
-**Catalog in PostgreSQL / pgvector.** [`scripts/load_catalog.py`](scripts/load_catalog.py) joins C1
-(`movies_clean.parquet`), C2 (catalog DNA) and the C3 movie vectors and upserts them into the table
-`catalog_movies` (`dna vector(12)` with an HNSW index, `tt_vector vector(64)`); re-running is safe. The
-connection string comes from `DATABASE_URL` (Secret Manager in production) and is never printed.
+**Catalog in PostgreSQL / pgvector.** The catalog is loaded by Part 4's
+[`scripts/load_catalog.py`](scripts/load_catalog.py) into the API v2 tables `movies` (`dna vector(12)` with an
+HNSW index, `tower vector`) and `catalog_versions` (see "Catalog" in the API v2 section). It joins C1, C2 (the
+catalog DNA behind `catalog/current.json`, sha256-checked, else the labelled + predicted DNA) and C3 (two-tower
+movie vectors); a re-run with the same content changes nothing. `DATABASE_URL` comes from Secret Manager in
+production and is never printed.
 
 ```bash
 cd Deployment
-.venv/bin/python scripts/load_catalog.py --dry-run          # checks every row: 13,666 movies today
-DATABASE_URL=postgresql://... .venv/bin/python scripts/load_catalog.py   # needs: pip install "psycopg[binary]"
-
-# from a laptop, against Cloud SQL (the secret holds the Cloud Run unix-socket URL; --socket-dir rewrites it)
-cloud-sql-proxy --unix-socket ~/.vsq vibespace-mlops:us-east1:vibespace-db &
-DATABASE_URL="$(gcloud secrets versions access latest --secret vibespace-db-url)" \
-  .venv/bin/python scripts/load_catalog.py --socket-dir ~/.vsq
+.venv/bin/python scripts/load_catalog.py --dry-run                      # C1 + C2/C3 from the registry, writes nothing
+.venv/bin/python scripts/load_catalog.py --dry-run --no-registry \
+  --processed-dir ../Data-Pipeline/data/processed                       # offline: labelled + predicted DNA
+.venv/bin/python scripts/load_catalog.py --dry-run --no-registry \
+  --dna-file catalog_dna_<version>.parquet --tower-dir <two-tower bundle> # local C2 / C3 files
+DATABASE_URL=postgresql+asyncpg://... .venv/bin/python scripts/load_catalog.py
 ```
 
-Loaded on 2026-12-04 into Cloud SQL `vibespace-db` (database `vibespace`): 13,666 rows, pgvector 0.8.7, HNSW
-index on `dna`; a re-run upserts the same 13,666 rows. The DNA is the build-time prediction of the current
-champion (`dna_model_version = build-time`) until the C2 catalog DNA and the C3 vectors are published; re-run
-the loader then. Check: the nearest neighbours of Toy Story by DNA are Toy Story 3, Toy Story 2,
-It's a Wonderful Life, Finding Nemo and Paperman.
+`deploy/deploy_staging.sh` runs it on every staging deploy (step 5, through the Cloud SQL Auth Proxy).
 
-**Product events** ([`app/events.py`](app/events.py)) are the contract between the v2 endpoints and monitoring:
-`swipe` (session, hashed user, mood, action, movie, position, retriever/ranker and their versions, optional
-ranker features), `session_end` (swipes, likes, duration) and `room_completed` (members, swipes, matches).
+**Swipe events and monitoring.** API v2 logs one line per swipe (`event="swipe"`, with `kind` solo/room,
+`mood`, `action`, `movie_id`, `position`, `replayed`). The log-based metrics and the recommender quality check
+read these lines: like-rate is the share of `like` and `love`, and replayed swipes are counted once.
+[`app/events.py`](app/events.py) defines the optional fields the monitoring also understands (session id, hashed
+user, retriever/ranker versions, ranker features) and the `session_end` / `room_completed` events; until API v2
+logs them, NDCG, the per-version panels, session length and room completions stay empty.
 
 ---
 
@@ -384,8 +576,9 @@ ranker features), `session_end` (swipes, likes, duration) and `room_completed` (
 
 | Workflow | Triggers | What it does |
 |---|---|---|
-| [`deploy.yml`](../.github/workflows/deploy.yml) | `model-train` finished successfully on `main` (deploys only if the champion changed); push to `main` touching `Deployment/**` except docs; manual run with `force` and `dry_run` | Job **lint and tests** (ruff, 219 offline tests), then WIF login and `deploy.sh --builder docker`: no-traffic revision, smoke test, canary 10% → 50% → 100% with automatic rollback. Writes a job summary, opens the issue "New model deployed: <version>", "Deployment rolled back: <reason>" or "Canary rolled back: <reason>", sends an optional Slack message and uploads `last_deploy.json`, the smoke and canary results |
+| [`deploy.yml`](../.github/workflows/deploy.yml) | `model-train` finished successfully on `main` (deploys only if the champion changed); push to `main` touching `Deployment/**` except docs; manual run with `force` and `dry_run` | Job **lint and tests** (ruff, offline tests), then WIF login and `deploy.sh --builder docker`: no-traffic revision, smoke test, canary 10% → 50% → 100% with automatic rollback. Writes a job summary, opens the issue "New model deployed: <version>", "Deployment rolled back: <reason>" or "Canary rolled back: <reason>", sends an optional Slack message and uploads `last_deploy.json`, the smoke and canary results |
 | [`monitor.yml`](../.github/workflows/monitor.yml) | daily cron `17 7 * * *`; manual run (`since`, `simulation`, `trigger_retraining`) | Copies the model and reference out of the serving image, runs the decay check (DVC data) and the drift monitor (Cloud Logging, Evidently), writes a job summary and uploads the report artifact. On drift or decay it opens "Retraining triggered: <reasons>" and starts `model-train.yml`. Job **recsys**: like-rate, online NDCG@10 and ranker-feature drift from the swipe logs; on a quality drop or drift it opens "Recsys retraining triggered: <reasons>" and starts `recsys-train.yml` (when that workflow exists) |
+| [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml) | manual run (`dry_run`, `skip_catalog`); pull requests into `phase4-integration` from `phase4/*` (dry run) | Job **lint and tests** (ruff, mypy, OpenAPI drift check, unit, contract and integration tests against the docker-compose services), then WIF login and `deploy_staging.sh --builder docker`: image, migrations, catalog, new `vibespace-api-staging` revision, v1 + v2 smoke test, job summary. Never touches production |
 | [`model-train.yml`](../.github/workflows/model-train.yml) | Model-Pipeline (unchanged) | Train, validate, bias check, promote; a new champion triggers `deploy.yml` |
 
 Both new workflows have narrow permissions (`deploy.yml`: `contents: read`, `id-token: write`,
@@ -581,10 +774,12 @@ delete the service (`gcloud run services delete vibespace-api --region us-east1`
 - **Rollback depth.** The image repository keeps the 3 newest images, so a manual rollback can go back at
   most 3 builds. Older revisions can still be redeployed by rebuilding their version
   (`deploy.sh --version <v>`).
-- **Mood mapping v1 is hand-curated.** Mood targets come from example movies, not from user feedback.
-  Session learning, group rooms and personalised ranking (root README, Models 2 and 3) are future work.
-- **Public, unauthenticated API.** It has no rate limiting beyond Cloud Run's maximum of 2 instances with
-  concurrency 10.
+- **Mood mapping v1 is hand-curated.** Mood targets come from example movies, not from user feedback. API v2
+  adapts to swipes within a session and to a user's likes over time, but the mood targets themselves are not
+  learned yet.
+- **v1 stays public.** `POST /predict` and `/recommend` need no token (the demo page and the drift simulator use
+  them); they are limited to 300 requests / minute per IP. `/v2` needs a Firebase token except on health, moods
+  and movie details.
 
 ---
 
@@ -594,17 +789,26 @@ delete the service (`gcloud run services delete vibespace-api --region us-east1`
 Deployment/
 ├── app/                    FastAPI service: main.py (routes, middleware), model.py (champion + encoder),
 │   │                       recommend.py (moods, MMR), schemas.py, logging_utils.py, settings.py
+│   ├── v2/                 API v2: api.py (routes), service.py, config.py, auth.py (Firebase), store.py (Redis),
+│   │                       ratelimit.py, errors.py, tracing.py, catalog.py, schemas.py,
+│   │                       db/ (SQLAlchemy models, repository), recommend/ (retrievers, rankers, pipeline,
+│   │                       session math, fairness)
 │   └── static/index.html   web page
-├── configs/                serving.yaml, mood_mapping_v1.yaml, monitoring.yaml
+├── migrations/, alembic.ini  API v2 database schema (Alembic)
+├── openapi.json            contract C4 (generated: make openapi)
+├── docker-compose.dev.yml, dev/   local stack (Postgres + pgvector, Redis, Firebase Auth emulator, API)
+├── Makefile                dev, test, lint, migrate, load-catalog, openapi, load-test
+├── configs/                serving.yaml, mood_mapping_v1.yaml, monitoring.yaml, v2.yaml
 ├── scripts/                build-time: pull_champion, download_encoder, build_catalog_dna, build_reference,
-│                           check_parity, build_mood_mapping, common
+│                           check_parity, build_mood_mapping, common; load_catalog (v2), export_openapi
 ├── deploy/                 gcp_setup_deploy.sh, deploy.sh, smoke_test.sh, stage_context.sh, cloudbuild.yaml,
-│   │                       helpers.py, setup_monitoring.sh, monitoring_api.py
+│   │                       helpers.py, setup_monitoring.sh, monitoring_api.py; deploy_staging.sh, staging.py
 │   └── monitoring/         dashboard, alert policy, uptime check and channel definitions (JSON)
 ├── monitoring/             monitor.py, drift.py, decay.py, features.py, notify.py, simulate_traffic.py,
 │                           demo_inputs.py
-├── tests/                  offline tests (fixtures/factory.py: fake encoder, tiny champion, synthetic data)
+├── tests/                  offline tests (fixtures/factory.py: fake encoder, tiny champion, synthetic data);
+│                           v2/ (fakes, API, contract), integration/ (docker-compose services), load/ (Locust)
 ├── docs/                   video_script.md, requirements_checklist.md, after_push.md
 ├── Dockerfile              base -> build (assets, parity) -> runtime (non-root, offline)
-└── requirements*.txt       serving (pinned), dev, monitor (Evidently, pandas 2.3)
+└── requirements*.txt       serving (pinned), dev, monitor (Evidently, pandas 2.3), load (Locust)
 ```

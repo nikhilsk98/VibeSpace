@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (git-ignored) or download the team copy:
+#   gcloud storage cp gs://vibespace-tf-state/config/terraform.tfvars infra/terraform/terraform.tfvars
+team = {
+  data     = "data-owner@example.com"     # Part 1
+  model    = "model-owner@example.com"    # Part 2
+  platform = "platform-owner@example.com" # Part 4
+  release  = "release-owner@example.com"  # Part 5
+  owner    = "project-owner@example.com"  # Part 3, project owner
+}

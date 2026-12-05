@@ -59,14 +59,22 @@ started then).
 
 ## API contract
 
-`npm run gen:api` reads `../Deployment/openapi.json` when the backend publishes it, otherwise the draft
-`contract/openapi.json`. The draft is built from the v1 FastAPI app plus the `/v2` models of contract C4:
+The client follows API v2 exactly as the backend publishes it: `Deployment/openapi.json` (contract C4, exported
+from the FastAPI app by `Deployment/scripts/export_openapi.py`). `npm run gen:api` copies it and regenerates
+`src/api/schema.d.ts`; `src/api/types.ts` gives the generated types short names. CI regenerates the types and
+fails when `src/api/schema.d.ts` is out of date, and it also runs when `Deployment/openapi.json` changes.
+
+The mock API (`mock-api/`) follows the same contract: paths, status codes (`201` on create, `204` on delete),
+response shapes and the error body `{"error": {"code", "message"}}`. Its moods come from the serving API's mood
+mapping:
 
 ```bash
-Deployment/.venv/bin/python Frontend/contract/build_contract.py   # rewrites contract/openapi.json and mock-api/moods.json
+Deployment/.venv/bin/python Frontend/mock-api/build_moods.py   # rewrites mock-api/moods.json
 ```
 
-CI regenerates the types and fails when `src/api/schema.d.ts` is out of date.
+Rooms are addressed by their 6-character code. There is no read-only room endpoint: the room page joins
+(`POST /v2/rooms/{code}/join` is idempotent) to get the member's cards, and polls
+`GET /v2/rooms/{code}/results` every 3 seconds for members and results.
 
 ## Layout
 

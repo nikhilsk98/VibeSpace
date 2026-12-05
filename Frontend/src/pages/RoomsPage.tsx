@@ -12,11 +12,11 @@ export default function RoomsPage() {
   const [code, setCode] = useState("");
 
   function onCreate(choice: MoodChoice) {
-    create.mutate(choice, { onSuccess: (room) => navigate(`/rooms/${room.room_id}`) });
+    create.mutate({ ...choice, k: 10 }, { onSuccess: (room) => navigate(`/rooms/${room.code}`) });
   }
   function onJoin(e: FormEvent) {
     e.preventDefault();
-    join.mutate(code.trim().toUpperCase(), { onSuccess: (room) => navigate(`/rooms/${room.room_id}`) });
+    join.mutate(code.trim().toUpperCase(), { onSuccess: (room) => navigate(`/rooms/${room.code}`) });
   }
 
   return (

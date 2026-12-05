@@ -64,3 +64,40 @@ def test_csv_helpers(tmp_path):
     empty = tmp_path / "e.csv"
     empty.write_text("")
     assert io.read_csv_header(empty) == []
+
+
+def _stamp(path):
+    st = os.stat(path)
+    return st.st_ino, st.st_mtime_ns
+
+
+def test_parquet_identical_content_keeps_existing_file(tmp_path):
+    path = tmp_path / "t.parquet"
+    df = pd.DataFrame({"a": [1, 2], "b": [["x"], []]})
+    io.write_parquet(path, df)
+    before, data = _stamp(path), path.read_bytes()
+    io.write_parquet(path, df.copy())  # same content: file (and so its MD5) is left untouched
+    assert _stamp(path) == before and path.read_bytes() == data
+    io.write_parquet(path, pd.DataFrame({"a": [1, 3], "b": [["x"], []]}))  # changed content is written
+    assert io.read_parquet(path)["a"].tolist() == [1, 3]
+    assert not list(tmp_path.glob(".*tmp"))
+
+
+def test_parquet_unreadable_existing_file_is_replaced(tmp_path):
+    path = tmp_path / "t.parquet"
+    path.write_bytes(b"not parquet")
+    io.write_parquet(path, pd.DataFrame({"a": [1]}))
+    assert io.read_parquet(path)["a"].tolist() == [1]
+
+
+def test_numpy_identical_content_keeps_existing_file(tmp_path):
+    path = tmp_path / "a.npy"
+    io.save_numpy(path, np.ones((2, 3), dtype=np.float32))
+    before = _stamp(path)
+    io.save_numpy(path, np.ones((2, 3), dtype=np.float32))
+    assert _stamp(path) == before
+    io.save_numpy(path, np.ones((2, 3), dtype=np.float64))  # dtype change is written
+    assert np.load(path).dtype == np.float64
+    path.write_bytes(b"garbage")
+    io.save_numpy(path, np.zeros(2, dtype=np.float32))
+    assert np.load(path).tolist() == [0.0, 0.0]

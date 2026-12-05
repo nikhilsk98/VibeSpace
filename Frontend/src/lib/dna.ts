@@ -40,3 +40,8 @@ export function percent(value: number): string {
 export function topDimensions(dna: DnaScores, n = 3): Dimension[] {
   return [...DIMENSIONS].sort((a, b) => dna[b] - dna[a]).slice(0, n);
 }
+
+/** A DNA map from the API (`{dimension: score}`) as a full vector; missing dimensions count as 0. */
+export function toDna(map: Record<string, number>): DnaScores {
+  return Object.fromEntries(DIMENSIONS.map((d) => [d, map[d] ?? 0])) as DnaScores;
+}

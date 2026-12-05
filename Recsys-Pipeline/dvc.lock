@@ -1,0 +1,77 @@
+schema: '2.0'
+stages:
+  prepare_data:
+    cmd: python -m vibespace_recsys prepare-data
+    deps:
+    - path: ../Data-Pipeline/data/processed/movie_dna_labels.parquet
+      hash: md5
+      md5: ac419d82fd6f60128b46da2580dbfaf5
+      size: 2060806
+    - path: ../Data-Pipeline/data/processed/movies_clean.parquet
+      hash: md5
+      md5: 2a2e7097ef7c8ba4f429349ca9067706
+      size: 5133423
+    - path: ../Data-Pipeline/data/processed/plot_embeddings.npy
+      hash: md5
+      md5: 67727ce8bdcf92620cb8cdffbb5bfb06
+      size: 20991104
+    - path: ../Data-Pipeline/data/processed/plot_embeddings_index.parquet
+      hash: md5
+      md5: aab2f99eb838a4abe623af59a8ffb2d6
+      size: 737123
+    - path: ../Data-Pipeline/data/raw/movielens
+      hash: md5
+      md5: 9d63a5be2c367eac7addf17a1d383ac6.dir
+      size: 1418650298
+      nfiles: 9
+    - path: src/vibespace_recsys/data.py
+      hash: md5
+      md5: 3990a84eace1c3fe68b20f2e2e1776b8
+      size: 21616
+    params:
+      configs/recsys_config.yaml:
+        bias.non_english_share_threshold: 0.2
+        data:
+          catalog: genome
+          dna_source: labels
+          like_threshold: 4.0
+          dislike_threshold: 2.5
+          min_likes: 20
+          sample_users: 30000
+          test_fraction: 0.1
+          val_fraction: 0.1
+          min_holdout: 2
+          embedding_dim: 384
+          top_languages: 12
+          hash_checked_files:
+          - movies_clean.parquet
+          - movie_dna_labels.parquet
+          - plot_embeddings.npy
+          - plot_embeddings_index.parquet
+        random_seed: 42
+        ranker.ranker_val_user_share: 0.2
+    outs:
+    - path: data/data_summary.json
+      hash: md5
+      md5: f7f10731fea3ded5fc790b0f163b45bf
+      size: 1857
+    - path: data/interactions_test.parquet
+      hash: md5
+      md5: 261f4e5246e68da09fe57a0b44ac4e30
+      size: 4490527
+    - path: data/interactions_train.parquet
+      hash: md5
+      md5: fa7b9a16826a426a4c24e51469cf4213
+      size: 30020613
+    - path: data/interactions_val.parquet
+      hash: md5
+      md5: e93a24dad59d1239a158e7baa186ebf1
+      size: 4418723
+    - path: data/movies_features.parquet
+      hash: md5
+      md5: 17dcebea63e5b79d0905beab138e6fc0
+      size: 1629089
+    - path: data/users.parquet
+      hash: md5
+      md5: ee8de3670c41cf5a9b2d6ee12f174107
+      size: 979485

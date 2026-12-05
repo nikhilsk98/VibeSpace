@@ -1,0 +1,28 @@
+# Environments and secrets
+.venv/
+.env
+.env.*
+!.env.example
+
+# Models, bundles, MLflow stores, CI and Docker outputs (models go through the registry)
+/artifacts/
+/mlflow/
+/mlruns/
+/ci-out/
+/docker-out/
+
+# DVC-tracked datasets live in data/ (see dvc.yaml); only data_summary.json is in Git
+/data/*.parquet
+
+# Optuna and Python tooling
+*.db
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage*
+coverage.xml
+htmlcov/

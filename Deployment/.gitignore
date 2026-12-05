@@ -1,6 +1,7 @@
 # Virtual environments
 .venv/
 .venv-monitor/
+.venv-load/
 
 # Built artifacts baked into the image (champion bundle, encoder, catalog DNA, reference); configs are tracked
 /assets/*
@@ -10,6 +11,7 @@
 /build/
 /deploy/last_deploy.json
 /deploy/last_deploy_dry_run.json
+/deploy/last_staging_deploy.json
 /deploy/monitoring/resources.json
 /monitoring-out/
 

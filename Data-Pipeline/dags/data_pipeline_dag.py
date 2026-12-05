@@ -63,6 +63,16 @@ TASK_DOCS = {
     "detect_anomalies": "Missing values, outliers, invalid formats, schema and drift checks; alerts on warnings.",
     "bias_slicing": "Fairlearn slice analysis of a diagnostic model, mitigation (re-weighting / re-sampling) "
                     "and `reports/bias_report.md`.",
+    "fetch_tmdb_catalog": "Full catalog (param `catalog=full`, else skipped): fetch TMDB details of every "
+                          "non-genome MovieLens movie (stage `rest`) into `data/raw/tmdb_catalog`, with the same "
+                          "rate limit, retries, resume and 5% failure gate as `fetch_tmdb`.",
+    "build_catalog_full": "Full catalog: flatten, join and clean genome + rest movies with the `clean.py` rules "
+                          "into `catalog_full/movies_catalog.parquet` (+ `has_dna_labels`, `poster_path`, "
+                          "`trailer_key`); the genome rows must equal `movies_clean.parquet`.",
+    "encode_catalog_full": "Full catalog: plot embeddings with the frozen encoder; genome vectors are reused from "
+                           "the cache and must equal `plot_embeddings.npy` exactly.",
+    "validate_catalog_full": "Full catalog: Great Expectations suite, drift versus the genome catalog, anomalies, "
+                             "slice representation and `reports/catalog_full_report.md`.",
     "dvc_version": "`dvc commit` + `dvc push` of all pipeline outputs, then `dvc status`.",
 }
 
@@ -73,7 +83,8 @@ MovieLens 25M + TMDB -> clean catalog, 12 Movie DNA labels (from the Tag Genome)
 with Great Expectations validation, statistics, anomaly alerts, Fairlearn bias analysis and DVC versioning.
 
 **Params:** `tmdb_stage` (genome / rest / all), `sample_size` (run on N movies; empty = all),
-`use_cache`, `tmdb_max_workers`, `tmdb_rate_limit`, `encoder_batch_size`.
+`use_cache`, `tmdb_max_workers`, `tmdb_rate_limit`, `encoder_batch_size`, `catalog` (genome / full:
+`full` also runs the four full-catalog tasks after the genome tasks).
 """
 
 
@@ -101,6 +112,8 @@ def pipeline_params(max_workers: int, batch_size: int, use_cache: bool, rate_lim
         "tmdb_max_workers": Param(max_workers, type="integer", minimum=1, maximum=64),
         "tmdb_rate_limit": Param(rate_limit, type="number", exclusiveMinimum=0, description="TMDB requests per second"),
         "encoder_batch_size": Param(batch_size, type="integer", minimum=1, maximum=1024),
+        "catalog": Param(os.environ.get("CATALOG", "genome") or "genome", type="string", enum=["genome", "full"],
+                         description="'full' also builds the full catalog (TMDB stage rest + catalog_full outputs)"),
     }
 
 
@@ -136,7 +149,11 @@ def build_dag(dag_id: str, layout: str, schedule: str | None, max_workers: int, 
             [ops["build_dna_labels"], ops["encode_plots"]] >> ops["validate_processed"]
             ops["validate_processed"] >> [ops["generate_stats"], ops["bias_slicing"]]
             ops["generate_stats"] >> ops["detect_anomalies"]
-            [ops["detect_anomalies"], ops["bias_slicing"]] >> ops["dvc_version"]
+            # full catalog (no-ops unless catalog=full): after the genome outputs it is checked against
+            ops["download_movielens"] >> ops["fetch_tmdb_catalog"]
+            [ops["fetch_tmdb_catalog"], ops["validate_processed"]] >> ops["build_catalog_full"]
+            ops["build_catalog_full"] >> ops["encode_catalog_full"] >> ops["validate_catalog_full"]
+            [ops["detect_anomalies"], ops["bias_slicing"], ops["validate_catalog_full"]] >> ops["dvc_version"]
     return dag
 
 

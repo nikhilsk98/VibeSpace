@@ -14,7 +14,7 @@ GitHub `nikhilsk98/VibeSpace`. Phase 4 work goes into `phase4-integration` throu
 |---|---|---|
 | `Data-Pipeline/` | Airflow DAG: TMDB + MovieLens + Tag Genome ingestion, validation, cleaning, plot embeddings, DVC | `Data-Pipeline/README.md` |
 | `Model-Pipeline/` | Model 1, Movie DNA: training, tuning, gates, bias check, registry, `model-train.yml` | `Model-Pipeline/README.md` |
-| `Recsys-Pipeline/` | Models 2 and 3, two-tower retrieval + LightGBM ranker (Phase 4 Part 3) | its README once merged |
+| `Recsys-Pipeline/` | Models 2 and 3, two-tower retrieval + LightGBM ranker; light serving API `vibespace_recsys.serving` (installed in the serving image) | `Recsys-Pipeline/README.md` |
 | `Deployment/` | serving API (Cloud Run), CI/CD with canary, monitoring, retraining loop, catalog loader | `Deployment/README.md` |
 | `Frontend/` | React app (mood, swipe deck, taste radar, rooms, settings), Firebase Hosting | `Frontend/README.md` |
 | `.github/workflows/` | `model-train`, `deploy`, `monitor`, `frontend-ci`, `frontend-deploy` (+ data/recsys workflows of their parts) | the header comment of each file |
@@ -33,7 +33,7 @@ Project `vibespace-mlops`, region `us-east1`. Use a named gcloud configuration
 | CI access | Workload Identity Federation; repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` |
 | Monitoring | dashboard "VibeSpace API", alerts (5xx rate, p95 latency, uptime, like-rate), uptime check on `/health`, log-based metrics `vibespace_swipes`, `vibespace_likes`, `vibespace_session_length`, `vibespace_room_completions` |
 | Frontend hosting | Firebase Hosting site `vibespace-app` (enabled with the repository variable `FIREBASE_HOSTING_ENABLED=true`) |
-| Database | Cloud SQL `vibespace-db` (PostgreSQL 15 + pgvector), database `vibespace`, table `catalog_movies` loaded with `Deployment/scripts/load_catalog.py`; URL in the secret `vibespace-db-url` |
+| Database | Cloud SQL `vibespace-db` (PostgreSQL 15 + pgvector), database `vibespace`; API v2 tables from the Alembic migrations (`movies`, `catalog_versions`, `sessions`, `swipes`, `rooms`, ...), catalog loaded with `Deployment/scripts/load_catalog.py`; URL in the secret `vibespace-db-url`. The older table `catalog_movies` (an early Part 5 load) is unused |
 
 ## 3. Integration contracts
 
@@ -78,8 +78,9 @@ Rollback by hand: `gcloud run services update-traffic vibespace-api --region us-
 | Item | Needs |
 |---|---|
 | Firebase project and Hosting site `vibespace-app` | enable Firebase on `vibespace-mlops`, create the web app, set the `VITE_FIREBASE_*` repository variables and `FIREBASE_HOSTING_ENABLED=true` |
-| Cloud SQL catalog | loaded into `vibespace-db` / `catalog_movies` (13,666 rows, build-time DNA); re-run `load_catalog.py` once the C2 catalog DNA and C3 vectors exist |
-| v2 rollout through the canary | the Part 3 bundles and the Part 4 backend merged into `phase4-integration` |
+| Production API v2 | `deploy.sh` does not yet attach Cloud SQL, Redis and the Firebase project to `vibespace-api`; staging (`deploy_staging.sh`) does. Wire these into `deploy.sh`, then roll v2 out through the canary |
+| API v2 CORS origins | `Deployment/configs/v2.yaml` allows `vibespace-web.web.app`, but the hosting site (C5) is `vibespace-app`; set `CORS_ALLOW_ORIGINS` (or change the YAML) before the frontend goes live |
+| Unused table `catalog_movies` | left in `vibespace-db` (13,666 rows from an early Part 5 load); API v2 reads `movies`. Drop it after a team decision |
 | Team alert address | re-run `bash Deployment/deploy/setup_monitoring.sh --email <team address>`; the alerts still use the original channel until then |
 | Cloud Monitoring signal in the canary from CI | grant `roles/monitoring.viewer` to the CI service account (the canary runs on probes alone without it) |
 | Unused scaffold files (audit F16) | remove after the team confirms in the release pull request |

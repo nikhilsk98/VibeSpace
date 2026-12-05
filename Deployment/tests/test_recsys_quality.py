@@ -89,6 +89,20 @@ def test_to_frame_filters() -> None:
     assert len(frame) == 1 and str(frame["time"].iloc[0].tz) == "UTC" and frame["mood"].iloc[0] == "unknown"
 
 
+def test_part4_swipe_events() -> None:
+    """API v2 swipe lines (app/v2/service.py): no session id or model versions, replays counted once."""
+    line = {"severity": "INFO", "message": "swipe", "event": "swipe", "kind": "solo", "movie_id": 7, "mood": "cozy"}
+    events = [
+        {**line, "time": "2026-12-03T10:00:00Z", "action": "love", "position": 1, "replayed": False},
+        {**line, "time": "2026-12-03T10:00:01Z", "action": "love", "position": 1, "replayed": True},
+        {**line, "time": "2026-12-03T10:00:02Z", "action": "skip", "kind": "room"},
+    ]
+    frame = rq.to_frame(events, [])
+    assert len(frame) == 2 and rq.like_rate(frame) == 0.5
+    assert rq.online_ndcg(frame, 10) is None  # no session ids: NDCG is not computed, like-rate still is
+    assert set(rq.breakdown(frame, "model")) == {"?:none+?:none"}
+
+
 def test_cli_with_events_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "swipes.jsonl"
     path.write_text("\n".join(json.dumps(e) for e in rq.synthetic_events(NOW, current_like_rate=0.2)) + "\n\n")

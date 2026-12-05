@@ -24,7 +24,7 @@ export default function DeckPage() {
       if (!card) return;
       swipe.mutate(
         { movieId: card.movie_id, action },
-        { onSuccess: (res) => receiveNext(sessionId, res.next_cards), onError: () => undo(sessionId, card) },
+        { onSuccess: (res) => receiveNext(sessionId, res.cards), onError: () => undo(sessionId, card) },
       );
     },
     [sessionId, swipe, swipeTop, receiveNext, undo],

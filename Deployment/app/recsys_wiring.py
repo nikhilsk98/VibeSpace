@@ -4,10 +4,13 @@ The image build (``scripts/pull_recsys.py``) pulls the current champions (catalo
 ``assets/`` and writes ``assets/recsys_manifest.json``. At startup :func:`resolve` combines that manifest with the
 feature flags:
 
-| flag        | values (default first) | fallback when the bundle or ``vibespace_recsys`` is missing |
-|-------------|------------------------|--------------------------------------------------------------|
-| ``RETRIEVER`` | ``two_tower``, ``dna`` | ``dna`` (Movie DNA similarity, needs no extra bundle)        |
-| ``RANKER``    | ``lightgbm``, ``score`` | ``score`` (the v1 weighted-distance score)                  |
+| flag          | values                  | fallback when the bundle or ``vibespace_recsys`` is missing |
+|---------------|-------------------------|--------------------------------------------------------------|
+| ``RETRIEVER`` | ``two_tower``, ``dna``  | ``dna`` (Movie DNA similarity, needs no extra bundle)        |
+| ``RANKER``    | ``lightgbm``, ``score`` | ``score`` (the v1 weighted-distance score)                   |
+
+Unset flags mean ``dna`` / ``score``, as in API v2 (``configs/v2.yaml``); production deploys
+(``deploy/deploy.sh``) ask for ``two_tower`` / ``lightgbm``.
 
 The result is reported in ``GET /model-info`` (``recsys``) and in the startup log line, so a fallback is always
 visible. Standard library only.
@@ -24,8 +27,8 @@ from typing import Any
 
 RETRIEVERS = ("two_tower", "dna")
 RANKERS = ("lightgbm", "score")
-DEFAULT_RETRIEVER = "two_tower"
-DEFAULT_RANKER = "lightgbm"
+DEFAULT_RETRIEVER = "dna"  # same defaults as API v2 (configs/v2.yaml); deploy.sh asks for the plug-ins
+DEFAULT_RANKER = "score"
 RECSYS_PACKAGE = "vibespace_recsys"
 
 

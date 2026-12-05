@@ -2,6 +2,10 @@
 
 Huber loss, Adam, early stopping on the validation loss (best weights restored), fixed seeds and a fixed
 number of CPU threads so runs are reproducible.
+
+Optional ``feature_dropout = {"columns": [...], "p": 0.3}`` (v1.1 genre-dropout experiment): during training
+only, the listed feature columns are set to 0 for a random share ``p`` of the rows of every batch (its own
+seeded generator, so runs without it are bit-identical to v1.0).
 """
 
 from __future__ import annotations
@@ -100,6 +104,7 @@ class MLPModel(DnaModel):
         batch_size = int(self._p("batch_size", 128))
         max_epochs, patience = int(self._p("max_epochs", 200)), int(self._p("patience", 15))
 
+        drop_cols, drop_p, drop_gen = self._feature_dropout()
         best_loss, best_state, best_epoch, stale, history = np.inf, None, 0, 0, []
         for epoch in range(1, max_epochs + 1):
             self.network.train()
@@ -107,7 +112,12 @@ class MLPModel(DnaModel):
             for start in range(0, len(x), batch_size):
                 idx = order[start : start + batch_size]
                 optimizer.zero_grad()
-                per_row = loss_fn(self.network(x[idx]), y[idx]).mean(dim=1)
+                xb = x[idx]
+                if drop_gen is not None:
+                    xb = xb.clone()
+                    rows = torch.rand(len(idx), generator=drop_gen) < drop_p
+                    xb[rows.nonzero(as_tuple=True)[0].unsqueeze(1), drop_cols] = 0.0
+                per_row = loss_fn(self.network(xb), y[idx]).mean(dim=1)
                 loss = (per_row * w[idx]).sum() / w[idx].sum()
                 loss.backward()
                 optimizer.step()
@@ -141,6 +151,18 @@ class MLPModel(DnaModel):
             "best_val_loss": None if best_state is None else best_loss,
         }
         return self
+
+    def _feature_dropout(self) -> tuple[torch.Tensor, float, torch.Generator | None]:
+        """Columns, rate and generator of the optional training-time feature dropout."""
+        spec = self.params.get("feature_dropout") or {}
+        if spec and "columns" not in spec:
+            raise ValueError("feature_dropout needs 'columns' (train.fit_model resolves a 'group' name)")
+        columns, rate = list(spec.get("columns") or []), float(spec.get("p", 0.0))
+        if not columns or rate <= 0:
+            return torch.zeros(0, dtype=torch.long), 0.0, None
+        if not 0 < rate < 1:
+            raise ValueError(f"feature_dropout p must be in (0, 1), got {rate}")
+        return torch.as_tensor(columns, dtype=torch.long), rate, torch.Generator().manual_seed(self.seed + 1)
 
     def _predict_raw(self, X: np.ndarray) -> np.ndarray:
         self.network.eval()

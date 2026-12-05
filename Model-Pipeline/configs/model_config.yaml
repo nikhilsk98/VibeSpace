@@ -131,6 +131,62 @@ ci:
     patience: 15
     huber_delta: 0.05
     num_threads: 4
+    # v1.1 (adopted, reports/v1_1/genre-dropout): genre features zeroed for 30% of each batch's rows
+    # during training only (audit F12); resolved to the genre columns of the fitted feature builder
+    feature_dropout: {group: genres, p: 0.3}
   # the split is deterministic (seed 42, same data); CI recreates it and checks this hash
   expected_split_hash: 30100836287cbcfcd63c5b10a6569d6cd2cfe2a2c9705b70a91fc48f3211526a
   local_alias: ci-candidate
+
+# ---------------------------------------------------------------------------- Model 1 v1.1
+
+# Per-dimension isotonic calibration (audit F11), fitted on the validation predictions of the family being
+# trained (never on test) and stored in the bundle as model/calibrator.pkl. ``enabled`` is the adoption
+# decision of reports/v1_1/calibration (CI fits a calibrator only when it is true).
+calibration:
+  enabled: false
+  method: isotonic
+  bins: 10                    # binned calibration error
+  precision_k: 50             # precision@50: top-50 predicted movies in the true top 20%
+  top_share: 0.2
+  max_mae_increase: 0.002     # adoption: mean MAE may get at most this much worse
+
+# Plot encoder used for Model 1 (``encoder.json`` in the bundle when a fine-tuned encoder is adopted).
+encoder:
+  name: sentence-transformers/all-MiniLM-L6-v2
+  finetuned: false
+  min_val_mae_gain: 0.002     # adoption gate of the fine-tuned encoder (plus both model gates)
+  finetune:
+    max_epochs: 3
+    batch_size: 32
+    learning_rate: 0.00002     # encoder layers
+    head_learning_rate: 0.001  # new regression head (randomly initialised)
+    warmup_ratio: 0.1
+    max_seq_length: 256
+    head_hidden: 0            # 0 = linear regression head on the mean-pooled embedding
+    time_cap_minutes: 60
+    eval_every_steps: 100
+    patience_evals: 4
+
+# Genre face-validity check and the genre-dropout experiment (audit F12).
+face_validity:
+  genre_dropout_p: 0.3
+  max_mae_increase: 0.002
+  genre_map:                  # DNA dimension -> reference genre for the AUC check
+    energy: action
+    intensity: thriller
+    pace: action
+    humor: comedy
+    darkness: horror
+    hopefulness: family
+    emotional_intensity: drama
+    romance: romance
+    suspense: thriller
+    complexity: mystery
+    realism: documentary
+    inspiration: history
+
+# Full-catalog Movie DNA (contract C2): ``predict-catalog`` output and its pointer in the registry bucket.
+catalog_dna:
+  prefix: catalog/
+  pointer: catalog/current.json

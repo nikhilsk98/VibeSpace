@@ -1,0 +1,321 @@
+{
+  "best_params": {
+    "embedding_dim": 64,
+    "hidden_sizes": [
+      512,
+      512
+    ],
+    "temperature_init": 0.14322,
+    "learning_rate": 0.000364,
+    "weight_decay": 0.000102,
+    "dropout": 0.0155
+  },
+  "best_value": 0.4541367393891633,
+  "overall_best": {
+    "params": {
+      "embedding_dim": 64,
+      "hidden_sizes": "512-512",
+      "temperature_init": 0.14322014884597442,
+      "learning_rate": 0.00036401360101401774,
+      "weight_decay": 0.00010217909109781897,
+      "dropout": 0.015478265795898123
+    },
+    "value": 0.4541367393891633
+  },
+  "trials": [
+    {
+      "number": 0,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "256",
+        "temperature_init": 0.15515699235673208,
+        "learning_rate": 0.0011973917635685037,
+        "weight_decay": 0.0006796578090758161,
+        "dropout": 0.006175348288740734
+      },
+      "value": 0.444258588467082,
+      "seconds": 48.6,
+      "best_epoch": 6
+    },
+    {
+      "number": 1,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.06807764614983679,
+        "learning_rate": 0.0005866112598823575,
+        "weight_decay": 0.0002801635158716259,
+        "dropout": 0.04184815819561255
+      },
+      "value": 0.4533701857338321,
+      "seconds": 55.8,
+      "best_epoch": 6
+    },
+    {
+      "number": 2,
+      "params": {
+        "embedding_dim": 128,
+        "hidden_sizes": "256",
+        "temperature_init": 0.0327636407868471,
+        "learning_rate": 0.001215251334398902,
+        "weight_decay": 4.809461967501575e-06,
+        "dropout": 0.019515477895583853
+      },
+      "value": 0.4447431663286184,
+      "seconds": 51.8,
+      "best_epoch": 6
+    },
+    {
+      "number": 3,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "1024-256",
+        "temperature_init": 0.03781548050307085,
+        "learning_rate": 0.0009382059110341113,
+        "weight_decay": 1.3726318898045876e-06,
+        "dropout": 0.2727961206236346
+      },
+      "value": 0.4355778205784157,
+      "seconds": 61.6,
+      "best_epoch": 5
+    },
+    {
+      "number": 4,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.13054491604548749,
+        "learning_rate": 0.0026098779385539945,
+        "weight_decay": 0.0037958531426706445,
+        "dropout": 0.17936999364332554
+      },
+      "value": 0.4357440427666928,
+      "seconds": 57.0,
+      "best_epoch": 6
+    },
+    {
+      "number": 5,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "1024-256",
+        "temperature_init": 0.14451912800065655,
+        "learning_rate": 0.0006821416720689545,
+        "weight_decay": 1.329652145729951e-05,
+        "dropout": 0.16280882494747453
+      },
+      "value": 0.44316138429264057,
+      "seconds": 59.4,
+      "best_epoch": 6
+    },
+    {
+      "number": 6,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "256",
+        "temperature_init": 0.14092467876461484,
+        "learning_rate": 0.001527490783745565,
+        "weight_decay": 0.0008241925264876454,
+        "dropout": 0.2313811040057837
+      },
+      "value": 0.4383565911350245,
+      "seconds": 50.2,
+      "best_epoch": 6
+    },
+    {
+      "number": 7,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "256",
+        "temperature_init": 0.05411807097203771,
+        "learning_rate": 0.0006343144087990306,
+        "weight_decay": 0.000828752236376816,
+        "dropout": 0.19126724140656393
+      },
+      "value": 0.43703378135917875,
+      "seconds": 50.5,
+      "best_epoch": 5
+    },
+    {
+      "number": 8,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.07655327287871137,
+        "learning_rate": 0.0009996640726638705,
+        "weight_decay": 5.1305517605898387e-05,
+        "dropout": 0.007625738023228556
+      },
+      "value": 0.44687547046698456,
+      "seconds": 55.8,
+      "best_epoch": 5
+    },
+    {
+      "number": 9,
+      "params": {
+        "embedding_dim": 128,
+        "hidden_sizes": "1024-256",
+        "temperature_init": 0.06534905807402248,
+        "learning_rate": 0.0017087258644559525,
+        "weight_decay": 8.22607494622104e-06,
+        "dropout": 0.023093972948637898
+      },
+      "value": 0.4442933857068848,
+      "seconds": 58.8,
+      "best_epoch": 6
+    },
+    {
+      "number": 10,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.05551463818569704,
+        "learning_rate": 0.00031958216585362625,
+        "weight_decay": 0.00026390031826262764,
+        "dropout": 0.20996250297647923
+      },
+      "value": 0.44195804719341614,
+      "seconds": 54.2,
+      "best_epoch": 5
+    },
+    {
+      "number": 11,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.07181965276306594,
+        "learning_rate": 0.0007819086877270279,
+        "weight_decay": 0.0009086327484032445,
+        "dropout": 0.04445264722608414
+      },
+      "value": 0.451698293078563,
+      "seconds": 54.0,
+      "best_epoch": 6
+    },
+    {
+      "number": 12,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.11464563318051904,
+        "learning_rate": 0.0005429763352682307,
+        "weight_decay": 0.0004606649472512597,
+        "dropout": 0.1115302867448813
+      },
+      "value": 0.45235462558052486,
+      "seconds": 54.4,
+      "best_epoch": 6
+    },
+    {
+      "number": 13,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.04019096891194796,
+        "learning_rate": 0.0003366114431027259,
+        "weight_decay": 2.2848741276604358e-05,
+        "dropout": 0.05779024807945056
+      },
+      "value": 0.44948386285528974,
+      "seconds": 54.3,
+      "best_epoch": 6
+    },
+    {
+      "number": 14,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.11971961540211455,
+        "learning_rate": 0.00040240400510937617,
+        "weight_decay": 0.0003711801164295924,
+        "dropout": 0.11363396993780137
+      },
+      "value": 0.44788992766619384,
+      "seconds": 53.8,
+      "best_epoch": 6
+    },
+    {
+      "number": 15,
+      "params": {
+        "embedding_dim": 32,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.06329391519585731,
+        "learning_rate": 0.001123651871884391,
+        "weight_decay": 5.6183986027678615e-05,
+        "dropout": 0.13159576874086273
+      },
+      "value": 0.440792112065511,
+      "seconds": 53.2,
+      "best_epoch": 6
+    },
+    {
+      "number": 16,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.10415729586258082,
+        "learning_rate": 0.000634122905324319,
+        "weight_decay": 3.0985905711430804e-05,
+        "dropout": 0.06846474424776008
+      },
+      "value": 0.4530584834645506,
+      "seconds": 53.5,
+      "best_epoch": 6
+    },
+    {
+      "number": 17,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.14322014884597442,
+        "learning_rate": 0.00036401360101401774,
+        "weight_decay": 0.00010217909109781897,
+        "dropout": 0.015478265795898123
+      },
+      "value": 0.4541367393891633,
+      "seconds": 53.4,
+      "best_epoch": 6
+    },
+    {
+      "number": 18,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "512-256",
+        "temperature_init": 0.11293414883699893,
+        "learning_rate": 0.00036645144313661714,
+        "weight_decay": 0.00015888377675916062,
+        "dropout": 0.015380555892070505
+      },
+      "value": 0.454046049330194,
+      "seconds": 51.5,
+      "best_epoch": 6
+    },
+    {
+      "number": 19,
+      "params": {
+        "embedding_dim": 64,
+        "hidden_sizes": "512-512",
+        "temperature_init": 0.15639583673185956,
+        "learning_rate": 0.0003176322961486892,
+        "weight_decay": 0.0007243304088290413,
+        "dropout": 0.008785102987213512
+      },
+      "value": 0.4515708366621592,
+      "seconds": 53.5,
+      "best_epoch": 6
+    }
+  ],
+  "importance": {
+    "learning_rate": 0.5068,
+    "dropout": 0.3771,
+    "weight_decay": 0.0835,
+    "temperature_init": 0.0183,
+    "hidden_sizes": 0.0104,
+    "embedding_dim": 0.0039
+  },
+  "minutes": 18.1,
+  "settings": {
+    "n_trials": 20,
+    "timeout_minutes": 30.0,
+    "max_epochs": 6
+  }
+}

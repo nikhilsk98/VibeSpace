@@ -7,11 +7,13 @@ on:
   pull_request:
     paths:
       - "Frontend/**"
+      - "Deployment/openapi.json"
       - ".github/workflows/frontend-ci.yml"
   push:
     branches: [main, phase4-integration]
     paths:
       - "Frontend/**"
+      - "Deployment/openapi.json"
       - ".github/workflows/frontend-ci.yml"
   workflow_dispatch:
 

@@ -1,0 +1,18 @@
+line-length = 110
+target-version = "py311"
+extend-exclude = [".venv", "mlflow", "artifacts", "data"]
+
+[lint]
+select = ["E", "W", "F", "I", "B", "N", "UP", "SIM", "S", "C4"]
+ignore = [
+    "N803",  # X / X_train argument names follow the scikit-learn convention
+    "N806",
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S311", "S108"]
+"src/vibespace_recsys/pipeline.py" = ["E501"]  # markdown report templates
+
+[lint.isort]
+known-first-party = ["vibespace_recsys", "tests"]
+known-third-party = ["vibespace_model", "mlflow"]

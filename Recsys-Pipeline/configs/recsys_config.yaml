@@ -1,0 +1,126 @@
+# VibeSpace recsys models (Model 2: two-tower retrieval, Model 3: LightGBM LambdaRank ranker).
+# Relative paths are resolved against the Recsys-Pipeline folder (the parent of configs/).
+# Environment overrides: VIBESPACE_RECSYS_OVERRIDES='{"two_tower": {"max_epochs": 3}}' (JSON, deep-merged)
+# and a few single variables (RANDOM_SEED, VIBESPACE_RECSYS_CATALOG, VIBESPACE_RECSYS_DNA_SOURCE,
+# VIBESPACE_RECSYS_SAMPLE_USERS), see README section "Configuration".
+
+random_seed: 42
+experiment_name: vibespace-recsys
+
+paths:
+  data_pipeline_dir: ../Data-Pipeline              # holds dvc.lock
+  ratings_file: ../Data-Pipeline/data/raw/movielens/ml-25m/ratings.csv
+  processed_dir: ../Data-Pipeline/data/processed
+  catalog_full_dir: ../Data-Pipeline/data/processed/catalog_full
+  catalog_dna_file: null                           # local copy of the C2 catalog DNA parquet (dna_source: catalog)
+  data_dir: data                                   # recsys datasets (DVC-tracked)
+  artifacts_dir: artifacts                         # trained models and bundles (git-ignored)
+  reports_dir: reports
+  mlflow_dir: mlflow
+
+data:
+  catalog: genome          # genome | full  (full = C1 catalog_full, once Part 1 is merged)
+  dna_source: labels       # labels | catalog  (catalog = C2 catalog DNA, once Part 2 publishes it)
+  like_threshold: 4.0
+  dislike_threshold: 2.5
+  min_likes: 20
+  sample_users: 30000      # null = every eligible user
+  test_fraction: 0.10
+  val_fraction: 0.10
+  min_holdout: 2           # at least this many interactions in test and in validation per user
+  embedding_dim: 384
+  top_languages: 12        # language one-hot: the most frequent languages, the rest -> "other"
+  hash_checked_files:      # genome-stage inputs checked against Data-Pipeline/dvc.lock
+    - movies_clean.parquet
+    - movie_dna_labels.parquet
+    - plot_embeddings.npy
+    - plot_embeddings_index.parquet
+
+dimensions:
+  - energy
+  - intensity
+  - pace
+  - humor
+  - darkness
+  - hopefulness
+  - emotional_intensity
+  - romance
+  - suspense
+  - complexity
+  - realism
+  - inspiration
+
+two_tower:
+  history_len: 50          # last N likes (and dislikes) averaged into the user tower input
+  min_history: 5           # training examples need at least this many earlier likes
+  examples_per_user: 12    # training examples sampled per user from the train period
+  embedding_dim: 64
+  hidden_sizes: [512, 256]
+  dropout: 0.1
+  temperature_init: 0.07
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  batch_size: 1024
+  logq_correction: true
+  max_epochs: 40
+  patience: 4
+  eval_users: 5000         # validation users scored after each epoch (early stopping)
+  time_cap_minutes: 60
+  device: auto             # auto | cpu | mps | cuda
+
+ranker:
+  candidates: 100
+  ranker_val_user_share: 0.2   # share of users whose validation queries form the ranker validation set
+  params:
+    objective: lambdarank
+    metric: ndcg
+    eval_at: [10]
+    num_leaves: 31
+    learning_rate: 0.05
+    min_data_in_leaf: 50
+    feature_fraction: 0.8
+    bagging_fraction: 0.8
+    bagging_freq: 1
+    lambdarank_truncation_level: 20
+    n_estimators: 600
+  early_stopping_rounds: 50
+  shap_rows: 2000
+
+gates:
+  retrieval_vs_popularity: 1.2      # Recall@100 >= 1.2 x popularity baseline
+  retrieval_vs_dna: 1.0             # Recall@100 >= DNA-similarity baseline
+  ranker_vs_two_tower: 1.05         # NDCG@10 >= 1.05 x two-tower order (validation)
+  promotion_tolerance: 0.005        # not worse than the champion by more than this on the gate metric
+
+bias:
+  fairness_min_ratio: 0.8           # NDCG@10 ratio between user groups
+  min_group_users: 100              # smaller groups are reported but not gated
+  non_english_share_threshold: 0.2  # user language group: >= 20% non-English likes -> international
+  long_tail_share: 0.8              # bottom 80% of movies by popularity
+  max_accuracy_loss: 0.02           # a mitigation is adopted only if it costs <= 2% accuracy
+  popularity_penalties: [0.02, 0.05, 0.1]
+
+tuning:
+  two_tower:
+    n_trials: 20
+    timeout_minutes: 30
+    max_epochs: 6
+  ranker:
+    n_trials: 40
+    timeout_minutes: 30
+
+registry:
+  project: vibespace-mlops
+  location: us-east1
+  repository: vibespace-models
+  bucket: vibespace-model-registry-nsk
+  two_tower:
+    package: two-tower
+    prefix: recsys/two_tower/
+  ranker:
+    package: ranker
+    prefix: recsys/ranker/
+
+# Tuned parameters written by `vibespace-recsys tune` (merged over two_tower / ranker.params when present);
+# CI trains with them and never runs Optuna.
+tuned_params_file: configs/tuned_params.yaml

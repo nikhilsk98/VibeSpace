@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
 import type { ApiClient } from "@/api/client";
-import type { Card, DnaScores, MoodsResponse } from "@/api/types";
+import type { Card, CardsMeta, DnaScores, Member, MoodsResponse, Room } from "@/api/types";
 import type { AuthService, AuthUser } from "@/lib/auth";
 import { makeQueryClient } from "@/lib/query";
 import { DIMENSIONS } from "@/lib/dna";
@@ -28,15 +28,47 @@ export function card(id: number, extra: Partial<Card> = {}): Card {
     poster_url: null,
     trailer_url: `https://www.youtube.com/watch?v=t${id}`,
     match_score: 0.9,
+    rank_score: 0.9,
+    sources: ["dna_knn"],
     why: [
       { dimension: "energy", movie_score: 0.9, target: 0.95, text: "energy" },
       { dimension: "pace", movie_score: 0.8, target: 0.9, text: "pace" },
       { dimension: "suspense", movie_score: 0.7, target: 0.9, text: "suspense" },
     ],
-    dna: dna(0.6),
     ...extra,
   };
 }
+
+export const META: CardsMeta = {
+  retrievers: ["dna_knn"],
+  ranker: "score",
+  catalog_version: "c1",
+  candidates: 10,
+  after_filters: 10,
+  fallbacks: [],
+  timings_ms: {},
+};
+
+export const MEMBERS: Member[] = [
+  { member: 1, display_name: "Ada", is_you: true, swipes: 1 },
+  { member: 2, display_name: "Bob", is_you: false, swipes: 2 },
+];
+
+export function room(extra: Partial<Room> = {}): Room {
+  return {
+    code: "ABC123",
+    mood: "cozy",
+    current_mood: null,
+    filters: {},
+    status: "open",
+    members: MEMBERS,
+    cards: [card(11), card(12)],
+    meta: META,
+    ...extra,
+  };
+}
+
+const FILTERS = { languages: [], max_runtime: null, exclude_genres: [] };
 
 export const MOODS: MoodsResponse = {
   version: "v1",
@@ -79,36 +111,48 @@ export function fakeAuth(user: AuthUser | null = USER): AuthService & { emit(u: 
 }
 
 export function fakeApi(overrides: Partial<ApiClient> = {}): ApiClient {
+  const swipeOutcome = { replayed: false, session_dna: dna(), profile_likes: 1 };
   const api: ApiClient = {
-    health: vi.fn(async () => ({ status: "ok", model_version: "v", catalog_size: 1 })),
+    health: vi.fn(async () => ({
+      status: "ok" as const,
+      environment: "test",
+      database: { status: "ok" as const },
+      redis: { status: "ok" as const },
+      catalog_version: "c1",
+      catalog_size: 1,
+      recommendable: 1,
+      retriever: ["dna_knn"],
+      ranker: "score",
+      plugins: {},
+    })),
     moods: vi.fn(async () => MOODS),
     createSession: vi.fn(async () => ({
       session_id: "s1",
+      cards: [card(1), card(2), card(3)],
+      meta: META,
       mood: "beast_mode",
       current_mood: null,
-      cards: [card(1), card(2), card(3)],
-      session_dna: dna(),
-      n_swipes: 0,
-      model_versions: { movie_dna: "m", retriever: "dna", ranker: "score" },
+      filters: FILTERS,
+      target_dna: dna(),
+      started_at: "2026-12-05T00:00:00Z",
     })),
-    sessionCards: vi.fn(async () => ({ cards: [card(1), card(2), card(3)] })),
-    swipe: vi.fn(async () => ({
+    sessionCards: vi.fn(async () => ({ session_id: "s1", cards: [card(1), card(2), card(3)], meta: META })),
+    swipe: vi.fn(async (_id: string, movieId: number, action) => ({
       session_id: "s1",
-      next_cards: [card(7), card(8)],
-      session_dna: dna(),
-      n_swipes: 1,
+      cards: [card(7), card(8)],
+      meta: META,
+      swipe: { ...swipeOutcome, movie_id: movieId, action },
     })),
     me: vi.fn(async () => ({
-      uid: "u1",
+      user_id: "u1",
       display_name: "Ada",
-      email: "ada@example.com",
-      n_likes: 1,
-      n_sessions: 2,
-      profile_dna: dna(0.7),
+      created_at: "2026-12-01T00:00:00Z",
+      profile: { dna: dna(0.7), n_likes: 1, history_weight: 0.1667 },
+      stats: { sessions: 2, swipes: 3, likes: 0, loves: 1, skips: 2, rooms: 0 },
     })),
-    deleteMe: vi.fn(async () => ({ deleted: true })),
+    deleteMe: vi.fn(async () => undefined),
     likes: vi.fn(async () => ({
-      likes: [
+      items: [
         {
           movie_id: 1,
           title: "Movie 1",
@@ -117,50 +161,42 @@ export function fakeApi(overrides: Partial<ApiClient> = {}): ApiClient {
           poster_url: null,
           action: "love" as const,
           liked_at: "2026-12-05T00:00:00Z",
-          dna: dna(),
+        },
+      ],
+      next_page_token: null,
+    })),
+    createRoom: vi.fn(async () => room({ members: [MEMBERS[0] as Member] })),
+    joinRoom: vi.fn(async () => room()),
+    roomSwipe: vi.fn(async (_code: string, movieId: number, action) => ({
+      ...room({ cards: [card(13)] }),
+      swipe: { ...swipeOutcome, movie_id: movieId, action },
+    })),
+    roomResults: vi.fn(async () => ({
+      code: "ABC123",
+      status: "open",
+      members: MEMBERS,
+      match_found: false,
+      results: [
+        {
+          movie_id: 11,
+          title: "Movie 11",
+          fairness_score: 0.75,
+          mean_match: 0.75,
+          min_match: 0.6,
+          everyone_liked: false,
+          members: [
+            { member: 1, display_name: "Ada", is_you: true, match: 0.9, action: "like" as const },
+            { member: 2, display_name: "Bob", is_you: false, match: 0.6, action: null },
+          ],
         },
       ],
     })),
-    createRoom: vi.fn(async () => ({
-      room_id: "r1",
-      code: "ABC123",
-      mood: "cozy",
-      host_uid: "u1",
-      members: [],
-      status: "open" as const,
+    movie: vi.fn(async () => ({
+      movie_id: 1,
+      title: "Movie 1",
+      has_dna_labels: true,
+      dna: dna(0.6),
     })),
-    joinRoom: vi.fn(async () => ({
-      room_id: "r1",
-      code: "ABC123",
-      mood: "cozy",
-      host_uid: "u1",
-      members: [],
-      status: "open" as const,
-    })),
-    room: vi.fn(async () => ({
-      room_id: "r1",
-      code: "ABC123",
-      mood: "cozy",
-      host_uid: "u1",
-      status: "open" as const,
-      members: [
-        { uid: "u1", display_name: "Ada", n_swipes: 1 },
-        { uid: "u2", display_name: "Bob", n_swipes: 2 },
-      ],
-    })),
-    roomCards: vi.fn(async () => ({ cards: [card(11), card(12)] })),
-    roomSwipe: vi.fn(async () => ({
-      session_id: "r1",
-      next_cards: [card(13)],
-      session_dna: dna(),
-      n_swipes: 1,
-    })),
-    roomResults: vi.fn(async () => ({
-      room_id: "r1",
-      n_members: 2,
-      results: [{ movie: card(11), member_matches: { u1: 0.9, u2: 0.6 }, fairness: 0.75 }],
-    })),
-    movie: vi.fn(async () => card(1)),
     ...overrides,
   };
   return api;
