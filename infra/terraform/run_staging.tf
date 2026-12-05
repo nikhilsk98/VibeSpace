@@ -69,6 +69,19 @@ resource "google_cloud_run_v2_service" "staging" {
           }
         }
       }
+      # Part 5b: TMDB (provider refresh) and OMDb (IMDb ratings) keys; the browser never sees them
+      dynamic "env" {
+        for_each = { TMDB_API_KEY = "tmdb", OMDB_API_KEY = "omdb" }
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_keys[env.value].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
 
       volume_mounts {
         name       = "cloudsql"
@@ -102,6 +115,7 @@ resource "google_cloud_run_v2_service" "staging" {
     google_secret_manager_secret_version.db,
     google_secret_manager_secret_version.redis,
     google_secret_manager_secret_iam_member.accessors,
+    google_secret_manager_secret_iam_member.app_keys,
     google_project_iam_member.run_sa,
   ]
 }

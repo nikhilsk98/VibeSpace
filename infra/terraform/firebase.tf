@@ -28,14 +28,15 @@ resource "google_identity_platform_config" "auth" {
   authorized_domains = concat(
     ["localhost", "${var.project_id}.firebaseapp.com", "${var.project_id}.web.app"],
     ["${var.hosting_site_id}.web.app", "${var.hosting_site_id}.firebaseapp.com"],
+    var.app_domains, # the app is served by the API itself (Part 5b): production and staging Cloud Run hosts
   )
 
-  # Google is the only sign-in method (its provider config is below); email/password and phone stay off
+  # Google (its provider config is below) and email link (passwordless: password_required = false); phone stays off
   sign_in {
     allow_duplicate_emails = false
 
     email {
-      enabled           = false
+      enabled           = true
       password_required = false
     }
 

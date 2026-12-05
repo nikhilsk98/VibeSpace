@@ -79,3 +79,14 @@ variable "staging_env" {
   type        = map(string)
   default     = {}
 }
+
+variable "app_domains" {
+  description = "Hosts that serve the app (FastAPI serves frontend/dist): Firebase Auth authorised domains"
+  type        = list(string)
+  default = [
+    "vibespace-api-218127030715.us-east1.run.app",
+    "vibespace-api-jx7ktsdmqa-ue.a.run.app",
+    "vibespace-api-staging-218127030715.us-east1.run.app",
+    "vibespace-api-staging-jx7ktsdmqa-ue.a.run.app",
+  ]
+}
