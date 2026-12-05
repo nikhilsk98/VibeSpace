@@ -62,6 +62,8 @@ class ApiSettings:
     omdb_api_key: str | None = field(default=None, repr=False)
     public_base_url: str | None = None
     frontend_dist: Path = DEPLOYMENT_DIR.parent / "frontend" / "dist"
+    firebase_web: dict[str, str] | None = None
+    auth_emulator_host: str | None = None
 
     def image(self, size: str, path: str | None) -> str | None:
         """TMDB image URL of ``path`` at ``size`` (None without a path)."""
@@ -112,4 +114,29 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
         omdb_api_key=env.get("OMDB_API_KEY") or None,
         public_base_url=(env.get("PUBLIC_BASE_URL") or "").rstrip("/") or None,
         frontend_dist=Path(dist) if dist else DEPLOYMENT_DIR.parent / "frontend" / "dist",
+        firebase_web=firebase_web_config(env),
+        auth_emulator_host=(
+            env.get("FIREBASE_AUTH_EMULATOR_HOST") or None if env.get("VIBESPACE_ENV") != "production" else None
+        ),
     )
+
+
+def firebase_web_config(env: dict[str, str]) -> dict[str, str] | None:
+    """Public Firebase web config for the browser (``GET /api/config``), from the environment.
+
+    ``FIREBASE_WEB_API_KEY`` and ``FIREBASE_WEB_APP_ID`` (set by the deploy scripts from the project's Firebase web
+    app; public client values, not secrets), the project from ``FIREBASE_PROJECT_ID`` / ``GOOGLE_CLOUD_PROJECT``.
+    None until the key and the project are known (the app then offers guest mode only).
+    """
+    key = env.get("FIREBASE_WEB_API_KEY")
+    project = env.get("FIREBASE_PROJECT_ID") or env.get("GOOGLE_CLOUD_PROJECT")
+    if not key or not project:
+        return None
+    config = {
+        "apiKey": key,
+        "authDomain": env.get("FIREBASE_AUTH_DOMAIN") or f"{project}.firebaseapp.com",
+        "projectId": project,
+    }
+    if env.get("FIREBASE_WEB_APP_ID"):
+        config["appId"] = env["FIREBASE_WEB_APP_ID"]
+    return config

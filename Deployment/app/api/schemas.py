@@ -292,6 +292,22 @@ class AttributionOut(BaseModel):
     justwatch: str
 
 
+class FirebaseWebConfig(BaseModel):
+    """Public Firebase web config (client values, not secrets)."""
+
+    apiKey: str  # noqa: N815 - Firebase's own field names
+    authDomain: str  # noqa: N815
+    projectId: str  # noqa: N815
+    appId: str | None = None  # noqa: N815
+
+
+class ClientConfigOut(BaseModel):
+    """What the browser needs at start: sign-in config (null = guest mode only)."""
+
+    firebase: FirebaseWebConfig | None
+    auth_emulator_host: str | None = None
+
+
 class ApiHealthOut(BaseModel):
     """Readiness of the /api layer."""
 

@@ -318,3 +318,38 @@ def test_main_serves_the_app_at_root_and_the_v1_page_at_v1(dist: Path) -> None:
         assert "<title>app</title>" in c.get("/").text and "<title>app</title>" in c.get("/profile").text
         assert "/recommend" in c.get("/v1").text
         assert c.get("/api/health").status_code == 503 and c.get("/api/nope").json()["error"]["code"] == "not_found"
+
+
+def test_calibrate_match_solve_and_write(tmp_path: Path) -> None:
+    from scripts import calibrate_match as cm
+
+    lo, hi = cm.solve(0.80, 0.90, 0.6)
+    assert cm.percent(0.80, lo, hi, 0.6) == 75 and cm.percent(0.90, lo, hi, 0.6) == 95
+    with pytest.raises(ValueError):
+        cm.solve(0.9, 0.8, 0.6)
+    with pytest.raises(ValueError):
+        cm.solve(0.8, 0.9, 0.6, low=96)
+    summary = cm.summarise([0.8, 0.85, 0.9, 1.2], lo, hi, 0.6)
+    assert summary["n"] == 4 and summary["share_100"] == 0.25 and summary["percent_p10"] >= 75
+    cfg = tmp_path / "api.yaml"
+    cfg.write_text("deck:\n  lo: 9\nmatch:\n  # curve\n  lo: 0.70\n  hi: 0.97\n  gamma: 0.6\ndetails:\n  hi: 3\n")
+    cm.write_config(lo, hi, cfg)
+    text = cfg.read_text()
+    assert f"  lo: {lo}\n  hi: {hi}\n  gamma: 0.6" in text and "deck:\n  lo: 9" in text and "details:\n  hi: 3" in text
+    with pytest.raises(ValueError):
+        cm.write_config(lo, hi, _blank(tmp_path))
+    assert len(cm.scenarios()) == 8 + 28 + 48
+
+
+def _blank(tmp_path: Path) -> Path:
+    p = tmp_path / "blank.yaml"
+    p.write_text("deck:\n  lo: 1\n")
+    return p
+
+
+async def test_calibrate_match_collects_cold_and_warm_decks(svc: Any) -> None:
+    from scripts import calibrate_match as cm
+
+    await svc.start()
+    scores = await cm.collect(svc, 3)
+    assert len(scores) == len(cm.scenarios()) * 2 * 3 and all(isinstance(s, float) for s in scores)

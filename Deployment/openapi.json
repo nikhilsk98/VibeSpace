@@ -1850,6 +1850,27 @@
         }
       }
     },
+    "/api/config": {
+      "get": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Sign-in config for the browser",
+        "operationId": "api_config_api_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfigOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/recommendations": {
       "post": {
         "tags": [
@@ -4203,6 +4224,37 @@
         "title": "CastOut",
         "description": "A cast member on a card (the UI shows initials when ``photo_url`` is null)."
       },
+      "ClientConfigOut": {
+        "properties": {
+          "firebase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirebaseWebConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "auth_emulator_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Emulator Host"
+          }
+        },
+        "type": "object",
+        "required": [
+          "firebase"
+        ],
+        "title": "ClientConfigOut",
+        "description": "What the browser needs at start: sign-in config (null = guest mode only)."
+      },
       "CurrentMoodInfo": {
         "properties": {
           "id": {
@@ -4581,6 +4633,41 @@
         "type": "object",
         "title": "Filters",
         "description": "Hard constraints applied to every card of a session or room."
+      },
+      "FirebaseWebConfig": {
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "title": "Apikey"
+          },
+          "authDomain": {
+            "type": "string",
+            "title": "Authdomain"
+          },
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "appId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "apiKey",
+          "authDomain",
+          "projectId"
+        ],
+        "title": "FirebaseWebConfig",
+        "description": "Public Firebase web config (client values, not secrets)."
       },
       "HTTPValidationError": {
         "properties": {

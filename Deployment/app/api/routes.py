@@ -127,6 +127,13 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
         response.headers["Cache-Control"] = "public, max-age=86400"
         return ATTRIBUTION
 
+    @router.get(
+        "/config", tags=["app"], response_model=schemas.ClientConfigOut, summary="Sign-in config for the browser"
+    )
+    async def api_config(response: Response) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "public, max-age=300"
+        return {"firebase": settings.firebase_web, "auth_emulator_host": settings.auth_emulator_host}
+
     # ------------------------------------------------------------------ deck, match, details
     @router.post(
         "/recommendations",

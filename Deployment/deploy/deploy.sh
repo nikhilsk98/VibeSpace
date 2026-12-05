@@ -217,6 +217,13 @@ env_vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},TORCH_THREADS=1"
 env_vars="${env_vars},RETRIEVER=${RETRIEVER:-two_tower},RANKER=${RANKER:-lightgbm}"
 # API v2 + the app (/api): Firebase Auth, tracing (same as staging, infra/terraform/run_staging.tf)
 env_vars="${env_vars},VIBESPACE_ENV=production,FIREBASE_PROJECT_ID=${PROJECT_ID},TRACING=cloud_trace,TRACE_SAMPLE_RATIO=0.1"
+# public Firebase web config for the browser (GET /api/config); without it the app offers guest mode only
+firebase_web="$(PROJECT_ID="${PROJECT_ID}" bash "${DEPLOY_DIR}/firebase_web.sh")"
+if [[ -n "${firebase_web}" ]]; then
+  env_vars="${env_vars},${firebase_web}"
+else
+  echo "    WARNING: no Firebase web config found: sign-in stays off (guest mode only)"
+fi
 for kv in "${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}"; do env_vars="${env_vars},${kv}"; done
 deploy_args=(
   run deploy "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}"

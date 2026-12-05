@@ -457,3 +457,21 @@ def test_details_reload_when_the_version_changes(client: TestClient, app_repo: M
 def test_unknown_api_paths_are_404_in_the_error_shape(client: TestClient, path: str) -> None:
     res = client.get(path)
     assert res.status_code == 404 and res.json()["error"]["code"] == "not_found"
+
+
+def test_client_config_is_null_without_firebase_web_settings(client: TestClient) -> None:
+    res = client.get("/api/config")
+    assert res.status_code == 200 and res.json() == {"firebase": None, "auth_emulator_host": None}
+    assert res.headers["cache-control"] == "public, max-age=300"
+
+
+def test_firebase_web_config_from_env() -> None:
+    from app.api.config import firebase_web_config
+
+    assert firebase_web_config({"FIREBASE_WEB_API_KEY": "k"}) is None
+    cfg = firebase_web_config({"FIREBASE_WEB_API_KEY": "k", "GOOGLE_CLOUD_PROJECT": "p", "FIREBASE_WEB_APP_ID": "1:a"})
+    assert cfg == {"apiKey": "k", "authDomain": "p.firebaseapp.com", "projectId": "p", "appId": "1:a"}
+    emu = api_test_settings(FIREBASE_AUTH_EMULATOR_HOST="localhost:9099")
+    assert emu.auth_emulator_host == "localhost:9099"
+    prod = api_test_settings(FIREBASE_AUTH_EMULATOR_HOST="localhost:9099", VIBESPACE_ENV="production")
+    assert prod.auth_emulator_host is None

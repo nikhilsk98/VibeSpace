@@ -44,6 +44,9 @@ resource "google_cloud_run_v2_service" "staging" {
           FIREBASE_PROJECT_ID = var.project_id
           TRACING             = "cloud_trace"
           TRACE_SAMPLE_RATIO  = "0.1"
+          # public Firebase web config for the browser (GET /api/config), not secrets
+          FIREBASE_WEB_API_KEY = data.google_firebase_web_app_config.app.api_key
+          FIREBASE_WEB_APP_ID  = google_firebase_web_app.app.app_id
         }, var.staging_env)
         content {
           name  = env.key
