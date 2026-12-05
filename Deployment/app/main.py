@@ -1,8 +1,12 @@
-"""VibeSpace serving API (FastAPI): Movie DNA predictions and mood-based recommendations.
+"""VibeSpace serving API (FastAPI): Movie DNA predictions, mood-based recommendations and API v2.
 
-Endpoints: ``GET /`` (web page), ``POST /predict``, ``POST /recommend``, ``GET /health``, ``GET /model-info``,
-``GET /moods``. The champion bundle, the encoder, the catalog DNA table and the mood mapping are loaded once
-at startup (all baked into the image). Every request writes one structured JSON log line.
+v1 endpoints (public): ``GET /`` (web page), ``POST /predict``, ``POST /recommend``, ``GET /health``,
+``GET /model-info``, ``GET /moods``. The champion bundle, the encoder, the catalog DNA table and the mood mapping
+are loaded once at startup (all baked into the image); ``VIBESPACE_V1=auto|off`` skips them.
+
+API v2 (``/v2``, Firebase-authenticated sessions, swipes, profiles and group rooms; :mod:`app.v2.api`) starts
+when ``DATABASE_URL`` is set. Every request writes one structured JSON log line; ``/v2`` errors share one shape
+(:mod:`app.v2.errors`); POST ``/predict`` and ``/recommend`` are rate limited per client IP.
 
 Run locally: ``python -m app`` (reads ``PORT``, default 8080).
 """
@@ -19,11 +23,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import anyio.to_thread
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from slowapi.errors import RateLimitExceeded
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import schemas
 from app.logging_utils import (
@@ -35,11 +43,19 @@ from app.logging_utils import (
     recommend_summary,
 )
 from app.model import Predictor, load_bundle, load_encoder
-from app.recommend import Recommender, UnknownMoodError, load_mood_mapping
+from app.recommend import LABELS, Recommender, UnknownMoodError, load_mood_mapping
 from app.settings import Settings, load_settings
+from app.v2.api import build_router
+from app.v2.config import V2Settings, load_v2_settings
+from app.v2.errors import CODES, ApiError, error_response, is_v2
+from app.v2.ratelimit import make_limiter
+from app.v2.service import V2Services
+from app.v2.tracing import instrument_engine, setup_tracing
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGGER = logging.getLogger("vibespace.api")
+DNA_DIMENSIONS = list(LABELS)  # the 12 Movie DNA dimensions, in the model's target order
+EXPOSED_HEADERS = ["X-Request-ID", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"]
 
 
 @dataclass
@@ -103,44 +119,148 @@ def load_services(settings: Settings) -> Services:
     )
 
 
+def v1_enabled(settings: Settings, mode: str) -> bool:
+    """Whether to load the v1 model: ``on`` always, ``off`` never, ``auto`` when the champion bundle is present."""
+    if mode == "auto":
+        return (settings.model_dir / "model_card.json").is_file() and (settings.catalog_file).is_file()
+    return mode == "on"
+
+
+async def start_v2(
+    settings: Settings, v2_settings: V2Settings, log: JsonLogger, attempts: int = 5
+) -> V2Services:  # pragma: no cover - real clients; covered by the integration tests and the staging smoke test
+    """Build the v2 services and load the catalog snapshot (retries while Cloud SQL is still waking up)."""
+    import asyncio
+
+    from app.v2.service import build_v2_services
+
+    services = build_v2_services(
+        v2_settings,
+        settings.mood_mapping_file,
+        DNA_DIMENSIONS,
+        log=log,
+        poster_base_url=settings.poster_base_url,
+        trailer_base_url=settings.trailer_base_url,
+    )
+    for attempt in range(1, attempts + 1):
+        try:
+            await services.start()
+            return services
+        except Exception as exc:  # noqa: BLE001 - retried, then raised
+            if attempt == attempts:
+                await services.close()
+                raise
+            LOGGER.warning("v2 startup attempt %d failed (%s); retrying", attempt, type(exc).__name__)
+            await asyncio.sleep(2.0 * attempt)
+    raise AssertionError("unreachable")
+
+
 def create_app(
     settings: Settings | None = None,
     services: Services | None = None,
     log: JsonLogger | None = None,
+    *,
+    v2_settings: V2Settings | None = None,
+    v2_services: V2Services | None = None,
 ) -> FastAPI:
-    """Application factory; tests pass ready-made ``services`` (fakes) and a ``log`` writing to a buffer."""
+    """Application factory; tests pass ready-made ``services`` / ``v2_services`` (fakes) and a buffer ``log``."""
     log = log or JsonLogger()
+    v2_settings = v2_settings or (v2_services.settings if v2_services else load_v2_settings())
+    limiter = make_limiter(
+        v2_settings.redis_url if v2_settings.configured else None,
+        v2_settings.rate_limits_enabled,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if app.state.services is None:
+        started_v2 = False
+        load_v1 = app.state.services is None and app.state.v1_enabled
+        if load_v1 or (app.state.v2 is None and v2_settings.configured):
             configure_logging()
-            loaded = load_services(app.state.settings or load_settings())
-            app.state.services = loaded
+        current_settings: Settings | None = app.state.settings
+        if load_v1:
+            current_settings = current_settings or load_settings()
+            app.state.settings = current_settings
+            if v1_enabled(current_settings, v2_settings.v1_mode):
+                loaded = load_services(current_settings)
+                app.state.services = loaded
+                log.emit(
+                    "INFO",
+                    "startup complete",
+                    event="startup",
+                    model_version=loaded.model_version,
+                    startup_seconds=loaded.startup_seconds,
+                    catalog_size=len(loaded.recommender.catalog) if loaded.recommender else 0,
+                )
+            else:
+                app.state.v1_enabled = False
+                log.emit("INFO", "v1 model not loaded", event="startup_v1_skipped", mode=v2_settings.v1_mode)
+        if app.state.v2 is not None and not app.state.v2.started:  # services built by the caller (tests)
+            await app.state.v2.start()
+        if app.state.v2 is None and v2_settings.configured:  # pragma: no cover - real clients (integration tests)
+            current_settings = current_settings or app.state.settings or load_settings()
+            app.state.v2 = await start_v2(current_settings, v2_settings, log)
+            started_v2 = True
+            if app.state.tracing and app.state.v2.engine is not None:
+                instrument_engine(app.state.v2.engine)
             log.emit(
                 "INFO",
-                "startup complete",
-                event="startup",
-                model_version=loaded.model_version,
-                startup_seconds=loaded.startup_seconds,
-                catalog_size=len(loaded.recommender.catalog) if loaded.recommender else 0,
+                "api v2 ready",
+                event="startup_v2",
+                environment=v2_settings.environment,
+                catalog_version=app.state.v2.catalog.version,
+                catalog_size=len(app.state.v2.catalog),
+                plugins=app.state.v2.plugins,
             )
-        yield
+        try:
+            yield
+        finally:
+            if started_v2 and app.state.v2 is not None:  # pragma: no cover - real clients
+                await app.state.v2.close()
 
     app = FastAPI(
         title="VibeSpace API",
-        version="1.0.0",
-        description="Movie DNA predictions and mood-based movie recommendations.",
+        version="2.0.0",
+        description=(
+            "Movie DNA predictions and mood-based movie recommendations (v1, public) and API v2: "
+            "Firebase-authenticated swipe sessions, long-term profiles and group rooms under /v2."
+        ),
         lifespan=lifespan,
     )
     app.state.settings = settings
     app.state.services = services
+    app.state.v1_enabled = True
+    app.state.v2_settings = v2_settings
+    app.state.v2 = v2_services
+    if v2_services is not None and v2_services.log is None:
+        v2_services.log = log
+    app.state.limiter = limiter
+    app.state.tracing = setup_tracing(
+        app,
+        v2_settings.tracing,
+        v2_settings.trace_sample_ratio,
+        project_id=v2_settings.firebase_project_id,
+    )
+    if v2_settings.cors_allow_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=v2_settings.cors_allow_origins,
+            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+            expose_headers=EXPOSED_HEADERS,
+            allow_credentials=False,
+            max_age=600,
+        )
 
     def svc() -> Services:
         current: Services | None = app.state.services
+        if not app.state.v1_enabled:
+            raise HTTPException(status_code=503, detail="v1 endpoints are disabled in this deployment (VIBESPACE_V1)")
         if current is None or not current.ready:
             raise HTTPException(status_code=503, detail="model is still loading")
         return current
+
+    v1_limit = limiter.limit(v2_settings.rate_limit_v1)
 
     @app.middleware("http")
     async def request_logging(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -155,10 +275,14 @@ def create_app(
         except Exception as exc:  # noqa: BLE001 - every unexpected error becomes a logged 500
             status = 500
             request.state.log_extra["error"] = {"type": type(exc).__name__, "detail": str(exc)[:300]}
-            response = JSONResponse({"detail": "internal error", "request_id": request_id}, status_code=500)
+            if is_v2(request):
+                response = error_response(request, 500, "internal", "internal error")
+            else:
+                response = JSONResponse({"detail": "internal error", "request_id": request_id}, status_code=500)
         current: Services | None = app.state.services
+        route = request.scope.get("route")
         log.request(
-            endpoint=request.url.path,
+            endpoint=getattr(route, "path", None) or request.url.path,  # the route template: no ids in the log
             method=request.method,
             status=status,
             latency_ms=(time.perf_counter() - started) * 1000.0,
@@ -175,9 +299,37 @@ def create_app(
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = [{"loc": [str(p) for p in e.get("loc", [])], "msg": str(e.get("msg", ""))} for e in exc.errors()]
         request.state.log_extra["error"] = {"type": "validation", "detail": errors[:5]}
+        if is_v2(request):
+            return error_response(request, 422, "validation_error", "invalid request", errors)
         return JSONResponse(
             {"detail": jsonable_encoder(errors), "request_id": request.state.request_id}, status_code=422
         )
+
+    @app.exception_handler(ApiError)
+    async def api_error(request: Request, exc: ApiError) -> JSONResponse:
+        request.state.log_extra["error"] = {"type": exc.code, "detail": exc.message[:300]}
+        return error_response(request, exc.status, exc.code, exc.message, exc.details, exc.headers)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        headers = dict(exc.headers or {})
+        if is_v2(request):
+            code = CODES.get(exc.status_code, "error")
+            return error_response(request, exc.status_code, code, str(exc.detail), headers=headers)
+        if exc.status_code in (204, 304):
+            return Response(status_code=exc.status_code, headers=headers)
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=headers)
+
+    @app.exception_handler(RateLimitExceeded)
+    async def rate_limited(request: Request, exc: RateLimitExceeded) -> Response:
+        request.state.log_extra["error"] = {"type": "rate_limited", "detail": str(exc.detail)}
+        message = f"rate limit exceeded: {exc.detail}"
+        if is_v2(request):
+            response: Response = error_response(request, 429, "rate_limited", message)
+        else:
+            response = JSONResponse({"detail": message, "request_id": request.state.request_id}, status_code=429)
+        current_limit = getattr(request.state, "view_rate_limit", None)
+        return await anyio.to_thread.run_sync(app.state.limiter._inject_headers, response, current_limit)  # Redis I/O
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -185,18 +337,26 @@ def create_app(
 
     @app.get("/health", response_model=schemas.HealthResponse)
     def health() -> JSONResponse:
+        """Cheap liveness: no database or Redis call (``/v2/health`` checks those)."""
         current: Services | None = app.state.services
         settings_now = current.settings if current else app.state.settings
         if settings_now is not None and settings_now.fail_health:
             return JSONResponse({"status": "failing (VIBESPACE_FAIL_HEALTH=1)"}, status_code=503)
-        if current is None or not current.ready:
+        v2: V2Services | None = app.state.v2
+        if app.state.v1_enabled and (current is None or not current.ready):
             return JSONResponse({"status": "loading"}, status_code=503)
+        if v2 is None and v2_settings.configured:
+            return JSONResponse({"status": "loading"}, status_code=503)
+        if app.state.v1_enabled and current is not None and current.recommender is not None:
+            return JSONResponse(
+                {
+                    "status": "ok",
+                    "model_version": current.model_version,
+                    "catalog_size": len(current.recommender.catalog),
+                }
+            )
         return JSONResponse(
-            {
-                "status": "ok",
-                "model_version": current.model_version,
-                "catalog_size": len(current.recommender.catalog),
-            }
+            {"status": "ok", "model_version": "v1-disabled", "catalog_size": len(v2.catalog) if v2 else 0}
         )
 
     @app.get("/model-info")
@@ -235,7 +395,8 @@ def create_app(
         }
 
     @app.post("/predict", response_model=schemas.PredictResponse)
-    def predict(item: schemas.MovieFeatures, request: Request) -> dict[str, Any]:
+    @v1_limit
+    def predict(item: schemas.MovieFeatures, request: Request, response: Response) -> dict[str, Any]:
         current = svc()
         limits = current.settings.limits
         request.state.log_extra["input"] = input_summary(
@@ -251,7 +412,8 @@ def create_app(
         }
 
     @app.post("/recommend", response_model=schemas.RecommendResponse)
-    def recommend(req: schemas.RecommendRequest, request: Request) -> dict[str, Any]:
+    @v1_limit
+    def recommend(req: schemas.RecommendRequest, request: Request, response: Response) -> dict[str, Any]:
         current = svc()
         request.state.log_extra["recommend"] = recommend_summary(req)
         max_k = int(current.settings.recommend.get("max_k", 30))
@@ -271,6 +433,7 @@ def create_app(
         request.state.log_extra["recommend"]["candidates_after_filters"] = out["candidates_after_filters"]
         return {**out, "model_version": current.model_version, "request_id": request.state.request_id}
 
+    app.include_router(build_router(limiter, v2_settings))
     return app
 
 

@@ -5,7 +5,7 @@
 #
 # Copies only what the image needs, in the repository layout the Dockerfile expects:
 #   Dockerfile
-#   Deployment/{requirements.txt,app,configs,scripts,monitoring,assets/model}
+#   Deployment/{requirements.txt,alembic.ini,app,configs,scripts,monitoring,migrations,assets/model}
 #   Model-Pipeline/{pyproject.toml,src,configs}
 #   Data-Pipeline/{dvc.lock,data/processed/<4 model inputs>}
 # Requires the champion bundle in Deployment/assets/model (scripts/pull_champion.py) and the processed data
@@ -38,7 +38,8 @@ mkdir -p "${CONTEXT}/Deployment/assets" "${CONTEXT}/Model-Pipeline" "${CONTEXT}/
 
 cp "${DEPLOY_DIR}/Dockerfile" "${CONTEXT}/Dockerfile"
 cp "${DEPLOY_DIR}/requirements.txt" "${CONTEXT}/Deployment/requirements.txt"
-for dir in app configs scripts monitoring; do
+cp "${DEPLOY_DIR}/alembic.ini" "${CONTEXT}/Deployment/alembic.ini"
+for dir in app configs scripts monitoring migrations; do
   copy_tree "${DEPLOY_DIR}/${dir}" "${CONTEXT}/Deployment/${dir}"
 done
 copy_tree "${DEPLOY_DIR}/assets/model" "${CONTEXT}/Deployment/assets/model"

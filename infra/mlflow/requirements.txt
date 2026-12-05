@@ -1,0 +1,4 @@
+# MLflow tracking server (Cloud Run service vibespace-mlflow): Postgres backend store, GCS artifact store
+mlflow==3.18.0
+psycopg[binary]==3.3.9  # SQLAlchemy 2.1 maps postgresql:// to psycopg (v3)
+google-cloud-storage==3.17.3

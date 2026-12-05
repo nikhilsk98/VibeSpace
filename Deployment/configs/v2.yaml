@@ -1,0 +1,72 @@
+# VibeSpace API v2 settings (sessions, swipes, profiles, rooms). Every value can be overridden by an environment
+# variable; see Deployment/README.md ("API v2: configuration") for the full list.
+
+cards:
+  default_k: 10            # cards returned when the request does not say
+  max_k: 30
+
+retrieval:
+  retriever: dna           # RETRIEVER: two_tower (Part 3 bundle, falls back to dna when absent) | dna
+  two_tower_k: 200         # two-tower candidates (C3 TwoTowerEncoder.top_k)
+  dna_knn_k: 100           # pgvector DNA nearest neighbours (HNSW index on movies.dna)
+  min_vote_count: 50       # hide obscure movies with very few TMDB votes (same rule as v1 /recommend)
+  knn_ef_search: 200       # hnsw.ef_search for the KNN query (recall vs latency)
+  knn_iterative_scan: true # pgvector >= 0.8: keep scanning the index until enough rows pass the filters
+
+ranking:
+  ranker: score            # RANKER: lightgbm (Part 3 bundle, falls back to score when absent) | score
+  mmr_lambda: 0.7          # 1.0 = pure relevance, lower = more diverse cards
+  explain_top: 3           # DNA dimensions shown as "why" on each card
+  current_mood_penalty: 1.0
+  quality_weight: 0.05     # small tie-breaker for well-rated movies in the score ranker
+
+session:
+  ttl_hours: 24            # Redis session / room state lifetime (refreshed on every swipe)
+  like_rate: 0.3           # like:  s <- s + 0.3 (m - s)
+  love_rate: 0.5           # love:  s <- s + 0.5 (m - s)
+  skip_rate: 0.15          # skip:  s <- s - 0.15 (m - s), clipped to [0, 1]
+  history_prior: 5         # long-term profile weight h = n / (n + 5)
+
+rooms:
+  max_members: 8
+  code_length: 6
+  results_k: 10
+  feedback:                # explicit swipes in a room adjust that member's DNA match (then clipped to [0, 1])
+    love: 0.15
+    like: 0.10
+    skip: -0.30
+
+fairness:                  # group score = mean match - penalty * max(0, floor - min match)
+  penalty: 0.5
+  floor: 0.5
+
+rate_limits:
+  authenticated: 60/minute # per Firebase user, on /v2
+  anonymous: 20/minute     # per client IP, on public /v2 routes
+  v1: 300/minute           # per client IP, on POST /predict and /recommend (the drift simulator sends <= 240/min)
+
+cors:
+  allow_origins:           # Firebase Hosting site "vibespace-web" (Part 5) and the Vite dev server
+    - https://vibespace-web.web.app
+    - https://vibespace-web.firebaseapp.com
+    - http://localhost:5173
+
+auth:
+  # Firebase custom-token sign-ins (no Google account) are accepted only for these uid prefixes: the staging smoke
+  # test and the load test sign in this way (tokens signed by the vibespace-smoke service account).
+  test_uid_prefixes:
+    - smoke-
+    - loadtest-
+
+catalog:
+  refresh_seconds: 300     # how often the API checks catalog_versions for a newly loaded catalog
+
+database:
+  pool_size: 4
+  max_overflow: 2
+  pool_timeout_seconds: 10
+  statement_timeout_ms: 5000
+
+tracing:
+  exporter: "off"          # TRACING: off | cloud_trace | console
+  sample_ratio: 0.1        # TRACE_SAMPLE_RATIO
