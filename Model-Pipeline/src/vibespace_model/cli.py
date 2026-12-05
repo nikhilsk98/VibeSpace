@@ -40,6 +40,8 @@ COMMANDS = (
     "run-all",
     *REGISTRY_COMMANDS,
     "ci-run",
+    "experiment",
+    "predict-catalog",
 )
 LOGGER = logging.getLogger("vibespace_model")
 
@@ -104,6 +106,30 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("train", "validate", "bias", "promote", "all"),
         help="ci-run: run one step (the workflow) or all of them (default)",
     )
+    v11 = parser.add_argument_group("Model 1 v1.1 (experiments, catalog DNA)")
+    v11.add_argument(
+        "--experiment",
+        default=None,
+        choices=("lightgbm-wide", "calibration", "genre-dropout", "encoder", "report"),
+        help="experiment: which v1.1 experiment to run",
+    )
+    v11.add_argument("--minutes", type=float, default=None, help="experiment lightgbm-wide: time cap")
+    v11.add_argument("--catalog", default=None, help="predict-catalog: movies parquet (movies_clean columns)")
+    v11.add_argument(
+        "--embeddings", default=None, help="predict-catalog / experiment encoder: plot embeddings (.npy)"
+    )
+    v11.add_argument("--index", default=None, help="row -> movieId index parquet of --embeddings")
+    v11.add_argument("--labels", default=None, help="predict-catalog: DNA labels parquet (default: config)")
+    v11.add_argument("--encoder-info", default=None, help="experiment encoder: JSON written by the fine-tune")
+    v11.add_argument(
+        "--publish", action="store_true", help="predict-catalog: upload + update catalog/current.json"
+    )
+    v11.add_argument(
+        "--champion-source",
+        default=None,
+        choices=("registry", "local"),
+        help="dry runs: champion pointer from the real registry (read-only, default) or the local folder",
+    )
     parser.add_argument("--log-level", default="INFO")
     return parser
 
@@ -136,6 +162,42 @@ def _cmd_select(cfg: Any, stage: str | None) -> int:
                     return EXIT_VALIDATION_GATE if gate.name == "validation" else EXIT_BIAS_GATE
             return EXIT_OK
     raise VibeSpaceModelError("no stage summary found; run `train` first")
+
+
+def _cmd_experiment(cfg: Any, args: argparse.Namespace, skip: bool) -> int:
+    from vibespace_model import experiments
+    from vibespace_model.ci_run import prepare_ci
+
+    if not args.experiment:
+        raise ConfigError(
+            "experiment needs --experiment (lightgbm-wide, calibration, genre-dropout, encoder, report)"
+        )
+    if args.experiment == "report":
+        _print(experiments.write_results(cfg))
+        return EXIT_OK
+    prep = prepare_ci(cfg, skip)
+    if args.experiment == "lightgbm-wide":
+        result = experiments.run_lightgbm_wide(cfg, prep, args.minutes)
+    elif args.experiment == "calibration":
+        result = experiments.run_calibration(cfg, prep)
+    elif args.experiment == "genre-dropout":
+        result = experiments.run_genre_dropout(cfg, prep)
+    else:
+        from vibespace_model.catalog_dna import aligned_embeddings
+
+        if not (args.embeddings and args.index):
+            raise ConfigError("experiment encoder needs --embeddings and --index (fine-tuned encoder output)")
+        emb = aligned_embeddings(Path(args.embeddings), Path(args.index), prep.dataset.movie_ids)
+        info = json.loads(Path(args.encoder_info).read_text(encoding="utf-8")) if args.encoder_info else {}
+        result = experiments.run_encoder_comparison(cfg, prep, emb, info)
+    _print(
+        {
+            k: v
+            for k, v in result.items()
+            if k in ("experiment", "decision", "learning_rate_check", "lightgbm_beats_mlp", "mlflow_run_id")
+        }
+    )
+    return EXIT_OK
 
 
 def run_command(args: argparse.Namespace) -> int:
@@ -193,6 +255,13 @@ def run_command(args: argparse.Namespace) -> int:
         from vibespace_model import ci_run
 
         return ci_run.main(cfg, args)
+    if command == "experiment":
+        return _cmd_experiment(cfg, args, skip)
+    if command == "predict-catalog":
+        from vibespace_model import catalog_dna
+
+        _print(catalog_dna.run_cli(cfg, args))
+        return EXIT_OK
 
     # run-all: Part 1 -> Part 2 -> Part 3; continue past a failed gate, report the worst code at the end
     codes = [_validation_code(train.run_part1(cfg, skip))]

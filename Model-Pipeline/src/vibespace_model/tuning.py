@@ -148,9 +148,13 @@ def storage_url(cfg: ModelConfig) -> str:
     return f"sqlite:///{path.resolve()}"
 
 
-def study_name(model_name: str, split_hash: str, seed: int) -> str:
-    """Studies are tied to the split and the seed, so a resumed study never mixes splits."""
-    return f"{model_name}-{split_hash[:12]}-seed{seed}"
+def study_name(model_name: str, split_hash: str, seed: int, label: str | None = None) -> str:
+    """Studies are tied to the split and the seed, so a resumed study never mixes splits.
+
+    ``label`` names a separate study over the same split (e.g. the v1.1 wider LightGBM search).
+    """
+    base = f"{model_name}-{split_hash[:12]}-seed{seed}"
+    return f"{base}-{label}" if label else base
 
 
 def resolve_params(model_name: str, fixed: dict[str, Any], suggested: dict[str, Any]) -> dict[str, Any]:
@@ -248,13 +252,14 @@ def run_study(
     timeout_seconds: float | None,
     log_to_mlflow: bool = True,
     storage: str | None = None,
+    label: str | None = None,
 ) -> optuna.Study:
     """Create or resume the study of one model and run the remaining trials within the timeout."""
     model_cfg = cfg.tuning["models"][model_name]
     specs = parse_search_space(model_cfg["search_space"])
     fixed = {**cfg.model_params(model_name), **(model_cfg.get("fixed") or {})}
     study = optuna.create_study(
-        study_name=study_name(model_name, data.split.split_hash, cfg.random_seed),
+        study_name=study_name(model_name, data.split.split_hash, cfg.random_seed, label),
         storage=storage or storage_url(cfg),
         sampler=make_sampler(cfg.tuning, cfg.random_seed),
         pruner=make_pruner(cfg.tuning),

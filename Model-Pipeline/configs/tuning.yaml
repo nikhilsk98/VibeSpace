@@ -22,13 +22,13 @@ models:
   lightgbm:
     n_trials: 50
     fixed:
-      n_estimators: 2000        # upper bound; early stopping on validation picks the number of trees
+      n_estimators: 5000        # upper bound (v1.1: was 2000); early stopping on validation picks the trees
       early_stopping_rounds: 50
       subsample_freq: 1
       n_jobs: 8
     search_space:
       num_leaves: {type: int, low: 8, high: 128, log: true}
-      learning_rate: {type: float, low: 0.01, high: 0.2, log: true}
+      learning_rate: {type: float, low: 0.002, high: 0.2, log: true}   # v1.1: low end was 0.01
       max_depth: {type: categorical, choices: [-1, 4, 6, 8, 12]}
       min_child_samples: {type: int, low: 5, high: 100, log: true}
       subsample: {type: float, low: 0.5, high: 1.0}
@@ -49,6 +49,13 @@ models:
       weight_decay: {type: float, low: 0.0000001, high: 0.01, log: true}
       batch_size: {type: categorical, choices: [64, 128, 256]}
       huber_delta: {type: categorical, choices: [0.05, 0.1, 0.5]}
+
+# v1.1 wider LightGBM search (``experiment --experiment lightgbm-wide``): one study of the LightGBM space
+# above under its own study name, capped at this many minutes (the 90-minute v1.0 search is unchanged).
+wide_lightgbm:
+  time_cap_minutes: 20
+  n_trials: 200                # upper bound; the time cap ends the study first
+  study_label: wide-v1.1
 
 sensitivity:
   top_k: 3                     # hyperparameters swept one at a time for the final candidate
