@@ -162,6 +162,11 @@ async def test_account_tables(repos: tuple[SqlAppRepository, SqlRepository]) -> 
 
     m = await app.add_match(user.id, 7, ["cozy"], "drained", 88)
     assert [x.id for x in await app.list_matches(user.id)] == [m.id] and m.feeling == "drained"
+    again = await app.add_match(user.id, 7, ["cozy", "hyped"], None, 100)  # the same night: updated, not added
+    assert again.id == m.id and again.match_percent == 100 and again.moods == ["cozy", "hyped"]
+    other = await app.add_match(user.id, 9, ["cozy"], None, 70)
+    assert [(x.movie_id, x.match_percent) for x in await app.list_matches(user.id)] == [(9, 70), (7, 100)]
+    assert other.id != m.id
 
     await app.put_seen(user.id, 8, None)
     await app.put_seen(user.id, 8, "loved")

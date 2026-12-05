@@ -149,6 +149,76 @@ test("meter → match → details → seen it → Matches → Profile", async ({
   expect(errors).toEqual([]);
 });
 
+test("a dragged card stays on top: its stamp is visible and it covers the buttons", async ({
+  page,
+  context,
+}) => {
+  await prepare(context);
+  await startGuest(page);
+  const card = topCard(page);
+  const box = await card.boundingBox();
+  if (!box) throw new Error("no top card");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  // the element painted at a point belongs to the card (not the top bar, a column edge or a button)
+  const onCard = (px: number, py: number) =>
+    page.evaluate((pt) => !!document.elementFromPoint(pt.px, pt.py)?.closest('[data-testid="top-card"]'), {
+      px,
+      py,
+    });
+  for (const [dir, dx, dy] of [
+    ["u", 0, -150],
+    ["d", 0, 150],
+    ["l", -150, 0],
+    ["r", 150, 0],
+  ] as const) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    // held past the swipe distance (100 px), as people do before letting go
+    for (let i = 1; i <= 5; i++) await page.mouse.move(x + (dx * i) / 5, y + (dy * i) / 5);
+    const stamp = card.locator(`.stamp.${dir}`);
+    await expect(stamp).toHaveCSS("opacity", "1");
+    const s = await stamp.boundingBox();
+    if (!s) throw new Error(`no ${dir} stamp`);
+    expect(await onCard(s.x + s.width / 2, s.y + s.height / 2), `${dir} stamp hidden`).toBe(true);
+    if (dir === "d") {
+      // dragged down over the buttons: the card is drawn over Undo, not under it
+      const undo = await page.getByRole("button", { name: /^Undo/ }).boundingBox();
+      const c = await card.boundingBox();
+      if (undo && c && undo.y > c.y && undo.y + undo.height < c.y + c.height)
+        expect(await onCard(undo.x + undo.width / 2, undo.y + undo.height / 2), "Undo over the card").toBe(
+          true,
+        );
+    }
+    // let go at 30 px: past a tap, short of a swipe, so the card springs back
+    for (let i = 4; i >= 1; i--) await page.mouse.move(x + (dx * i) / 5, y + (dy * i) / 5);
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/swipe$/);
+    await expect(stamp).toHaveCSS("opacity", "0");
+  }
+});
+
+test("Matches lists run in two columns on a laptop, one on a phone", async ({ page, context }) => {
+  await prepare(context);
+  await startGuest(page);
+  const liked = [await topTitle(page)];
+  await key(page, "ArrowRight");
+  await expect.poll(() => topTitle(page)).not.toBe(liked[0]);
+  liked.push(await topTitle(page));
+  await key(page, "ArrowRight");
+  await page.goto("/matches");
+  const rows = page.locator("h2.when", { hasText: "You liked tonight" }).locator("+ ul > li");
+  await expect(rows).toHaveCount(2);
+  const [a, b] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()];
+  if (!a || !b) throw new Error("the liked rows have no layout");
+  if ((page.viewportSize()?.width ?? 0) >= 900) {
+    // side by side: same row, the second one to the right
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    expect(b.x).toBeGreaterThan(a.x + a.width - 1);
+  } else {
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+  }
+});
+
 test("the tutorial shows once for first-timers", async ({ page, context }) => {
   await prepare(context, { tutorial: true });
   await startGuest(page);

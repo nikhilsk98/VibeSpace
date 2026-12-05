@@ -195,8 +195,14 @@ class MemoryAppRepository:
     async def add_match(
         self, user_id: uuid.UUID, movie_id: int, moods: list[str], feeling: str | None, match_percent: int
     ) -> MatchRecord:
-        rec = MatchRecord(uuid.uuid4(), movie_id, list(moods), feeling, match_percent, self._now())
-        self.matches.setdefault(user_id, []).append(rec)
+        mine = self.matches.setdefault(user_id, [])
+        now = self._now()
+        for i, old in enumerate(mine):  # tonight's match revealed again: one row per movie a night
+            if old.movie_id == movie_id and now - old.created_at < timedelta(hours=12):
+                mine[i] = MatchRecord(old.id, movie_id, list(moods), feeling, match_percent, now)
+                return mine[i]
+        rec = MatchRecord(uuid.uuid4(), movie_id, list(moods), feeling, match_percent, now)
+        mine.append(rec)
         return rec
 
     async def put_seen(self, user_id: uuid.UUID, movie_id: int, rating: str | None) -> None:
