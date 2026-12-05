@@ -667,7 +667,6 @@ a {
     grid-template-columns: repeat(5, 1fr);
     gap: 12px;
     padding: 0 12px;
-    left: 30%;
   }
   .wall .col {
     gap: 12px;

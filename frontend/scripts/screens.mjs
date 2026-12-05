@@ -23,11 +23,13 @@ const base = opt("--base", "http://127.0.0.1:8787");
 const out = opt("--out", "screens");
 const wait = Number(opt("--wait", "1200"));
 const tutorial = flag("--tutorial");
+// "name=/path|click:<selector>|key:<Key>|wait:<ms>|fill:<selector>=<text>" (actions run after the page loads)
 const routes = (args.length ? args : ["/", "/mood", "/swipe", "/matches", "/profile"]).map((r) => {
-  const [name, path] = r.includes("=")
-    ? r.split("=")
-    : [r.replace(/\W+/g, "_").replace(/^_|_$/g, "") || "landing", r];
-  return { name, path };
+  const [head = "/", ...actions] = r.split("|");
+  const eq = head.indexOf("=");
+  const name = eq > 0 ? head.slice(0, eq) : head.replace(/\W+/g, "_").replace(/^_|_$/g, "") || "landing";
+  const path = eq > 0 ? head.slice(eq + 1) : head;
+  return { name, path, actions };
 });
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
@@ -52,9 +54,24 @@ for (const size of sizes) {
       );
   }, !tutorial);
   const page = await context.newPage();
-  for (const { name, path } of routes) {
+  for (const { name, path, actions } of routes) {
     await page.goto(base + path, { waitUntil: "networkidle" });
     await page.waitForTimeout(wait);
+    for (const action of actions) {
+      const [kind, ...rest] = action.split(":");
+      const value = rest.join(":");
+      if (kind === "click") await page.locator(value).first().click();
+      else if (kind === "key") await page.keyboard.press(value);
+      else if (kind === "wait") await page.waitForTimeout(Number(value));
+      else if (kind === "fill") {
+        const [sel, text] = value.split("=");
+        await page
+          .locator(sel)
+          .first()
+          .fill(text ?? "");
+      }
+      await page.waitForTimeout(400);
+    }
     const file = join(out, `${name}_${tag}.png`);
     await page.screenshot({ path: file });
     console.log(file);
