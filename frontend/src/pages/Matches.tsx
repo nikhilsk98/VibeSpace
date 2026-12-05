@@ -1,5 +1,6 @@
 /**
- * Page 7: Matches. Tonight: tonight's match pinned on top, then what you liked (hearts) and super-liked (stars), and
+ * Page 7: Matches. Tonight: tonight's match pinned on top with its runners-up, then what you liked (hearts) and
+ * super-liked (stars), and
  * movies you've seen but not rated yet. Saved (signed in): saved for later and past matches; guests are asked to sign in.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -35,6 +36,8 @@ function Tonight() {
   const swipes = useSession((s) => s.swipes);
   const seen = useSession((s) => s.seen);
   const liked = swipes.filter((s) => s.action === "like" || s.action === "superlike").reverse();
+  const runnersUp = match?.result.runners_up ?? [];
+  const swipeOf = (id: number) => swipes.find((s) => s.id === id);
   const later = seen
     .filter((x) => x.rating === null)
     .map((x) => swipes.find((s) => s.id === x.id)?.card)
@@ -73,6 +76,28 @@ function Tonight() {
           </div>
           <b>{match.result.match_percent}%</b>
         </Link>
+      ) : null}
+      {runnersUp.length ? (
+        <>
+          <h2 className="when">Runners-up</h2>
+          <ul className="lst">
+            {runnersUp.map((c) => {
+              const swipe = swipeOf(c.id);
+              return (
+                <MovieRow
+                  key={c.id}
+                  movie={c}
+                  icon={
+                    swipe && swipe.action !== "pass" && swipe.action !== "seen" ? (
+                      <Liked superliked={swipe.action === "superlike"} />
+                    ) : undefined
+                  }
+                  percent={c.match_percent}
+                />
+              );
+            })}
+          </ul>
+        </>
       ) : null}
       {liked.length ? (
         <>

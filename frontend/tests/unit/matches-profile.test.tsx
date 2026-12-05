@@ -10,7 +10,7 @@ import { useDeck } from "@/store/deck";
 import { freshSession, useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
-import { card, fakeApi, fakeAuth, matchResult, renderAt } from "./fixtures";
+import { at, card, fakeApi, fakeAuth, matchResult, renderAt } from "./fixtures";
 import { media } from "./setup";
 
 const ALEX = { uid: "u1", displayName: "Alex", email: "alex@example.com", photoURL: null };
@@ -38,7 +38,12 @@ describe("Matches", () => {
     s.swipe(card(1), "like", 0);
     s.swipe(card(2), "superlike", 1);
     s.swipe(card(3), "seen", 2);
-    s.setMatch({ result: matchResult(5), moods: ["hyped", "inspired"], at: 1, likes: 2 });
+    s.setMatch({
+      result: { ...matchResult(5), runners_up: [card(2), card(21)] },
+      moods: ["hyped", "inspired"],
+      at: 1,
+      likes: 2,
+    });
     renderAt(
       <>
         <Matches />
@@ -50,13 +55,22 @@ describe("Matches", () => {
     expect(pin).toHaveAttribute("href", "/movie/5-movie-5-2001");
     expect(pin).toHaveTextContent("Hyped + Inspired · Netflix ✓92%");
     const lists = screen.getAllByRole("list");
+    // runners-up under the pinned match, marked when they were liked tonight
+    expect(screen.getByRole("heading", { name: "Runners-up" })).toBeInTheDocument();
+    const runners = within(lists[0] as HTMLElement).getAllByRole("listitem");
+    expect(runners.map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Movie 2"),
+      expect.stringContaining("Movie 21"),
+    ]);
+    expect(runners[0]).toHaveTextContent("Super liked");
+    expect(runners[1]).not.toHaveTextContent(/liked/i);
     expect(
-      within(lists[0] as HTMLElement)
+      within(lists[1] as HTMLElement)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([expect.stringContaining("Movie 2"), expect.stringContaining("Movie 1")]);
-    expect(lists[0]).toHaveTextContent("Super liked");
-    expect(lists[0]).toHaveTextContent("2001 · Netflix ✓");
+    expect(lists[1]).toHaveTextContent("Super liked");
+    expect(lists[1]).toHaveTextContent("2001 · Netflix ✓");
     fireEvent.click(screen.getByRole("button", { name: "Rate" }));
     fireEvent.click(screen.getByRole("button", { name: "Loved it" }));
     expect(useSession.getState().seen).toEqual([{ id: 3, rating: "loved" }]);
@@ -183,6 +197,27 @@ describe("Profile", () => {
     expect(how).toHaveTextContent("Streaming availability by JustWatch");
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Show the tutorial again: back to the deck with the tutorial, or to the mood check first", () => {
+    useSettings.setState({ tutorialSeen: true });
+    renderAt(null, "/profile", [
+      at("/profile", <Profile />),
+      at("/swipe", <p>deck</p>),
+      at("/mood", <p>mood check</p>),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /How VibeSpace works/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the tutorial again" }));
+    expect(useSettings.getState().tutorialSeen).toBe(false);
+    expect(screen.getByText("deck")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    useSession.setState({ moods: [] });
+    useSettings.setState({ tutorialSeen: true });
+    renderAt(null, "/profile", [at("/profile", <Profile />), at("/mood", <p>mood check</p>)]);
+    fireEvent.click(screen.getAllByRole("button", { name: /How VibeSpace works/ }).at(-1) as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Show the tutorial again" }));
+    expect(screen.getByText("mood check")).toBeInTheDocument();
   });
 
   it("signed in: name and email, settings saved to the account, reset taste and sign out", async () => {

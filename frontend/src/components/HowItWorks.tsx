@@ -1,7 +1,17 @@
-/** "How VibeSpace works": four steps, the gesture guide and the data credits. */
+/** "How VibeSpace works": four steps, the gesture guide, the data credits and "Show the tutorial again". */
+import { useNavigate } from "react-router-dom";
 import { Sheet } from "@/components/Sheet";
+import { useSession } from "@/store/session";
+import { useSettings } from "@/store/settings";
 
 export function HowItWorks({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate();
+  const tutorialAgain = () => {
+    useSettings.getState().setTutorialSeen(false);
+    onClose();
+    // the tutorial shows on the deck; without moods the mood check comes first
+    navigate(useSession.getState().moods.length ? "/swipe" : "/mood");
+  };
   return (
     <Sheet label="How VibeSpace works" onClose={onClose} initialFocus=".cta">
       <h2>How VibeSpace works</h2>
@@ -46,6 +56,9 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
       </p>
       <button type="button" className="cta" onClick={onClose}>
         Got it
+      </button>
+      <button type="button" className="replay" onClick={tutorialAgain}>
+        Show the tutorial again
       </button>
     </Sheet>
   );

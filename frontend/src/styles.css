@@ -2422,6 +2422,19 @@ a {
 }
 
 /* ------------------------------------------------------------------ text buttons in sheets */
+.replay {
+  align-self: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 14px;
+}
+.replay:hover {
+  color: var(--title);
+}
 .s5later {
   align-self: center;
   background: none;

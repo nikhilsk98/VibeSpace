@@ -1,6 +1,7 @@
 /**
  * Page 6: "It's a movie match". The mood bubble and the movie bubble slide together, the score counts up below them,
- * then one line on why, where it streams, the full trailer and "Keep swiping". Share sits top right.
+ * then one line on why, where it streams, the full trailer and "Keep swiping". Share sits top right; "Replay the reveal"
+ * plays the moment again (hidden with reduced motion, where nothing moves).
  */
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -50,6 +51,7 @@ function CountUp({ to, delay, reduce }: { to: number; delay: number; reduce: boo
 export default function Match() {
   const laptop = useMedia(LAPTOP);
   const reduce = useMedia(REDUCED_MOTION);
+  const [round, setRound] = useState(0);
   const navigate = useNavigate();
   const signedIn = useAuth((s) => !!s.user);
   const stored = useSession((s) => s.match);
@@ -149,6 +151,7 @@ export default function Match() {
     body = (
       <>
         <div
+          key={round}
           className="coll"
           style={{ width: sizes.box[0], height: sizes.box[1] }}
           data-testid="match-reveal"
@@ -179,6 +182,11 @@ export default function Match() {
         <p className="av6" style={{ fontSize: laptop ? 13 : 12 }}>
           <AvailabilityLine result={result} />
         </p>
+        {reduce ? null : (
+          <button type="button" className="replay" onClick={() => setRound((r) => r + 1)}>
+            Replay the reveal
+          </button>
+        )}
       </>
     );
   } else if (query.isError) {

@@ -186,9 +186,14 @@ test("sweep: every guest screen and state", async ({ page, context }, info) => {
   await revealMatch(page);
   await page.waitForTimeout(1500); // the reveal animation and the count-up
   await s.check("match", { allow: GUEST_401 });
+  await page.getByRole("button", { name: "Replay the reveal" }).click();
+  await expect(page.getByRole("img", { name: /^\d+% match$/ })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await s.check("match: reveal replayed", { allow: GUEST_401 });
 
   await page.goto("/matches");
   await s.check("matches: tonight", { allow: GUEST_401 });
+  await expect(page.getByRole("heading", { name: "Runners-up" })).toBeVisible();
   await page.getByRole("tab", { name: "Saved" }).click();
   await s.check("matches: saved (guest)", { allow: GUEST_401 });
 
@@ -217,6 +222,14 @@ test("sweep: every guest screen and state", async ({ page, context }, info) => {
   await page.goto("/");
   await s.check("landing (light)", { allow: GUEST_401 });
   await page.getByRole("button", { name: "Dark" }).count(); // no-op: theme stays light for the rest
+
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "How VibeSpace works" }).click();
+  await page.getByRole("button", { name: "Show the tutorial again" }).click();
+  await expect(page).toHaveURL(/\/swipe$/);
+  await expect(page.getByRole("dialog", { name: "How to swipe" })).toBeVisible();
+  await s.check("deck: tutorial shown again (light)", { allow: GUEST_401 });
+  await page.getByRole("button", { name: "Skip" }).click();
 
   await page.goto("/nope/nothing");
   await s.check("not found", { allow: GUEST_401 });

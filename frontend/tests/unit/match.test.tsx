@@ -52,6 +52,28 @@ describe("Match", () => {
     expect(await screen.findByText("deck")).toBeInTheDocument();
   });
 
+  it("does not offer Replay the reveal with reduced motion", async () => {
+    page();
+    await screen.findByRole("img", { name: "92% match" });
+    expect(screen.queryByRole("button", { name: "Replay the reveal" })).toBeNull();
+  });
+
+  it("Replay the reveal plays the circles and the count-up again", async () => {
+    media.delete(REDUCED_MOTION);
+    page();
+    const first = await screen.findByTestId("match-reveal");
+    await waitFor(() => expect(screen.getByRole("img", { name: "92% match" })).toHaveTextContent("92%"), {
+      timeout: 3000,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Replay the reveal" }));
+    const again = screen.getByTestId("match-reveal");
+    expect(again).not.toBe(first);
+    expect(screen.getByRole("img", { name: "92% match" })).toHaveTextContent("0%");
+    await waitFor(() => expect(screen.getByRole("img", { name: "92% match" })).toHaveTextContent("92%"), {
+      timeout: 3000,
+    });
+  });
+
   it("reuses tonight's match until there are new likes", async () => {
     useSession.setState({ match: { result: matchResult(5), moods: ["hyped", "inspired"], at: 1, likes: 0 } });
     const { api } = page();
