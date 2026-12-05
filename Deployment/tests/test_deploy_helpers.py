@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -197,3 +198,16 @@ def test_smoke_test_script_against_fake_files() -> None:
 def test_deploy_script_rejects_unknown_option() -> None:
     result = subprocess.run(["bash", str(DEPLOY_DIR / "deploy.sh"), "--nope"], capture_output=True, text=True)
     assert result.returncode == 2 and "unknown option" in result.stderr
+
+
+def test_production_concurrency_matches_staging() -> None:
+    """One page load of the app sends a burst of parallel requests: production takes as many per instance as staging.
+
+    At concurrency 10, two visitors could already start a second instance and wait for its cold start (Part 5b).
+    """
+    script = (DEPLOY_DIR / "deploy.sh").read_text()
+    staging = (DEPLOY_DIR.parents[1] / "infra" / "terraform" / "run_staging.tf").read_text()
+    production = int(re.search(r"--concurrency (\d+)", script).group(1))  # type: ignore[union-attr]
+    staged = int(re.search(r"max_instance_request_concurrency = (\d+)", staging).group(1))  # type: ignore[union-attr]
+    assert production == staged >= 40
+    assert "--min-instances 0 --max-instances 2" in script  # scales to zero: no cost when idle
