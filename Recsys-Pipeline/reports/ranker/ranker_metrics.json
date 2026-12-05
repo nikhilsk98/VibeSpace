@@ -1,0 +1,283 @@
+{
+  "model_type": "lightgbm_lambdarank",
+  "stage": "genome",
+  "params": {
+    "objective": "lambdarank",
+    "metric": "ndcg",
+    "eval_at": [
+      10
+    ],
+    "num_leaves": 28,
+    "learning_rate": 0.03585,
+    "min_data_in_leaf": 237,
+    "feature_fraction": 0.8653,
+    "bagging_fraction": 0.8649,
+    "bagging_freq": 1,
+    "lambdarank_truncation_level": 47,
+    "n_estimators": 600
+  },
+  "best_iteration": 129,
+  "metrics": {
+    "val_ndcg_at_10": 0.1724220844170675,
+    "val_map_at_10": 0.10508986597766225,
+    "val_recall_at_10": 0.24347216198689858,
+    "val_n_queries": 5081.0,
+    "test_ndcg_at_10": 0.16794761003509567,
+    "test_map_at_10": 0.10170029507617263,
+    "test_recall_at_10": 0.2391791248583253,
+    "test_n_queries": 24846.0
+  },
+  "comparison": {
+    "val": {
+      "ranker": {
+        "ndcg_at_10": 0.1724220844170675,
+        "map_at_10": 0.10508986597766225,
+        "recall_at_10": 0.24347216198689858,
+        "n_queries": 5081.0
+      },
+      "two_tower": {
+        "ndcg_at_10": 0.15460441009994955,
+        "map_at_10": 0.0919674726225274,
+        "recall_at_10": 0.22445637405950822,
+        "n_queries": 5081.0
+      },
+      "popularity": {
+        "ndcg_at_10": 0.10139667077581495,
+        "map_at_10": 0.057596418958947196,
+        "recall_at_10": 0.14826532364013326,
+        "n_queries": 5081.0
+      }
+    },
+    "test": {
+      "ranker": {
+        "ndcg_at_10": 0.16794761003509567,
+        "map_at_10": 0.10170029507617263,
+        "recall_at_10": 0.2391791248583253,
+        "n_queries": 24846.0
+      },
+      "two_tower": {
+        "ndcg_at_10": 0.1429966976803415,
+        "map_at_10": 0.0852185184723789,
+        "recall_at_10": 0.2077525007629816,
+        "n_queries": 24846.0
+      },
+      "popularity": {
+        "ndcg_at_10": 0.1044145334705522,
+        "map_at_10": 0.060285453651484834,
+        "recall_at_10": 0.15207571910196307,
+        "n_queries": 24846.0
+      }
+    }
+  },
+  "gates": {
+    "ndcg_at_10": 0.1724220844170675,
+    "two_tower_ndcg_at_10": 0.15460441009994955,
+    "ratio_vs_two_tower": 1.1152468697729843,
+    "required_ratio": 1.05,
+    "passed": true
+  },
+  "bias_gate": {
+    "passed": true,
+    "fairness": {
+      "groups": {
+        "history_group": {
+          "column": "history_group",
+          "groups": {
+            "heavy": {
+              "n": 1700.0,
+              "mean": 0.17339347504117353
+            },
+            "light": {
+              "n": 1611.0,
+              "mean": 0.19513716814197984
+            },
+            "medium": {
+              "n": 1770.0,
+              "mean": 0.15081453416745505
+            }
+          },
+          "compared": [
+            "light",
+            "heavy"
+          ],
+          "ratio": 0.8885722627429654,
+          "gated": true,
+          "passed": true
+        },
+        "language_group": {
+          "column": "language_group",
+          "groups": {
+            "english": {
+              "n": 4761.0,
+              "mean": 0.17366038360993677
+            },
+            "international": {
+              "n": 320.0,
+              "mean": 0.1539985142381594
+            }
+          },
+          "compared": [
+            "english",
+            "international"
+          ],
+          "ratio": 0.8867797654072882,
+          "gated": true,
+          "passed": true
+        }
+      },
+      "passed": true,
+      "min_ratio": 0.8
+    }
+  },
+  "bias_summary": {
+    "exposure": {
+      "long_tail_catalog_share": 0.7999414605590517,
+      "long_tail_top10_share": 0.012321877619446774,
+      "non_english_catalog_share": 0.17130103907507682,
+      "non_english_top10_share": 0.043235540653813916,
+      "distinct_movies_top10": 2193,
+      "long_tail_exposure_ratio": 0.015403474162766155,
+      "non_english_exposure_ratio": 0.2523950869607095
+    },
+    "mitigation": {
+      "needed": false,
+      "adopted_weight": null,
+      "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+      "trials": [
+        {
+          "weight": 0.0,
+          "ndcg_at_10": 0.1724220844170675,
+          "accuracy_loss": 0.0,
+          "fairness_passed": true,
+          "history_ratio": 0.8885722627429654,
+          "language_ratio": 0.8867797654072882,
+          "long_tail_top10_share": 0.012321877619446774,
+          "non_english_top10_share": 0.043235540653813916
+        },
+        {
+          "weight": 0.02,
+          "ndcg_at_10": 0.1723287754257068,
+          "accuracy_loss": 0.0005411661254193234,
+          "fairness_passed": true,
+          "history_ratio": 0.8873721553675986,
+          "language_ratio": 0.888916167542084,
+          "long_tail_top10_share": 0.012975691533948031,
+          "non_english_top10_share": 0.04343671416596815
+        },
+        {
+          "weight": 0.05,
+          "ndcg_at_10": 0.17212617687692475,
+          "accuracy_loss": 0.001716181202327749,
+          "fairness_passed": true,
+          "history_ratio": 0.8891968693996565,
+          "language_ratio": 0.8893571717521691,
+          "long_tail_top10_share": 0.013981559094719195,
+          "non_english_top10_share": 0.043654652137468566
+        },
+        {
+          "weight": 0.1,
+          "ndcg_at_10": 0.17153090327785644,
+          "accuracy_loss": 0.005168602051320748,
+          "fairness_passed": true,
+          "history_ratio": 0.8828231295067898,
+          "language_ratio": 0.8840880799072895,
+          "long_tail_top10_share": 0.01559094719195306,
+          "non_english_top10_share": 0.04388935456831517
+        }
+      ]
+    }
+  },
+  "gates_passed": true,
+  "gate_metric": "val_ndcg_at_10",
+  "query_sets": {
+    "train": {
+      "queries": 24035,
+      "rows": 2403500,
+      "queries_with_relevant": 20436,
+      "positive_rows": 76799
+    },
+    "val": {
+      "queries": 5965,
+      "rows": 596500,
+      "queries_with_relevant": 5081,
+      "positive_rows": 19073
+    },
+    "test": {
+      "queries": 30000,
+      "rows": 3000000,
+      "queries_with_relevant": 24846,
+      "positive_rows": 88901
+    }
+  },
+  "explainability": {
+    "top_gain": {
+      "two_tower_rank": 0.3343,
+      "two_tower_score": 0.108,
+      "movie_age": 0.0848,
+      "dna_dist_target": 0.0741,
+      "vote_average": 0.071,
+      "log_popularity": 0.0706,
+      "user_history_len": 0.045,
+      "genre_overlap": 0.0345
+    },
+    "top_shap": {
+      "two_tower_rank": 0.1925,
+      "dna_dist_target": 0.0734,
+      "movie_age": 0.0697,
+      "vote_average": 0.0669,
+      "log_popularity": 0.059,
+      "genre_overlap": 0.0381,
+      "user_history_len": 0.0348,
+      "two_tower_score": 0.0336
+    },
+    "shap_rows": 2000
+  },
+  "feature_columns": [
+    "two_tower_score",
+    "two_tower_rank",
+    "dna_dist_profile",
+    "dna_dist_target",
+    "dna_absdiff_energy",
+    "dna_absdiff_intensity",
+    "dna_absdiff_pace",
+    "dna_absdiff_humor",
+    "dna_absdiff_darkness",
+    "dna_absdiff_hopefulness",
+    "dna_absdiff_emotional_intensity",
+    "dna_absdiff_romance",
+    "dna_absdiff_suspense",
+    "dna_absdiff_complexity",
+    "dna_absdiff_realism",
+    "dna_absdiff_inspiration",
+    "plot_sim_profile",
+    "genre_overlap",
+    "language_match",
+    "year_gap",
+    "log_popularity",
+    "vote_average",
+    "movie_age",
+    "user_history_len",
+    "has_dna_labels"
+  ],
+  "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+  "data_version": {
+    "data_version_id": "bf96741de7350a05",
+    "ratings_dvc_md5": "9d63a5be2c367eac7addf17a1d383ac6.dir",
+    "genome_inputs_md5": {
+      "data/processed/movies_clean.parquet": "2a2e7097ef7c8ba4f429349ca9067706",
+      "data/processed/movie_dna_labels.parquet": "ac419d82fd6f60128b46da2580dbfaf5",
+      "data/processed/plot_embeddings.npy": "67727ce8bdcf92620cb8cdffbb5bfb06",
+      "data/processed/plot_embeddings_index.parquet": "aab2f99eb838a4abe623af59a8ffb2d6"
+    },
+    "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+    "catalog": "genome",
+    "dna_source": "labels",
+    "git_commit": "d961f2834e30075264231262c960c70f29ce4d6e",
+    "git_dirty": true
+  },
+  "two_tower_bundle": null,
+  "contract": "C3",
+  "owner": "VibeSpace team",
+  "intended_use": "re-rank ~200 retrieved candidates before the MMR diversity step",
+  "seconds": 77.2
+}
