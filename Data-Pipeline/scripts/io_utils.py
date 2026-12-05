@@ -93,13 +93,38 @@ def write_text(path: Path, text: str) -> Path:
     return write_bytes_atomic(Path(path), text.encode("utf-8"))
 
 
+def _same_parquet_file(new_path: Path, old_path: Path) -> bool:
+    """True when two Parquet files hold the same table (values, types and pandas metadata).
+
+    Parquet files embed a serialised Arrow schema whose byte layout differs between platforms and
+    library builds, so the same table written on macOS and on Linux can have different MD5s. Keeping
+    an existing file whose content is identical makes re-runs byte-stable on every platform, which
+    keeps ``dvc status`` clean and the ``dvc.lock`` hashes of unchanged outputs untouched.
+    """
+    if not old_path.is_file():
+        return False
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    try:
+        return bool(pq.read_table(new_path).equals(pq.read_table(old_path), check_metadata=True))
+    except (OSError, pa.ArrowException):
+        return False
+
+
 def write_parquet(path: Path, df: pd.DataFrame) -> Path:
-    """Atomically write a DataFrame to Parquet (index dropped)."""
+    """Atomically write a DataFrame to Parquet (index dropped).
+
+    An existing file with identical content is left untouched (see :func:`_same_parquet_file`).
+    """
     path = Path(path)
     fd, tmp = _atomic_target(path)
     os.close(fd)
     try:
         df.to_parquet(tmp, index=False)
+        if _same_parquet_file(Path(tmp), path):
+            os.remove(tmp)
+            return path
         os.chmod(tmp, FILE_MODE)
         os.replace(tmp, path)
     except BaseException:
@@ -118,8 +143,16 @@ def read_parquet(path: Path, columns: list[str] | None = None) -> pd.DataFrame:
 
 
 def save_numpy(path: Path, array: np.ndarray) -> Path:
-    """Atomically save a numpy array as ``.npy``."""
+    """Atomically save a numpy array as ``.npy``; an identical existing file is left untouched."""
     path = Path(path)
+    if path.is_file():
+        try:
+            existing = np.load(path, allow_pickle=False)
+        except (OSError, ValueError):
+            existing = None
+        if (existing is not None and existing.dtype == array.dtype and existing.shape == array.shape
+                and np.array_equal(existing, array)):
+            return path
     fd, tmp = _atomic_target(path)
     try:
         with os.fdopen(fd, "wb") as fh:

@@ -17,6 +17,7 @@ from scripts.exceptions import ConfigError
 PIPELINE_ROOT = Path(__file__).resolve().parents[1]
 
 TMDB_STAGES = ("genome", "rest", "all")
+CATALOGS = ("genome", "full")
 
 MOVIELENS_URL = "https://files.grouplens.org/datasets/movielens/ml-25m.zip"
 MOVIELENS_MD5_URL = "https://files.grouplens.org/datasets/movielens/ml-25m.zip.md5"
@@ -98,6 +99,8 @@ class PipelineConfig:
     tmdb_max_retries: int = 5
     tmdb_backoff_base: float = 1.0
     tmdb_max_failure_rate: float = 0.05
+
+    catalog: str = "genome"
 
     sample_size: int | None = None
     random_seed: int = 42
@@ -192,6 +195,31 @@ class PipelineConfig:
         return self.data_dir / "cache"
 
     @property
+    def tmdb_catalog_cache_dir(self) -> Path:
+        """TMDB response cache of the full-catalog (``rest``) movies, kept apart from the genome cache."""
+        return self.raw_dir / "tmdb_catalog" / "movies"
+
+    @property
+    def catalog_interim_dir(self) -> Path:
+        """Intermediate files of the full-catalog build (selection, fetch summary)."""
+        return self.interim_dir / "catalog_full"
+
+    @property
+    def catalog_processed_dir(self) -> Path:
+        """Full-catalog outputs (catalog table, plot embeddings, index)."""
+        return self.processed_dir / "catalog_full"
+
+    @property
+    def catalog_metrics_dir(self) -> Path:
+        """Validation, statistics, anomalies and bias metrics of the full catalog."""
+        return self.metrics_dir / "catalog_full"
+
+    @property
+    def builds_full_catalog(self) -> bool:
+        """True when the full-catalog steps should run (``catalog=full``)."""
+        return self.catalog == "full"
+
+    @property
     def run_reports_dir(self) -> Path:
         """Where this run writes its reports: sample runs use ``reports/sample/`` (git-ignored)."""
         return self.reports_dir / "sample" if self.sample_size else self.reports_dir
@@ -223,6 +251,8 @@ class PipelineConfig:
         """Check value ranges and return ``self`` so calls can be chained."""
         if self.tmdb_stage not in TMDB_STAGES:
             raise ConfigError(f"TMDB_STAGE must be one of {TMDB_STAGES}, got {self.tmdb_stage!r}")
+        if self.catalog not in CATALOGS:
+            raise ConfigError(f"CATALOG must be one of {CATALOGS}, got {self.catalog!r}")
         if self.tmdb_max_workers < 1:
             raise ConfigError("TMDB_MAX_WORKERS must be >= 1")
         if self.tmdb_rate_limit <= 0:
@@ -262,6 +292,7 @@ def load_config(**overrides: Any) -> PipelineConfig:
         tmdb_timeout=_env_float("TMDB_TIMEOUT", 10.0),
         tmdb_max_retries=_env_int("TMDB_MAX_RETRIES", 5) or 5,
         tmdb_max_failure_rate=_env_float("TMDB_MAX_FAILURE_RATE", 0.05),
+        catalog=_env_str("CATALOG", "genome") or "genome",
         sample_size=_env_int("SAMPLE_SIZE", None),
         random_seed=_env_int("RANDOM_SEED", 42) or 42,
         use_cache=_env_bool("USE_CACHE", True),
