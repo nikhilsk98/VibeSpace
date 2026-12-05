@@ -87,16 +87,16 @@ stages:
       nfiles: 9
     - path: scripts/gx_suites.py
       hash: md5
-      md5: 49bb95d9aa6cff37a7edc2e1b2697c6e
-      size: 4803
+      md5: 58a81010af063c62e7ea9dd84a11d252
+      size: 5774
     - path: scripts/validate.py
       hash: md5
-      md5: 4cefdcf76f87aefdaa4585dcb653eb58
-      size: 8430
+      md5: 74fac53c31fa297b47a132b7b75c8cd4
+      size: 9860
     outs:
     - path: data/metrics/validation_raw.json
       hash: md5
-      md5: bdb06155cdd22afcf1b9a7ce20857231
+      md5: 4d98310ebd61562d0eef66bcd4235556
       size: 9398
   join_ids:
     cmd: python -m scripts.run_pipeline join_ids
@@ -111,7 +111,7 @@ stages:
       size: 167748
     - path: data/metrics/validation_raw.json
       hash: md5
-      md5: bdb06155cdd22afcf1b9a7ce20857231
+      md5: 4d98310ebd61562d0eef66bcd4235556
       size: 9398
     - path: data/raw/movielens
       hash: md5
@@ -246,24 +246,24 @@ stages:
       size: 737123
     - path: scripts/gx_suites.py
       hash: md5
-      md5: 49bb95d9aa6cff37a7edc2e1b2697c6e
-      size: 4803
+      md5: 58a81010af063c62e7ea9dd84a11d252
+      size: 5774
     - path: scripts/validate.py
       hash: md5
-      md5: 4cefdcf76f87aefdaa4585dcb653eb58
-      size: 8430
+      md5: 74fac53c31fa297b47a132b7b75c8cd4
+      size: 9860
     outs:
     - path: data/metrics/validation_processed.json
       hash: md5
-      md5: 29a91cc8a25a23c8efc4ef5793eaa04a
-      size: 19016
+      md5: fb8aa3ecd60e640bb56a756776d14cfd
+      size: 29508
   generate_stats:
     cmd: python -m scripts.run_pipeline generate_stats
     deps:
     - path: data/metrics/validation_processed.json
       hash: md5
-      md5: 29a91cc8a25a23c8efc4ef5793eaa04a
-      size: 19016
+      md5: fb8aa3ecd60e640bb56a756776d14cfd
+      size: 29508
     - path: data/processed/movie_dna_labels.parquet
       hash: md5
       md5: ac419d82fd6f60128b46da2580dbfaf5
@@ -283,20 +283,20 @@ stages:
     outs:
     - path: data/metrics/stats
       hash: md5
-      md5: 5b97514ecd557516911ad5533e286eee.dir
-      size: 345301
-      nfiles: 12
+      md5: 0268b429cd5aa74d5b418226d1574b1d.dir
+      size: 374447
+      nfiles: 13
     - path: data/metrics/stats_current.json
       hash: md5
-      md5: c9c768167ba994df39299691a4f22791
-      size: 29252
+      md5: 809816ed4bd7a121c876191bf4d762ba
+      size: 29199
   detect_anomalies:
     cmd: python -m scripts.run_pipeline detect_anomalies
     deps:
     - path: data/metrics/stats_current.json
       hash: md5
-      md5: c9c768167ba994df39299691a4f22791
-      size: 29252
+      md5: 809816ed4bd7a121c876191bf4d762ba
+      size: 29199
     - path: data/processed/movies_clean.parquet
       hash: md5
       md5: 2a2e7097ef7c8ba4f429349ca9067706
@@ -312,20 +312,20 @@ stages:
     outs:
     - path: data/metrics/anomalies
       hash: md5
-      md5: a61c50580655126309e7fdfe2568d4e0.dir
-      size: 6414
-      nfiles: 8
+      md5: b7878e5dc9cefc35a9df054195a8f9c5.dir
+      size: 7523
+      nfiles: 9
     - path: data/metrics/anomalies_current.json
       hash: md5
-      md5: 256899a7f6c2a713296eae048f171155
-      size: 1100
+      md5: 132dca0b56ed32e6953a0df871bd9c29
+      size: 1109
   bias_slicing:
     cmd: python -m scripts.run_pipeline bias_slicing
     deps:
     - path: data/metrics/validation_processed.json
       hash: md5
-      md5: 29a91cc8a25a23c8efc4ef5793eaa04a
-      size: 19016
+      md5: fb8aa3ecd60e640bb56a756776d14cfd
+      size: 29508
     - path: data/processed/movie_dna_labels.parquet
       hash: md5
       md5: ac419d82fd6f60128b46da2580dbfaf5
@@ -349,10 +349,10 @@ stages:
     outs:
     - path: data/metrics/bias
       hash: md5
-      md5: 8997a511afb88d8efc4c60a99c5c1e02.dir
+      md5: 65103fcb8f3658de444862d148e77f64.dir
       size: 9311
       nfiles: 1
     - path: reports/bias_report.md
       hash: md5
-      md5: 0c3b76903cff344f2ed7fe965c937ae4
+      md5: afa372106e760e2ba40b03dd8982475c
       size: 9183
