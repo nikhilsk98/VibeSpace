@@ -1,0 +1,2 @@
+# Load test (loadtest/locustfile.py); kept apart from the test requirements (gevent is large).
+locust==2.48.0

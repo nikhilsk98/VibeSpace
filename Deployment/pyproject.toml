@@ -13,8 +13,8 @@ authors = [{ name = "VibeSpace team" }]
 include = ["app*", "monitoring*", "scripts*", "deploy*"]
 
 [tool.coverage.run]
-source = ["app", "monitoring", "scripts", "deploy"]
-omit = ["app/__main__.py"]
+source = ["app", "monitoring", "scripts", "deploy", "loadtest"]
+omit = ["app/__main__.py", "loadtest/locustfile.py"]
 branch = false
 
 [tool.coverage.report]
