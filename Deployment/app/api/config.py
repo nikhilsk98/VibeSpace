@@ -1,0 +1,115 @@
+"""Settings of the public /api layer: ``configs/api.yaml`` plus environment overrides.
+
+=======================  ==========================================================================
+``OMDB_API_KEY``         OMDb key for IMDb ratings (Secret Manager ``vibespace-omdb-key``); optional
+``TMDB_API_KEY``         TMDB key (Secret Manager ``vibespace-tmdb-key``); used by the provider refresh
+``PUBLIC_BASE_URL``      base of share links (default: the request's own URL)
+``FRONTEND_DIST``        folder of the built frontend (default ``<repo>/frontend/dist``, ``/app/frontend`` in the image)
+=======================  ==========================================================================
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from app.api.scoring import MatchCalibration
+
+DEPLOYMENT_DIR = Path(__file__).resolve().parents[2]
+
+
+@dataclass(frozen=True)
+class DeckTier:
+    """One widening step of the deck."""
+
+    playable_only: bool
+    min_votes: int
+
+
+DEFAULT_TIERS = (DeckTier(True, 50), DeckTier(False, 50), DeckTier(False, 10), DeckTier(False, 0))
+
+
+@dataclass
+class ApiSettings:
+    """Resolved settings."""
+
+    mood_mapping_file: Path
+    providers_file: Path
+    image_base_url: str = "https://image.tmdb.org/t/p"
+    poster_card: str = "w342"
+    poster_details: str = "w500"
+    backdrop: str = "w780"
+    cast: str = "w185"
+    tiers: list[DeckTier] = field(default_factory=lambda: list(DEFAULT_TIERS))
+    candidate_factor: int = 3
+    memory_candidates: int = 400
+    services_boost: float = 0.15
+    superlike_bonus: float = 0.03
+    calibration: MatchCalibration = field(default_factory=MatchCalibration)
+    runners_up: int = 3
+    more_like_this: int = 4
+    similar_default: int = 8
+    details_refresh_seconds: float = 600.0
+    landing_posters: int = 45
+    rate_limit_anonymous: str = "240/minute"
+    rate_limit_authenticated: str = "480/minute"
+    rate_limit_events: str = "600/minute"
+    share_token_bytes: int = 9
+    omdb_api_key: str | None = field(default=None, repr=False)
+    public_base_url: str | None = None
+    frontend_dist: Path = DEPLOYMENT_DIR.parent / "frontend" / "dist"
+
+    def image(self, size: str, path: str | None) -> str | None:
+        """TMDB image URL of ``path`` at ``size`` (None without a path)."""
+        return f"{self.image_base_url}/{size}{path}" if path else None
+
+
+def load_api_settings(env: dict[str, str] | None = None, config_file: Path | None = None) -> ApiSettings:
+    """Read ``configs/api.yaml`` and apply the environment."""
+    env = dict(os.environ if env is None else env)
+    config_dir = Path(env.get("VIBESPACE_CONFIG_DIR") or DEPLOYMENT_DIR / "configs")
+    path = config_file or config_dir / "api.yaml"
+    if not path.is_file():
+        path = DEPLOYMENT_DIR / "configs" / "api.yaml"
+    raw: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    base = path.parent
+    images = raw.get("images") or {}
+    deck = raw.get("deck") or {}
+    match = raw.get("match") or {}
+    details = raw.get("details") or {}
+    limits = raw.get("rate_limits") or {}
+    tiers = [DeckTier(bool(t.get("playable_only")), int(t.get("min_votes", 0))) for t in deck.get("tiers") or []]
+    dist = env.get("FRONTEND_DIST")
+    return ApiSettings(
+        mood_mapping_file=base / str(raw.get("mood_mapping", "mood_mapping_ui.yaml")),
+        providers_file=base / str(raw.get("providers", "providers_us.yaml")),
+        image_base_url=str(images.get("base_url", "https://image.tmdb.org/t/p")).rstrip("/"),
+        poster_card=str(images.get("poster_card", "w342")),
+        poster_details=str(images.get("poster_details", "w500")),
+        backdrop=str(images.get("backdrop", "w780")),
+        cast=str(images.get("cast", "w185")),
+        tiers=tiers or list(DEFAULT_TIERS),
+        candidate_factor=int(deck.get("candidate_factor", 3)),
+        memory_candidates=int(deck.get("memory_candidates", 400)),
+        services_boost=float(deck.get("services_boost", 0.15)),
+        superlike_bonus=float(deck.get("superlike_bonus", 0.03)),
+        calibration=MatchCalibration(
+            float(match.get("lo", 0.70)), float(match.get("hi", 0.97)), float(match.get("gamma", 0.6))
+        ),
+        runners_up=int(match.get("runners_up", 3)),
+        more_like_this=int(details.get("more_like_this", 4)),
+        similar_default=int(details.get("similar_default", 8)),
+        details_refresh_seconds=float(details.get("refresh_seconds", 600)),
+        landing_posters=int((raw.get("landing") or {}).get("posters", 45)),
+        rate_limit_anonymous=str(limits.get("anonymous", "240/minute")),
+        rate_limit_authenticated=str(limits.get("authenticated", "480/minute")),
+        rate_limit_events=str(limits.get("events", "600/minute")),
+        share_token_bytes=int((raw.get("share") or {}).get("token_bytes", 9)),
+        omdb_api_key=env.get("OMDB_API_KEY") or None,
+        public_base_url=(env.get("PUBLIC_BASE_URL") or "").rstrip("/") or None,
+        frontend_dist=Path(dist) if dist else DEPLOYMENT_DIR.parent / "frontend" / "dist",
+    )

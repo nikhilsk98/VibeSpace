@@ -29,7 +29,7 @@ def test_defaults_come_from_yaml() -> None:
     assert s.rate_limit_authenticated == "60/minute" and s.rate_limit_anonymous == "20/minute"
     assert s.rates.like == 0.3 and s.rates.love == 0.5 and s.rates.skip == 0.15 and s.rates.history_prior == 5
     assert s.mmr_lambda == 0.7 and s.session_ttl_seconds == 24 * 3600 and s.fairness_penalty == 0.5
-    assert "https://vibespace-web.web.app" in s.cors_allow_origins and s.test_uid_prefixes == ["smoke-", "loadtest-"]
+    assert s.cors_allow_origins == ["http://localhost:5173"] and s.test_uid_prefixes == ["smoke-", "loadtest-"]
 
 
 def test_environment_overrides() -> None:

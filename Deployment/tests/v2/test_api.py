@@ -383,8 +383,11 @@ def test_request_logs_use_route_templates_and_swipe_events_have_no_user(api: Tes
     assert "/v2/sessions/{session_id}/swipes" in {r["endpoint"] for r in requests}
     swipe = next(line for line in lines if line.get("event") == "swipe")
     assert swipe["action"] == "like" and swipe["kind"] == "solo" and swipe["mood"] == "cozy"
+    # monitoring contract (app/events.py): session id, mood, feeling, versions; the user only as a hash
+    assert swipe["session_id"] == sid and swipe["liked"] is True  # feeling is omitted when null
+    assert {"retriever", "retriever_version", "ranker", "ranker_version", "model_version"} <= set(swipe)
     text = json.dumps(swipe)
-    assert "alice" not in text.lower() and sid not in text
+    assert "alice" not in text.lower() and len(swipe["user"]) == 16
 
 
 def test_rate_limits(v2_log: io.StringIO) -> None:
@@ -450,14 +453,13 @@ def test_rate_limit_storage_runs_off_the_event_loop(v2_log: io.StringIO, monkeyp
 def test_cors_allowlist(api: TestClient) -> None:
     allowed = api.options(
         "/v2/sessions",
-        headers={"Origin": "https://vibespace-web.web.app", "Access-Control-Request-Method": "POST"},
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"},
     )
     assert allowed.status_code == 200
-    assert allowed.headers["access-control-allow-origin"] == "https://vibespace-web.web.app"
-    denied = api.options(
-        "/v2/sessions", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}
-    )
-    assert "access-control-allow-origin" not in denied.headers
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    for origin in ("https://evil.example", "https://vibespace-web.web.app", "https://vibespace-app.web.app"):
+        denied = api.options("/v2/sessions", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert "access-control-allow-origin" not in denied.headers
     res = api.get("/v2/moods", headers={"Origin": "http://localhost:5173"})
     assert "X-Request-ID" in res.headers["access-control-expose-headers"]
 

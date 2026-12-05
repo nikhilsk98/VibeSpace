@@ -20,6 +20,7 @@ from typing import Any
 
 import numpy as np
 
+from app.events import user_hash
 from app.logging_utils import JsonLogger
 from app.recommend import MoodMapping, UnknownMoodError, load_mood_mapping
 from app.v2.auth import AuthUser, TokenVerifier
@@ -84,6 +85,7 @@ class V2Services:
     retrievers: list[tuple[Retriever, int]]
     ranker: Ranker
     plugins: dict[str, str] = field(default_factory=dict)
+    versions: dict[str, str | None] = field(default_factory=dict)  # model versions for the swipe log (C2/C3)
     log: JsonLogger | None = None
     poster_base_url: str = "https://image.tmdb.org/t/p/w342"
     trailer_base_url: str = "https://www.youtube.com/watch?v="
@@ -148,6 +150,17 @@ class V2Services:
     def _emit(self, message: str, **fields: Any) -> None:
         if self.log is not None:
             self.log.emit("INFO", message, **fields)
+
+    def _swipe_fields(self, rec: Recommendation) -> dict[str, Any]:
+        """Retriever / ranker / model versions on every swipe line (monitoring and the quality check read them)."""
+        return {
+            "retriever": ",".join(rec.retrievers),
+            "retriever_version": self.versions.get("two_tower") or "none",
+            "ranker": rec.ranker,
+            "ranker_version": self.versions.get("ranker") or "none",
+            "model_version": self.versions.get("catalog_dna") or "none",
+            "catalog_version": rec.catalog_version,
+        }
 
     def _k(self, k: int | None) -> int:
         return max(1, min(int(k or self.settings.default_k), self.settings.max_k))
@@ -417,12 +430,17 @@ class V2Services:
             "swipe",
             event="swipe",
             kind="solo",
+            session_id=state.session_id,
+            user=user_hash(str(user.id)),
             movie_id=movie_id,
             action=action,
+            liked=action in ("like", "love"),
             mood=state.mood,
+            feeling=state.current_mood,
             position=len(state.seen),
             replayed=replayed,
             timings_ms=rec.timings_ms,
+            **self._swipe_fields(rec),
         )
         return {
             "session_id": state.session_id,
@@ -604,7 +622,20 @@ class V2Services:
         member = self._member(room, user)
         rec = await self._room_cards(room, member, self._k(k))
         self._emit(
-            "swipe", event="swipe", kind="room", movie_id=movie_id, action=action, mood=room.mood, replayed=replayed
+            "swipe",
+            event="swipe",
+            kind="room",
+            session_id=room.room_id,
+            room_id=room.room_id,
+            user=user_hash(str(user.id)),
+            movie_id=movie_id,
+            action=action,
+            liked=action in ("like", "love"),
+            mood=room.mood,
+            feeling=room.current_mood,
+            position=len(member.seen),
+            replayed=replayed,
+            **self._swipe_fields(rec),
         )
         out = self._room_out(room, user, rec)
         out["swipe"] = {

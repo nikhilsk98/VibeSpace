@@ -1,0 +1,6 @@
+# Per-movie trailer start (seconds), for trailers that open with a long studio intro or a black screen.
+# Read by scripts/load_details.py (movie_details.trailer_start_seconds); every other trailer starts at 0.
+# Keys are VibeSpace movie ids (contract C1 movieId); applies only while the chosen trailer key is the one noted.
+#   <movie_id>: {seconds: <int>, key: <youtube key>, note: <why>}
+version: 1
+starts: {}

@@ -1,0 +1,39 @@
+# Public /api layer (the app). Environment overrides are listed in app/api/config.py.
+mood_mapping: mood_mapping_ui.yaml
+providers: providers_us.yaml
+images:
+  base_url: https://image.tmdb.org/t/p
+  poster_card: w342
+  poster_details: w500
+  backdrop: w780
+  cast: w185
+deck:
+  # Tiers widen the pool until the deck has enough cards ("never-ending deck"): movies with a playable trailer
+  # and at least min_votes votes first, then any eligible movie, then fewer votes.
+  tiers:
+    - {playable_only: true, min_votes: 50}
+    - {playable_only: false, min_votes: 50}
+    - {playable_only: false, min_votes: 10}
+    - {playable_only: false, min_votes: 0}
+  candidate_factor: 3        # ask the pipeline for count x this, then boost and cut
+  memory_candidates: 400     # in-memory DNA neighbours added to the candidates of every tier
+  services_boost: 0.15       # added to the ranker's relevance (0-1) when the movie streams on a user service
+  superlike_bonus: 0.03      # match pick: super likes win close calls
+match:
+  # match % = 100 * clip((score - lo) / (hi - lo), 0, 1) ** gamma; calibrated by scripts/calibrate_match.py
+  lo: 0.70
+  hi: 0.97
+  gamma: 0.6
+  runners_up: 3
+details:
+  more_like_this: 4
+  similar_default: 8
+  refresh_seconds: 600
+landing:
+  posters: 45
+rate_limits:
+  anonymous: 240/minute
+  authenticated: 480/minute
+  events: 600/minute
+share:
+  token_bytes: 9
