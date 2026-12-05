@@ -2538,3 +2538,59 @@ a.pin {
   background: var(--pass);
   box-shadow: none;
 }
+
+/* sign-in link finish and not-found pages */
+.finish-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 40px;
+}
+.finish-body > div,
+.finish-body > form {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+.finish-body .h {
+  font-size: 26px;
+  margin: 0;
+}
+.finish-body p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted-text);
+  line-height: 1.5;
+}
+.finish-wait {
+  align-items: center;
+}
+.nf-code {
+  font-size: 64px !important;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  color: var(--main) !important;
+  line-height: 1 !important;
+}
+.spin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  border-top-color: var(--main);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 3s;
+  }
+}
