@@ -27,9 +27,11 @@ from typing import Any
 import pandas as pd
 
 from vibespace_model import tracking
+from vibespace_model.calibration import DimensionCalibrator
 from vibespace_model.config import ModelConfig
 from vibespace_model.errors import ConfigError, SplitError
 from vibespace_model.evaluate import plot_per_dimension, write_json
+from vibespace_model.models import DnaModel
 from vibespace_model.promote import (
     Evaluation,
     baseline_val_overall,
@@ -102,6 +104,26 @@ def prepare_ci(cfg: ModelConfig, skip_hash_check: bool) -> Prepared:
     return prep
 
 
+def attach_calibrator(cfg: ModelConfig, model: DnaModel, prep: Prepared) -> dict[str, Any]:
+    """Fit the per-dimension calibrator on validation predictions when ``calibration.enabled`` is true."""
+    if not cfg.calibration.get("enabled"):
+        return {"enabled": False}
+    raw_val = model.predict(prep.X["val"], calibrated=False)
+    model.calibrator = DimensionCalibrator.fit(raw_val, prep.Y["val"], cfg.targets, cfg.calibration)
+    return {"enabled": True, "method": model.calibrator.method, "fitted_on": "validation predictions"}
+
+
+def encoder_card(cfg: ModelConfig) -> dict[str, Any]:
+    """Plot encoder the bundle expects (frozen ``all-MiniLM-L6-v2`` unless a fine-tune was adopted)."""
+    enc = cfg.encoder
+    return {
+        "name": enc.get("name", "sentence-transformers/all-MiniLM-L6-v2"),
+        "version": enc.get("version"),
+        "finetuned": bool(enc.get("finetuned", False)),
+        "artifact": enc.get("artifact"),
+    }
+
+
 def _evaluation(cfg: ModelConfig, prep: Prepared, out: Path) -> Evaluation:
     return evaluate_bundle_dir(cfg, prep, out / "bundle", "ci-candidate", baseline_val_overall(cfg, prep))
 
@@ -115,6 +137,7 @@ def step_train(cfg: ModelConfig, args: argparse.Namespace, out: Path, state: dic
     family, params = ci_family_and_params(cfg, Path(args.tuned_params) if args.tuned_params else None)
     prep = prepare_ci(cfg, args.skip_hash_check)
     model, seconds = fit_model(family, params, prep, cfg.random_seed)
+    calibration = attach_calibrator(cfg, model, prep)
     tracking.setup_tracking(cfg)
     tags = tracking.session_tags(cfg, prep.dataset.data_version, prep.split.split_hash, "ci")
     with tracking.run("ci-train", tags=tags) as active:
@@ -127,7 +150,12 @@ def step_train(cfg: ModelConfig, args: argparse.Namespace, out: Path, state: dic
             metrics={},
             gate_cfg=cfg.gate,
             validation_gate_result=GateResult("validation", False, ["not evaluated yet"]),
-            extra={"targets": cfg.targets, "ci_family": family},
+            extra={
+                "targets": cfg.targets,
+                "ci_family": family,
+                "calibration": calibration,
+                "encoder": encoder_card(cfg),
+            },
         )
         bundle = save_bundle(out / "bundle", model, prep.builder, card)
         evaluation = _evaluation(cfg, prep, out)
@@ -216,7 +244,9 @@ def step_promote(cfg: ModelConfig, args: argparse.Namespace, out: Path, state: d
             _mark(state, "promote", "blocked", started, reason=f"{gate} has not passed")
             state["event"] = "validation_failed" if gate == "validation_gate" else "bias_failed"
             return EXIT_VALIDATION if gate == "validation_gate" else EXIT_BIAS
-    registry = build_registry(cfg, dry_run=args.dry_run)
+    registry = build_registry(
+        cfg, dry_run=args.dry_run, champion_source=getattr(args, "champion_source", None)
+    )
     reg = state.get("registration") or {}
     extra = {
         "mlflow_run_id": reg.get("run_id"),

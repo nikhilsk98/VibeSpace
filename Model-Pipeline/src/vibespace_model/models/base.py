@@ -10,6 +10,8 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from vibespace_model.calibration import CALIBRATOR_FILE, DimensionCalibrator
+
 EpochCallback = Callable[[int, float], None]
 PARAMS_FILE = "params.json"
 
@@ -24,6 +26,8 @@ class DnaModel(ABC):
         self.seed = int(seed)
         self.n_outputs: int | None = None
         self.fit_info: dict[str, Any] = {}
+        # optional per-dimension calibration (v1.1), applied after clipping; None keeps v1.0 behaviour
+        self.calibrator: DimensionCalibrator | None = None
 
     @abstractmethod
     def fit(
@@ -49,11 +53,17 @@ class DnaModel(ABC):
     def _load_weights(self, directory: Path) -> None:
         """Read weights written by :meth:`_save_weights`."""
 
-    def predict(self, X: np.ndarray) -> np.ndarray:
-        """Predictions clipped to [0, 1]."""
+    def predict(self, X: np.ndarray, calibrated: bool = True) -> np.ndarray:
+        """Predictions clipped to [0, 1]; calibrated when the model carries a calibrator.
+
+        ``calibrated=False`` returns the raw model output (used to fit a calibrator on validation rows).
+        """
         if self.n_outputs is None:
             raise RuntimeError(f"{self.name} model used before fit")
-        return np.clip(self._predict_raw(np.asarray(X, dtype=np.float32)), 0.0, 1.0)
+        scores = np.clip(self._predict_raw(np.asarray(X, dtype=np.float32)), 0.0, 1.0)
+        if calibrated and self.calibrator is not None:
+            return self.calibrator.transform(scores)
+        return scores
 
     def get_params(self) -> dict[str, Any]:
         """Hyperparameters (and the seed) of this model."""
@@ -69,6 +79,12 @@ class DnaModel(ABC):
             "n_outputs": self.n_outputs,
             "fit_info": self.fit_info,
         }
+        if self.calibrator is not None:
+            meta["calibrator"] = {
+                "file": CALIBRATOR_FILE,
+                "method": self.calibrator.method,
+                "sha256": self.calibrator.save(directory / CALIBRATOR_FILE),
+            }
         (directory / PARAMS_FILE).write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8")
         self._save_weights(directory)
 
@@ -80,6 +96,9 @@ class DnaModel(ABC):
         model.n_outputs = meta["n_outputs"]
         model.fit_info = meta.get("fit_info", {})
         model._load_weights(directory)
+        info = meta.get("calibrator")
+        if info:  # bundles saved before v1.1 have no calibrator and load unchanged
+            model.calibrator = DimensionCalibrator.load(directory / info["file"], info.get("sha256"))
         return model
 
     @staticmethod
