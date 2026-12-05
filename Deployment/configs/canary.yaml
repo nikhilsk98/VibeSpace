@@ -1,0 +1,28 @@
+# Canary rollout (deploy/canary.py), run by deploy.sh step 8 after the smoke test passed.
+# Traffic moves to the new revision in steps; at every step the candidate is watched and compared with the
+# stable revision. Any breach rolls traffic back to the stable revision (100%) and the deploy exits 3, which
+# makes deploy.yml open a "Canary rolled back" issue.
+# Environment overrides: CANARY_STEPS="10,50,100", CANARY_WATCH_SECONDS, CANARY_PROBE_INTERVAL_SECONDS.
+steps: [10, 50, 100]          # candidate traffic percent per step; the last step must be 100
+watch_seconds: 600            # watch window per step before moving on (the last step is promoted at once)
+probe_interval_seconds: 5     # pause between probe rounds on the candidate tag URL
+simulation_header: canary     # X-VibeSpace-Simulation value; monitoring.yaml excludes it from drift data
+
+# Probes sent to the candidate tag URL during every watch window (they keep the signal alive at low traffic).
+probes:
+  - {method: GET, path: /health}
+  - {method: GET, path: /moods}
+  - {method: POST, path: /recommend, body: {mood: cozy, k: 5}}
+
+thresholds:
+  min_requests: 20            # fewer candidate requests than this in a window: the window is not judged on rates
+  max_error_rate: 0.05        # candidate 5xx share above 5% is a breach
+  max_error_rate_over_stable: 0.02   # ... or more than stable + 2 points (when stable has enough requests)
+  max_p95_ms: 3000            # candidate p95 latency above 3 s is a breach
+  max_p95_ratio: 1.5          # ... or above 1.5 x stable p95 (Cloud Monitoring signal only)
+
+# Cloud Monitoring per-revision signals (request_count by response class, request_latencies p95).
+# Needs roles/monitoring.viewer; without it the canary degrades to the probe signal and says so.
+monitoring:
+  enabled: true
+  alignment_seconds: 60

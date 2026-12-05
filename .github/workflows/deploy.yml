@@ -5,8 +5,10 @@
 #   - push to main touching Deployment/** (code, configs, Dockerfile; not docs) -> deploy
 #   - manual run (workflow_dispatch) -> deploy if the champion changed, or always with force: true
 # Steps: lint + offline tests (job test) -> Workload Identity login -> Deployment/deploy/deploy.sh
-# --builder docker (pull champion, DVC data, buildx image, new revision with no traffic + tag, smoke test, 100% traffic or keep the previous revision)
+# --builder docker (pull champion, DVC data, buildx image, new revision with no traffic + tag, smoke test,
+# canary 10% -> 50% -> 100% with automatic rollback (deploy/canary.py, configs/canary.yaml))
 # -> job summary -> GitHub issue "New model deployed: <version>" / "Deployment rolled back: <reason>"
+# / "Canary rolled back: <reason>"
 # -> optional Slack message (only when the SLACK_WEBHOOK_URL secret exists).
 # Under `act` (local runs) every Google Cloud step is skipped and a dry-run path checks the helpers instead.
 name: deploy
@@ -55,10 +57,10 @@ jobs:
         working-directory: Deployment
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
@@ -87,7 +89,7 @@ jobs:
     needs: test
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 80 # build ~20 min + canary watch 2 x 10 min
     defaults:
       run:
         shell: bash
@@ -97,12 +99,15 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+
+      - name: Install the canary dependency (PyYAML)
+        run: python -m pip install "pyyaml==6.0.3"
 
       - name: Choose mode
         env:
@@ -122,18 +127,18 @@ jobs:
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
         if: ${{ !env.ACT }}
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up gcloud
         if: ${{ !env.ACT }}
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       - name: Set up Docker Buildx
         if: ${{ !env.ACT }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Deploy (deploy.sh)
         id: deploy
@@ -156,6 +161,11 @@ jobs:
           python3 deploy/helpers.py record --file deploy/last_deploy.json --status dry_run \
             --version act-dry-run --reason "local act run" > /dev/null
           bash -n deploy/deploy.sh deploy/smoke_test.sh deploy/stage_context.sh
+          python3 -c "import sys; sys.path.insert(0, '.'); from deploy.canary import load_config; print(load_config().steps)"
+          python3 deploy/helpers.py record --file build/canary_dry.json --status canary_rolled_back \
+            --version act-dry-run --reason "act canary drill" > /dev/null
+          python3 monitoring/notify.py --event auto --deploy-status build/canary_dry.json --out build/notify-canary
+          grep -q "^Canary rolled back: act canary drill" build/notify-canary/title.txt
           echo "Would run: bash deploy/deploy.sh ${DEPLOY_ARGS}"
 
       - name: Job summary
@@ -173,7 +183,7 @@ jobs:
             --run-url "${RUN_URL}" --out notify-out
           echo "event=$(cat notify-out/event.txt)" >> "$GITHUB_OUTPUT"
 
-      - name: Open a GitHub issue (deployed / rolled back / failed)
+      - name: Open a GitHub issue (deployed / rolled back / canary rolled back / failed)
         if: ${{ always() && !env.ACT && steps.notify.outputs.event != 'none' && steps.notify.outputs.event != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -192,13 +202,14 @@ jobs:
             --run-url "${RUN_URL}" --out notify-out --slack
 
       - name: Upload deployment status
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: ${{ always() && !env.ACT }} # act's artifact server does not speak the v7 protocol
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deploy-${{ github.run_id }}
           path: |
             Deployment/deploy/last_deploy.json
             Deployment/build/smoke_result.json
+            Deployment/build/canary_result.json
             Deployment/notify-out/
           if-no-files-found: warn
           retention-days: 30
