@@ -264,6 +264,11 @@ copies) through a recsys view (`vibespace_recsys.registry`):
   genome-stage files, `ci-run` (data prep → tuned training, no Optuna → gates → bias → promote or keep),
   job summary, run outputs as an artifact, and a GitHub issue with the headline. Under `act`, the GCP steps
   are skipped and the run uses synthetic fixtures with a local registry.
+* **App feedback loop:** the app's swipes are exported daily (anonymised) to
+  `gs://vibespace-model-registry-nsk/feedback/app_swipes/` by `.github/workflows/refresh-providers.yml`.
+  Once that export holds ≥ 2,000 swipes, `recsys-train.yml` (also scheduled weekly, Mondays 07:30 UTC)
+  appends it to the MovieLens ratings and retrains; the same gates decide whether the new models are
+  promoted. See [docs/data.md](docs/data.md#app-feedback).
 * All actions are pinned to commit SHAs.
 
 ## 8. Docker

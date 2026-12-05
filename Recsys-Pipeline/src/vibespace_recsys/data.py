@@ -161,6 +161,9 @@ def load_catalog(cfg: RecsysConfig) -> CatalogData:
 # ---------------------------------------------------------------------------- ratings and split
 
 
+APP_USER_OFFSET = 1_000_000_000  # app feedback user ids start here (MovieLens ids stay far below)
+
+
 def load_ratings(path: Path) -> pd.DataFrame:
     """MovieLens ``ratings.csv`` with compact dtypes."""
     if not path.is_file():
@@ -196,13 +199,20 @@ def label_ratings(ratings: pd.Series, like: float, dislike: float) -> np.ndarray
 def select_users(
     interactions: pd.DataFrame, min_likes: int, sample_users: int | None, seed: int
 ) -> np.ndarray:
-    """Users with at least ``min_likes`` likes; a seeded sample of them (sorted ids)."""
+    """Users with at least ``min_likes`` likes; a seeded sample of them (sorted ids).
+
+    Eligible app users (ids from ``APP_USER_OFFSET``; Deployment/scripts/export_swipes.py) are always kept,
+    so the app feedback is never sampled away; the MovieLens sample is unchanged by them.
+    """
     likes = interactions.loc[interactions["label"] == 1].groupby("userId").size()
     eligible = np.sort(likes[likes >= min_likes].index.to_numpy())
     if sample_users is None or sample_users >= len(eligible):
         return eligible
+    app = eligible[eligible >= APP_USER_OFFSET]
+    movielens = eligible[eligible < APP_USER_OFFSET]
     rng = np.random.default_rng(seed)
-    return np.sort(rng.choice(eligible, size=int(sample_users), replace=False))
+    sample = rng.choice(movielens, size=min(int(sample_users), len(movielens)), replace=False)
+    return np.sort(np.concatenate([sample, app]))
 
 
 def temporal_split(

@@ -48,6 +48,18 @@ def test_select_users_min_likes_and_seeded_sample() -> None:
     assert len(a) == 3 and np.array_equal(a, select_users(df, 5, 3, 42)) and np.all(np.diff(a) > 0)
 
 
+def test_select_users_always_keeps_app_users() -> None:
+    from vibespace_recsys.data import APP_USER_OFFSET
+
+    app = APP_USER_OFFSET + 7
+    rows = [(u, m, 4.5, m) for u in [*range(1, 11), app] for m in range(6)]
+    df = _frame(rows)
+    picked = select_users(df, 5, 3, 42)
+    assert app in picked and len(picked) == 4
+    assert np.array_equal(picked[:3], select_users(df[df.userId < APP_USER_OFFSET], 5, 3, 42))
+    assert app not in select_users(_frame([*rows[:60], (app, 1, 4.5, 1)]), 5, 3, 42)
+
+
 def test_temporal_split_fractions_and_order() -> None:
     rows = [(1, m, 4.0, 1000 + m) for m in range(30)] + [(2, m, 3.0, 5000 - m) for m in range(10)]
     df = _frame(rows).sample(frac=1.0, random_state=0)
