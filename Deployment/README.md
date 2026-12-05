@@ -28,9 +28,12 @@ The API and the web page are run by the VibeSpace team.
 - [How the parts work](#how-the-parts-work)
 - [Replicate from scratch (Cloud Shell)](#replicate-from-scratch-cloud-shell)
 - [Local development](#local-development)
+- [Canary rollout](#canary-rollout)
+- [Production wiring and feature flags](#production-wiring-and-feature-flags)
 - [CI/CD workflows](#cicd-workflows)
 - [Monitoring, drift and retraining](#monitoring-drift-and-retraining)
 - [Notifications](#notifications)
+- [Load test](#load-test)
 - [Costs](#costs)
 - [Troubleshooting](#troubleshooting)
 - [Limitations](#limitations)
@@ -62,10 +65,10 @@ flowchart LR
     DY -->|pull champion| REG
     DY -->|dvc pull| DVC
     DY --> CB --> AR -->|revision, no traffic, tag| CR
-    DY -->|smoke test tagged URL, shift traffic or keep previous| CR
+    DY -->|smoke test tagged URL, canary 10% / 50% / 100% or roll back| CR
     CR --> LOG
     CR --> MON
-    MON -->|email| E(["nikkh27@gmail.com"])
+    MON -->|email| E(["team alert channel"])
     MO -->|read logs| LOG
     MO -->|reference from serving image| AR
     MO -->|drift or decay: issue + workflow_dispatch| MT
@@ -187,13 +190,15 @@ smoke-test, uptime and demo traffic can be separated from real traffic.
 6. `gcloud run deploy --no-traffic --tag candidate`.
 7. `deploy/smoke_test.sh` against the tagged URL. It checks health, the model version, 12 DNA scores in
    [0, 1], recommendations, moods and the web page.
-8. Traffic: if the smoke test passes, the new revision gets 100% of the traffic. If it fails, traffic
-   stays on the previous revision and the script exits with 1.
+8. Traffic: if the smoke test passes, the canary moves traffic in steps (see [Canary rollout](#canary-rollout)).
+   If the smoke test fails, traffic stays on the previous revision and the script exits with 1; a canary
+   breach sends traffic back to the previous revision and exits with 3.
 
 The result is written to `deploy/last_deploy.json`. Useful options:
 
 - `--if-changed`: do nothing when the live `/model-info` already serves the champion.
 - `--dry-run`: print the plan without changing anything.
+- `--no-canary`: shift 100% right after the smoke test (the first deployment of a new service always does).
 - `--version`, `--skip-build --image-tag`, `--set-env`, `--tag`.
 
 **Rollback (tested 2026-12-02).** A deliberately broken TEST revision (`--set-env VIBESPACE_FAIL_HEALTH=1
@@ -222,11 +227,13 @@ gcloud config set project vibespace-mlops
 # 1. APIs, service accounts, least-privilege IAM, build staging bucket (idempotent)
 bash Deployment/deploy/gcp_setup_deploy.sh
 
-# 2. Build (Cloud Build), deploy with no traffic, smoke test, shift traffic (about 6 minutes)
+# 2. Build (Cloud Build), deploy with no traffic, smoke test, canary 10% -> 50% -> 100% (about 30 minutes;
+#    --no-canary shifts 100% right after the smoke test, the first deploy always does)
 bash Deployment/deploy/deploy.sh
 
-# 3. Dashboard, alert policies, uptime check, email channel (idempotent)
-bash Deployment/deploy/setup_monitoring.sh --email you@example.com
+# 3. Dashboard, log-based metrics, alert policies, uptime check, team alert channel (idempotent)
+bash Deployment/deploy/setup_monitoring.sh --email <team alert address>
+#    or reuse an existing channel: --channel projects/<project>/notificationChannels/<id>
 
 # 4. Try it
 URL=$(gcloud run services describe vibespace-api --region us-east1 --format='value(status.url)')
@@ -274,12 +281,111 @@ The drift monitor needs its own environment, because Evidently 0.7 does not supp
 
 ---
 
+## Canary rollout
+
+After the smoke test passes, [`deploy/canary.py`](deploy/canary.py) (settings in
+[`configs/canary.yaml`](configs/canary.yaml)) moves the traffic in steps and judges every step before going on:
+
+| Step | Candidate traffic | Watch |
+|---|---|---|
+| 1 | 10% | 10 minutes |
+| 2 | 50% | 10 minutes |
+| 3 | 100% | promoted |
+
+Signals in every watch window, compared with thresholds and with the stable revision:
+
+| Signal | Source | Breach |
+|---|---|---|
+| 5xx share | probes of the candidate tag URL (`/health`, `/moods`, `/recommend`, header `X-VibeSpace-Simulation: canary`) and Cloud Monitoring `request_count` per revision | > 5%, or > stable + 2 points (at least 20 requests) |
+| p95 latency | probes, and Cloud Monitoring `request_latencies` per revision | > 3 s, or > 1.5 x stable |
+
+The watch window ends early on a clear probe breach. Any breach sets 100% back on the stable revision
+(`gcloud run services update-traffic --to-revisions <stable>=100`), removes the candidate tag, records
+`canary_rolled_back` in `last_deploy.json` and exits with 3; `deploy.yml` then opens the issue
+"Canary rolled back: <reason>". Cloud Monitoring signals need `roles/monitoring.viewer`; without it the canary
+runs on probes alone and reports `monitoring: unavailable`. Canary probe traffic is excluded from drift data.
+Overrides: `CANARY_STEPS="10,50,100"`, `CANARY_WATCH_SECONDS`, `CANARY_PROBE_INTERVAL_SECONDS`.
+
+**Canary rollback drill (2026-12-04, production `vibespace-api`).** A TEST revision was built from this
+branch and deployed through the normal flow with a fault switch that exists only for drills:
+`bash Deployment/deploy/deploy.sh --tag canary-drill --set-env VIBESPACE_FAULT_RATE=0.5 --set-env
+VIBESPACE_FAULT_AFTER_REQUESTS=10` (and `CANARY_WATCH_SECONDS=180`). The switch answers 500 for every second
+non-health request after the first 10, so the smoke test passes and only the canary can catch it.
+
+| Stage | Result |
+|---|---|
+| Smoke test on `canary-drill---vibespace-api-...run.app` (revision `vibespace-api-00010-zay`) | all 6 checks passed |
+| Canary step 10% | 21 probes, 4 answered 5xx (19.0%): breach "probes: 5xx rate 19.0% > 5%"; the window ended early |
+| Rollback | 100% back on `vibespace-api-00008-nak`, tag `canary-drill` removed, `deploy.sh` exit code 3 |
+| Issue text (`monitoring/notify.py`) | "Canary rolled back: 10% step: probes: 5xx rate 19.0% > 5% (4/21)" |
+
+`VIBESPACE_FAULT_RATE` (0 to 1) and `VIBESPACE_FAULT_AFTER_REQUESTS` are off by default and never set by
+the workflows.
+
+---
+
+## Production wiring and feature flags
+
+The image build pulls every champion the registry has (`scripts/pull_recsys.py`, run by `deploy.sh` step 2):
+
+| Component | Champion pointer | Into the image | Missing |
+|---|---|---|---|
+| Movie DNA model (C2) | `champion.json` | `assets/model/` | the build stops |
+| Catalog DNA (C2) | `catalog/current.json` (SHA-256 checked) | `assets/recsys/catalog/catalog_dna_c2.parquet` | the catalog DNA predicted at build time is used |
+| Two-tower (C3) | `recsys/two_tower/champion.json`, package `two-tower`, movie vectors | `assets/recsys/two_tower/` | `RETRIEVER` falls back to `dna` |
+| Ranker (C3) | `recsys/ranker/champion.json`, package `ranker` | `assets/recsys/ranker/` | `RANKER` falls back to `score` |
+
+A pointer that exists but whose files fail a checksum stops the build. The versions and every fallback reason
+are in `assets/recsys_manifest.json`, in the startup log line and in `GET /model-info` under `recsys`:
+
+```json
+"recsys": {"retriever": "dna", "ranker": "score", "requested_retriever": "two_tower", "requested_ranker": "lightgbm",
+           "versions": {"catalog_dna": null, "two_tower": null, "ranker": null},
+           "fallbacks": ["two-tower bundle missing from the image; RETRIEVER falls back to dna", "..."]}
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RETRIEVER` | `two_tower` | `two_tower` or `dna` (automatic fallback to `dna`) |
+| `RANKER` | `lightgbm` | `lightgbm` or `score` (automatic fallback to `score`) |
+| `VIBESPACE_LOG_SALT` | `vibespace` | salt of the hashed user id in swipe events |
+| `VIBESPACE_FAULT_RATE`, `VIBESPACE_FAULT_AFTER_REQUESTS` | off | canary drills only (see above) |
+| `CANARY_STEPS`, `CANARY_WATCH_SECONDS`, `CANARY_PROBE_INTERVAL_SECONDS` | `configs/canary.yaml` | canary overrides for `deploy.sh` |
+
+**Catalog in PostgreSQL / pgvector.** [`scripts/load_catalog.py`](scripts/load_catalog.py) joins C1
+(`movies_clean.parquet`), C2 (catalog DNA) and the C3 movie vectors and upserts them into the table
+`catalog_movies` (`dna vector(12)` with an HNSW index, `tt_vector vector(64)`); re-running is safe. The
+connection string comes from `DATABASE_URL` (Secret Manager in production) and is never printed.
+
+```bash
+cd Deployment
+.venv/bin/python scripts/load_catalog.py --dry-run          # checks every row: 13,666 movies today
+DATABASE_URL=postgresql://... .venv/bin/python scripts/load_catalog.py   # needs: pip install "psycopg[binary]"
+
+# from a laptop, against Cloud SQL (the secret holds the Cloud Run unix-socket URL; --socket-dir rewrites it)
+cloud-sql-proxy --unix-socket ~/.vsq vibespace-mlops:us-east1:vibespace-db &
+DATABASE_URL="$(gcloud secrets versions access latest --secret vibespace-db-url)" \
+  .venv/bin/python scripts/load_catalog.py --socket-dir ~/.vsq
+```
+
+Loaded on 2026-12-04 into Cloud SQL `vibespace-db` (database `vibespace`): 13,666 rows, pgvector 0.8.7, HNSW
+index on `dna`; a re-run upserts the same 13,666 rows. The DNA is the build-time prediction of the current
+champion (`dna_model_version = build-time`) until the C2 catalog DNA and the C3 vectors are published; re-run
+the loader then. Check: the nearest neighbours of Toy Story by DNA are Toy Story 3, Toy Story 2,
+It's a Wonderful Life, Finding Nemo and Paperman.
+
+**Product events** ([`app/events.py`](app/events.py)) are the contract between the v2 endpoints and monitoring:
+`swipe` (session, hashed user, mood, action, movie, position, retriever/ranker and their versions, optional
+ranker features), `session_end` (swipes, likes, duration) and `room_completed` (members, swipes, matches).
+
+---
+
 ## CI/CD workflows
 
 | Workflow | Triggers | What it does |
 |---|---|---|
-| [`deploy.yml`](../.github/workflows/deploy.yml) | `model-train` finished successfully on `main` (deploys only if the champion changed); push to `main` touching `Deployment/**` except docs; manual run with `force` and `dry_run` | Job **lint and tests** (ruff, 158 offline tests), then WIF login and `deploy.sh --builder docker`. Writes a job summary, opens the issue "New model deployed: <version>" or "Deployment rolled back: <reason>", sends an optional Slack message and uploads `last_deploy.json` |
-| [`monitor.yml`](../.github/workflows/monitor.yml) | daily cron `17 7 * * *`; manual run (`since`, `simulation`, `trigger_retraining`) | Copies the model and reference out of the serving image, runs the decay check (DVC data) and the drift monitor (Cloud Logging, Evidently), writes a job summary and uploads the report artifact. On drift or decay it opens "Retraining triggered: <reasons>" and starts `model-train.yml` |
+| [`deploy.yml`](../.github/workflows/deploy.yml) | `model-train` finished successfully on `main` (deploys only if the champion changed); push to `main` touching `Deployment/**` except docs; manual run with `force` and `dry_run` | Job **lint and tests** (ruff, 219 offline tests), then WIF login and `deploy.sh --builder docker`: no-traffic revision, smoke test, canary 10% → 50% → 100% with automatic rollback. Writes a job summary, opens the issue "New model deployed: <version>", "Deployment rolled back: <reason>" or "Canary rolled back: <reason>", sends an optional Slack message and uploads `last_deploy.json`, the smoke and canary results |
+| [`monitor.yml`](../.github/workflows/monitor.yml) | daily cron `17 7 * * *`; manual run (`since`, `simulation`, `trigger_retraining`) | Copies the model and reference out of the serving image, runs the decay check (DVC data) and the drift monitor (Cloud Logging, Evidently), writes a job summary and uploads the report artifact. On drift or decay it opens "Retraining triggered: <reasons>" and starts `model-train.yml`. Job **recsys**: like-rate, online NDCG@10 and ranker-feature drift from the swipe logs; on a quality drop or drift it opens "Recsys retraining triggered: <reasons>" and starts `recsys-train.yml` (when that workflow exists) |
 | [`model-train.yml`](../.github/workflows/model-train.yml) | Model-Pipeline (unchanged) | Train, validate, bias check, promote; a new champion triggers `deploy.yml` |
 
 Both new workflows have narrow permissions (`deploy.yml`: `contents: read`, `id-token: write`,
@@ -289,7 +395,9 @@ runs instead:
 
 - `act workflow_dispatch -W .github/workflows/deploy.yml`
 - `act workflow_dispatch -W .github/workflows/monitor.yml`: uses synthetic skewed traffic, gets the decision
-  drift, and prints the `gh workflow run model-train.yml` and `gh issue create` commands.
+  drift, and prints the `gh workflow run model-train.yml` and `gh issue create` commands. The recsys job uses
+  synthetic swipes with a like-rate drop, gets `quality_drop`, and prints the `recsys-train.yml` dispatch.
+- The artifact upload steps are skipped under `act` (its artifact server does not support `upload-artifact` v7).
 
 Repository settings the workflows need (one-time, see [`docs/after_push.md`](docs/after_push.md)):
 variables `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_SERVICE_ACCOUNT` (already used by model-train), and the
@@ -305,12 +413,14 @@ optional secret `SLACK_WEBHOOK_URL`.
 
 | Resource | Definition |
 |---|---|
-| Dashboard "VibeSpace API" | requests/s by response class, latency p50/p95, 5xx per minute, instances (active/idle), memory utilisation p95, container startup latency p95 |
+| Dashboard "VibeSpace API" | requests/s by response class, latency p50/p95, 5xx per minute, instances (active/idle), memory utilisation p95, container startup latency p95; swipes per hour by mood, like-rate by mood, like-rate by retriever/ranker version, like-rate last hour vs 7-day baseline, session length p50/p95, room completions per hour |
+| Log-based metrics | `vibespace_swipes` and `vibespace_likes` (labels: mood, action, retriever, retriever_version, ranker, ranker_version), `vibespace_session_length` (distribution of swipes per session, by mood), `vibespace_room_completions`; built from the event lines of [`app/events.py`](app/events.py), simulation traffic excluded |
 | Alert: 5xx rate | 5xx share of requests > 5% over 5 minutes (PromQL), severity ERROR |
 | Alert: p95 latency | p95 request latency > 3 s over a 10-minute window, severity WARNING |
 | Alert: uptime | the `/health` check fails in more than one region for 10 minutes, severity CRITICAL |
+| Alert: like-rate | like-rate of the last hour < 0.7 x like-rate of the previous 24 hours, with more than 50 swipes in the hour, severity WARNING. Cloud Monitoring allows at most a 1d1h lookback for PromQL alerts on log-based metrics, so the 7-day-baseline rule runs daily in `monitor.yml` (below) |
 | Uptime check | `GET /health` every 5 minutes from Virginia, Oregon and Iowa; must contain `"status":"ok"` |
-| Channel | email to nikkh27@gmail.com |
+| Channel | the team alert address (`setup_monitoring.sh --email`, or an existing channel with `--channel`); there is no personal default |
 
 **Drift and decay monitor** (`monitoring/monitor.py`, `monitoring/decay.py`; thresholds in
 [`configs/monitoring.yaml`](configs/monitoring.yaml)):
@@ -348,6 +458,20 @@ cd Deployment
 .venv-monitor/bin/python -m monitoring.monitor --since <start time> --simulation skewed --out build/m-skewed   # exit 2
 ```
 
+**Recommender quality with delayed labels** (`monitoring/recsys_quality.py`, thresholds in
+[`configs/recsys_monitoring.yaml`](configs/recsys_monitoring.yaml)). Swipes are the labels the recommender gets
+back. The last day is compared with the 7 days before it:
+
+| Check | Rule |
+|---|---|
+| Like-rate (like or love / all swipes), overall, per mood and per retriever/ranker version | last day < 0.70 x 7-day baseline: `quality_drop` |
+| Online NDCG@10 per session (love 2, like 1, skip 0, in served order) | last day < 0.85 x baseline: `quality_drop` |
+| Ranker-feature drift (the `features` logged with each swipe) | any PSI > 0.20, or Evidently drifted share >= 0.30: `drift` |
+| Minimum data | fewer than 300 swipes in the last day or 1,000 in the baseline: `insufficient_data` |
+
+Decision priority: `quality_drop` > `drift` > `ok`. Local run on a file of events:
+`python -m monitoring.recsys_quality --events swipes.jsonl --now 2026-12-04T00:00:00Z --out build/recsys`.
+
 **Retraining loop.** When `monitor.yml` finds drift or decay, it opens the issue "Retraining triggered:
 <reasons>" and runs `gh workflow run model-train.yml --ref main`. It skips the dispatch if a model-train run
 is already queued or running. Model-train promotes a new model only if it passes the validation and bias
@@ -363,11 +487,39 @@ gates. A new champion then triggers `deploy.yml`, which deploys it with the smok
 | Deployment rolled back: <reason> / Deployment failed | GitHub issue, optional Slack | `deploy.yml` |
 | Retraining triggered: <reasons> (drift or decay, retraining started) | GitHub issue, optional Slack | `monitor.yml` |
 | Drift/decay detected: <reasons> (manual run with `trigger_retraining: false`) | GitHub issue, optional Slack | `monitor.yml` |
-| 5xx rate, p95 latency, uptime check | email to nikkh27@gmail.com | Cloud Monitoring alert policies |
+| Canary rolled back: <reason> (a canary step breached a threshold, traffic back on the stable revision) | GitHub issue, optional Slack | `deploy.yml` |
+| Recsys retraining triggered / Recsys quality drop: <reasons> | GitHub issue, optional Slack | `monitor.yml` (job recsys) |
+| 5xx rate, p95 latency, uptime check, like-rate | email to the team alert address | Cloud Monitoring alert policies |
 
 The issue texts come from `monitoring/notify.py`, a standard-library script. Slack posts are skipped unless
 the repository secret `SLACK_WEBHOOK_URL` exists. Each issue lists the reasons, the thresholds and a link to
 the workflow run with the HTML reports.
+
+---
+
+## Load test
+
+[`loadtest/locustfile.py`](loadtest/locustfile.py) sends the traffic mix of a swiping user (`/recommend`,
+`/predict`, `/moods`, `/health`; with `VIBESPACE_ID_TOKEN` also the v2 session flow). Every request carries
+`X-VibeSpace-Simulation: load-test`, so monitoring ignores it. [`loadtest/check_results.py`](loadtest/check_results.py)
+passes a run when every endpoint has at most 1% failures and a p95 of at most 3 s.
+
+```bash
+cd Deployment
+python3 -m venv build/loadtest-venv && build/loadtest-venv/bin/pip install -r requirements-loadtest.txt
+build/loadtest-venv/bin/locust -f loadtest/locustfile.py --headless -u 50 -r 5 -t 10m --host $URL --csv build/loadtest/prod
+.venv/bin/python -m loadtest.check_results build/loadtest/prod_stats.csv
+```
+
+Result on production after the canary drill (2026-12-04, 50 users, 10 minutes):
+
+| Endpoint | Requests | Failures | p50 ms | p95 ms | req/s |
+|---|---|---|---|---|---|
+| GET /health | 1,137 | 0 | 43 | 57 | 1.9 |
+| GET /moods | 1,147 | 0 | 44 | 59 | 1.9 |
+| POST /predict | 2,224 | 0 | 76 | 100 | 3.7 |
+| POST /recommend | 5,577 | 0 | 49 | 66 | 9.3 |
+| All | 10,085 | 0 | 49 | 86 | 16.8 |
 
 ---
 
@@ -378,15 +530,20 @@ Estimated for this project's traffic (demo use, a few deploys per week). Prices 
 | Item | Usage | Monthly cost |
 |---|---|---|
 | Cloud Run | scales to zero; uptime checks (about 26k requests/month) and demo traffic stay inside the free tier (2M requests, 180k vCPU-seconds, 360k GiB-seconds) | about $0 |
-| Cloud Build | e2-highcpu-8, about 3.5 minutes per image, about 10 builds/month | about $0.60 |
+| Cloud Build | e2-highcpu-8, about 3.5 minutes per image, about 10 builds/month (a canary deploy adds about 20 minutes of GitHub Actions time, not Cloud Build) | about $0.60 |
 | Artifact Registry `vibespace-images` | cleanup policy keeps the 3 newest versions (about 2 GB) | about $0.20 |
 | Cloud Logging | well under the 50 GiB/month free allotment | $0 |
-| Cloud Monitoring | system metrics and uptime checks are free; 3 alert conditions | about $0.30 |
+| Cloud Monitoring | system metrics and uptime checks are free; 4 alert conditions; 4 log-based metrics (low volume, inside the free monthly allotment) | about $0.40 |
 | Cloud Storage (build staging, 7-day lifecycle) | under 100 MB | under $0.01 |
 | GitHub Actions | about 30 monitor runs (about 10 min each) plus deploys | free on a public repository |
 | **Total** | | **about $1 to $2 per month** |
 
-Nothing is always on: no minimum instances, VMs, clusters, databases or endpoints. To stop all costs,
+Nothing in `Deployment/` is always on: no minimum instances, VMs or clusters. Phase 4 adds the Cloud SQL
+instance `vibespace-db` (`db-f1-micro`, always on, about $9 to $10 per month; provisioned for the v2 backend)
+and two more Cloud Run services that scale to zero (`vibespace-api-staging`, `vibespace-mlflow`). Cost check
+on 2026-12-04: billing budget "VibeSpace MLOps budget" $10/month; no Compute Engine VMs and no Memorystore
+(both APIs disabled); all Cloud Run services have minimum instances 0; images 3.4 GB, DVC bucket 1.6 GB,
+registry bucket under 1 MB. Cloud SQL is the item that can push the month over the $10 budget. To stop all costs,
 delete the service (`gcloud run services delete vibespace-api --region us-east1`) and the alert policies.
 
 ---
