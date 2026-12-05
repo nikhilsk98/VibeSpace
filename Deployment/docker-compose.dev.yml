@@ -1,6 +1,6 @@
 # Local development stack for API v2: Postgres 15 + pgvector, Redis 7, the Firebase Auth emulator and the API.
 #
-#   make -C Deployment dev            # build, migrate, load a small catalog, start everything (http://localhost:8080)
+#   make -C Deployment dev            # build, migrate, load the catalog, start everything (http://localhost:8080)
 #   make -C Deployment dev-services   # only db, redis and the auth emulator (run the API from your venv)
 #   make -C Deployment dev-down       # stop and delete the containers and the database volume
 #
@@ -46,7 +46,8 @@ services:
       timeout: 3s
       retries: 40
 
-  # one-shot: migrations + catalog (the full DVC catalog when Deployment/assets has it, else a synthetic fixture)
+  # one-shot: migrations + catalog (the DVC-pulled catalog from Data-Pipeline/data/processed, mounted read-only;
+  # a synthetic fixture when it is not there)
   migrate:
     build:
       context: ..
@@ -59,9 +60,11 @@ services:
       VIBESPACE_ENV: dev
       VIBESPACE_V1: auto
       TRACING: "off"
-    command: ["sh", "-c", "alembic upgrade head && python scripts/load_catalog.py --auto-dev"]
+      VIBESPACE_PROCESSED_DIR: /data/processed
+    command: ["sh", "-c", "alembic upgrade head && python scripts/load_catalog.py --auto-dev --no-registry"]
     volumes:
       - ./assets:/app/assets:ro
+      - ${VIBESPACE_PROCESSED_DIR_HOST:-../Data-Pipeline/data/processed}:/data/processed:ro
     depends_on:
       db:
         condition: service_healthy
