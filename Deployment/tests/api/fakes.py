@@ -77,6 +77,8 @@ class MemoryAppRepository:
     seen: dict[uuid.UUID, dict[int, str | None]] = field(default_factory=dict)
     trailer_updates: list[tuple[int, str | None, bool | None]] = field(default_factory=list)
     fail_version: bool = False
+    fail_index: int = 0  # the next n index reads time out
+    timeouts: list[int | None] = field(default_factory=list)  # statement timeout of every version read
     _t: int = 0
 
     @classmethod
@@ -98,12 +100,16 @@ class MemoryAppRepository:
         return datetime(2026, 12, 5, 20, 0, tzinfo=UTC) + timedelta(seconds=self._t)
 
     # details
-    async def details_version(self) -> str:
+    async def details_version(self, statement_timeout_ms: int | None = None) -> str:
+        self.timeouts.append(statement_timeout_ms)
         if self.fail_version:
             raise ConnectionError("database down")
         return self.version
 
-    async def details_index(self) -> list[dict[str, Any]]:
+    async def details_index(self, statement_timeout_ms: int | None = None) -> list[dict[str, Any]]:
+        if self.fail_index:
+            self.fail_index -= 1
+            raise TimeoutError("canceling statement due to statement timeout")
         out = []
         for row in self.details.values():
             r = dict(row)

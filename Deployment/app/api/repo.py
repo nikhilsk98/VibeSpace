@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 import numpy as np
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -61,9 +61,9 @@ class MatchRecord:
 class AppRepository(Protocol):
     """What the /api layer stores."""
 
-    async def details_version(self) -> str: ...
+    async def details_version(self, statement_timeout_ms: int | None = None) -> str: ...
 
-    async def details_index(self) -> list[dict[str, Any]]: ...
+    async def details_index(self, statement_timeout_ms: int | None = None) -> list[dict[str, Any]]: ...
 
     async def movie_full(self, movie_id: int) -> dict[str, Any] | None: ...
 
@@ -108,6 +108,12 @@ class AppRepository(Protocol):
     async def reset_taste(self, user_id: uuid.UUID) -> None: ...
 
 
+async def _statement_timeout(session: AsyncSession, ms: int | None) -> None:
+    """``SET LOCAL statement_timeout`` for the session's transaction (None: keep the engine's limit)."""
+    if ms is not None:
+        await session.execute(text(f"SET LOCAL statement_timeout = {int(ms)}"))
+
+
 def _saved(row: SavedMovie) -> SavedRecord:
     return SavedRecord(int(row.movie_id), str(row.source), row.created_at)
 
@@ -127,16 +133,21 @@ class SqlAppRepository:
         self._sm = sessionmaker
 
     # ------------------------------------------------------------------ details
-    async def details_version(self) -> str:
+    async def details_version(self, statement_timeout_ms: int | None = None) -> str:
         """Changes whenever details or providers change (reload check)."""
         async with self._sm() as s:
+            await _statement_timeout(s, statement_timeout_ms)
             details = await s.scalar(select(func.max(MovieDetails.updated_at)))
             providers = await s.scalar(select(func.max(MovieProviders.refreshed_at)))
             n = await s.scalar(select(func.count()).select_from(MovieDetails))
         return f"{details}|{providers}|{n}"
 
-    async def details_index(self) -> list[dict[str, Any]]:
-        """Card facts of every movie (cast trimmed to 4, keywords to 12) with its US providers."""
+    async def details_index(self, statement_timeout_ms: int | None = None) -> list[dict[str, Any]]:
+        """Card facts of every movie (cast trimmed to 4, keywords to 12) with its US providers.
+
+        ``statement_timeout_ms`` replaces the per-request limit of the engine for this read only (the startup load
+        reads every row, which a cold Cloud SQL can take longer than a request may).
+        """
         stmt = select(
             MovieDetails.movie_id,
             MovieDetails.slug,
@@ -158,6 +169,7 @@ class SqlAppRepository:
             MovieProviders, (MovieProviders.movie_id == MovieDetails.movie_id) & (MovieProviders.region == "US")
         )
         async with self._sm() as s:
+            await _statement_timeout(s, statement_timeout_ms)
             rows = (await s.execute(stmt)).mappings().all()
         out = []
         for r in rows:

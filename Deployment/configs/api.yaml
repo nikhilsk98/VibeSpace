@@ -29,6 +29,9 @@ details:
   more_like_this: 4
   similar_default: 8
   refresh_seconds: 600
+  # statement timeout of the startup load of every card's facts (all rows); a cold db-f1-micro can need more
+  # than the 5 s per-request limit (v2.yaml database.statement_timeout_ms), and later reloads keep that limit
+  startup_timeout_ms: 60000
 landing:
   posters: 45
 rate_limits:

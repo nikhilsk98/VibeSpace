@@ -31,7 +31,7 @@ def build_app_service(
     return AppService(
         v2,
         repo,
-        DetailsStore(repo, providers, settings.details_refresh_seconds),
+        DetailsStore(repo, providers, settings.details_refresh_seconds, settings.details_startup_timeout_ms),
         AppMoods.load(settings.mood_mapping_file, v2.dimensions),
         providers,
         settings,

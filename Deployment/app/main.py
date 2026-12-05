@@ -13,6 +13,7 @@ Run locally: ``python -m app`` (reads ``PORT``, default 8080).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -38,6 +39,7 @@ from app.api import AppService, build_app_service
 from app.api.config import ApiSettings, load_api_settings
 from app.api.frontend import add_security_headers, has_frontend, mount_frontend
 from app.api.routes import build_api_router, build_share_router
+from app.api.startup import keep_starting
 from app.logging_utils import (
     SIMULATION_HEADER,
     TRACE_HEADER,
@@ -206,6 +208,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         started_v2 = False
+        api_retry: asyncio.Task[int] | None = None
         load_v1 = app.state.services is None and app.state.v1_enabled
         if load_v1 or (app.state.v2 is None and v2_settings.configured):
             configure_logging()
@@ -251,9 +254,8 @@ def create_app(
             current_settings = current_settings or app.state.settings or load_settings()
             cs = current_settings
             app.state.v2.versions = resolve(cs.flags, read_manifest(cs.recsys_manifest_file), cs.assets_dir).versions
-            try:
-                api = build_app_service(app.state.v2, api_settings, versions=app.state.v2.versions, log=log)
-                await api.start()
+
+            def api_ready(api: AppService) -> None:
                 app.state.api = api
                 log.emit(
                     "INFO",
@@ -262,16 +264,33 @@ def create_app(
                     details_version=api.details.version,
                     deck_movies=sum(1 for f in api.details.facts.values() if f.eligible),
                 )
-            except Exception as exc:  # noqa: BLE001 - /v2 keeps serving; /api answers 503 until fixed
+
+            try:
+                api = build_app_service(app.state.v2, api_settings, versions=app.state.v2.versions, log=log)
+            except Exception as exc:  # noqa: BLE001 - wiring error: /v2 keeps serving; /api answers 503 until fixed
                 log.emit(
                     "ERROR",
                     "app api failed to start",
                     event="startup_api_failed",
                     error=f"{type(exc).__name__}: {exc}"[:300],
                 )
+            else:
+                try:
+                    await api.start()
+                    api_ready(api)
+                except Exception as exc:  # noqa: BLE001 - /api answers 503 while the load is retried in the background
+                    log.emit(
+                        "ERROR",
+                        "app api failed to start; retrying in the background",
+                        event="startup_api_failed",
+                        error=f"{type(exc).__name__}: {exc}"[:300],
+                    )
+                    api_retry = asyncio.create_task(keep_starting(api, api_ready, log))
         try:
             yield
         finally:
+            if api_retry is not None:  # pragma: no cover - real clients
+                api_retry.cancel()
             if started_v2 and app.state.v2 is not None:  # pragma: no cover - real clients
                 await app.state.v2.close()
 

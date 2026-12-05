@@ -42,7 +42,10 @@ concurrency:
 jobs:
   test:
     name: lint and tests (unit, contract, integration)
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'phase4/') }}
+    # pull requests from phase4/ branches and release fixes (fix/v2-release-<n>)
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'phase4/')
+      || startsWith(github.head_ref, 'fix/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
