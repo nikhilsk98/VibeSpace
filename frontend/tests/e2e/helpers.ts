@@ -9,6 +9,18 @@ export const REMOTE = !!process.env.E2E_BASE_URL;
 /** Sign-in flows need the Auth emulator: always on the local stack, on a deployment only with E2E_EMULATOR=1. */
 export const EMULATOR_FLOWS = !REMOTE || process.env.E2E_EMULATOR === "1";
 export const EMULATOR = "http://127.0.0.1:9099";
+/**
+ * A deployment is not reset between tests, so accounts made by one run (or the other device project) must not meet
+ * the next: on a remote stack each worker signs in with its own suffix ("alex.rivera+k3x9@example.com").
+ */
+export const RUN = REMOTE ? Math.random().toString(36).slice(2, 7) : "";
+export function account(name: string): { uid: string; email: string } {
+  const base = name.toLowerCase().replace(/\s+/g, ".");
+  return {
+    uid: base.replace(/\./g, "-") + (RUN ? `-${RUN}` : ""),
+    email: `${base}${RUN ? `+${RUN}` : ""}@example.com`,
+  };
+}
 export const PROJECT = "demo-vibespace";
 
 export async function prepare(
@@ -114,7 +126,7 @@ export function watch(page: Page): { errors: string[] } {
 /** Sign in through the emulator without the popup (the app's E2E hook; the popup itself is covered in signed-in). */
 export async function testSignIn(page: Page, name: string): Promise<void> {
   await page.waitForFunction(() => typeof window.__vibespaceTestSignIn === "function");
-  const uid = name.toLowerCase().replace(/\s+/g, "-");
+  const { uid } = account(name);
   await page.evaluate(([u, n]) => window.__vibespaceTestSignIn?.(u, n), [uid, name] as const);
   await expect(visible(page.getByRole("link", { name: "Profile" }))).toBeVisible();
   await page.waitForTimeout(500);

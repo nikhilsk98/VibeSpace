@@ -6,6 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   EMULATOR,
+  account,
   PROJECT,
   EMULATOR_FLOWS,
   key,
@@ -38,10 +39,7 @@ async function googleSignIn(page: Page, name: string): Promise<void> {
   await popup.getByRole("button", { name: /Add new account/i }).click();
   await popup.getByLabel(/Display name/i).fill(name);
   // the emulator's form: Email is the first text field (its label is not tied to the input)
-  await popup
-    .getByRole("textbox")
-    .first()
-    .fill(`${name.toLowerCase().replace(/\s+/g, ".")}@example.com`);
+  await popup.getByRole("textbox").first().fill(account(name).email);
   await popup.getByRole("button", { name: /Sign in with Google/i }).click();
   await expect(page.getByRole("dialog", { name: "Sign in to VibeSpace" })).toBeHidden({ timeout: 15_000 });
 }
@@ -77,7 +75,7 @@ test("Google sign-in keeps the guest's night, saves to the account and signs out
 
   await googleSignIn(page, "Alex Rivera");
   await expect(page.getByText("Alex Rivera")).toBeVisible();
-  await expect(page.getByText("alex.rivera@example.com")).toBeVisible();
+  await expect(page.getByText(account("Alex Rivera").email)).toBeVisible();
 
   // tonight came along; the super like is saved on the account
   await tab(page, "Matches").click();
@@ -117,7 +115,7 @@ test("an email link signs in on the same device and asks for the email on anothe
   await key(page, "ArrowRight");
 
   await openSignIn(page);
-  const email = "sam.lee@example.com";
+  const { email } = account("Sam Lee");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(
