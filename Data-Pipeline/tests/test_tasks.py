@@ -26,7 +26,8 @@ def test_build_config_defaults_from_env(monkeypatch):
 
 def test_pipeline_steps_cover_dag_tasks():
     names = [n for n, _ in tasks.PIPELINE_STEPS]
-    assert names[0] == "download_movielens" and names[-1] == "dvc_version" and len(set(names)) == 13
+    assert names[0] == "download_movielens" and names[-1] == "dvc_version" and len(set(names)) == 17
+    assert names[-5:-1] == list(tasks.CATALOG_STEPS)
 
 
 def test_task_wrappers_call_step_functions(monkeypatch):
@@ -42,9 +43,10 @@ def test_cli_rejects_unknown_step(capsys):
 
 
 def test_cli_context_from_args():
-    args = run_pipeline.parse_args(["all", "--stage", "rest", "--sample-size", "0", "--no-cache"])
+    args = run_pipeline.parse_args(["all", "--stage", "rest", "--sample-size", "0", "--no-cache", "--catalog", "full"])
     ctx = run_pipeline.build_context(args)
-    assert ctx["params"] == {"tmdb_stage": "rest", "sample_size": None, "use_cache": False}
+    assert ctx["params"] == {"tmdb_stage": "rest", "sample_size": None, "use_cache": False, "catalog": "full"}
+    assert tasks.build_config(ctx).builds_full_catalog
     assert ctx["run_id"].startswith("cli__")
 
 

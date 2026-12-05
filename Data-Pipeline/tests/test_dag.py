@@ -67,7 +67,16 @@ def test_optimized_dependencies(dagbag):
     assert upstream(dag, "generate_stats") == {"validate_processed"}
     assert upstream(dag, "bias_slicing") == {"validate_processed"}
     assert upstream(dag, "detect_anomalies") == {"generate_stats"}
-    assert upstream(dag, "dvc_version") == {"detect_anomalies", "bias_slicing"}
+    assert upstream(dag, "fetch_tmdb_catalog") == {"download_movielens"}
+    assert upstream(dag, "build_catalog_full") == {"fetch_tmdb_catalog", "validate_processed"}
+    assert upstream(dag, "encode_catalog_full") == {"build_catalog_full"}
+    assert upstream(dag, "validate_catalog_full") == {"encode_catalog_full"}
+    assert upstream(dag, "dvc_version") == {"detect_anomalies", "bias_slicing", "validate_catalog_full"}
+
+
+def test_catalog_param(dagbag):
+    for dag_id in ("vibespace_data_pipeline", "vibespace_data_pipeline_baseline"):
+        assert dagbag.dags[dag_id].params["catalog"] == "genome"
 
 
 def test_baseline_is_a_chain(dagbag):

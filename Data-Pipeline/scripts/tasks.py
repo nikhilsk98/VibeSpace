@@ -28,6 +28,7 @@ PARAM_FIELDS = {
     "tmdb_max_workers": "tmdb_max_workers",
     "tmdb_rate_limit": "tmdb_rate_limit",
     "encoder_batch_size": "encoder_batch_size",
+    "catalog": "catalog",
 }
 
 
@@ -167,6 +168,34 @@ def bias_slicing(**context: Any) -> dict[str, Any]:
     return _run("bias_slicing", context, run_bias_slicing)
 
 
+def fetch_tmdb_catalog(**context: Any) -> dict[str, Any]:
+    """Fetch TMDB details of the non-genome movies (only with ``catalog=full``)."""
+    from scripts.catalog_full import run_fetch_tmdb_catalog
+
+    return _run("fetch_tmdb_catalog", context, run_fetch_tmdb_catalog)
+
+
+def build_catalog_full(**context: Any) -> dict[str, Any]:
+    """Build the full movie catalog (only with ``catalog=full``)."""
+    from scripts.catalog_full import run_build_catalog_full
+
+    return _run("build_catalog_full", context, run_build_catalog_full)
+
+
+def encode_catalog_full(**context: Any) -> dict[str, Any]:
+    """Encode the full catalog's plot overviews (only with ``catalog=full``)."""
+    from scripts.catalog_full import run_encode_catalog_full
+
+    return _run("encode_catalog_full", context, run_encode_catalog_full)
+
+
+def validate_catalog_full(**context: Any) -> dict[str, Any]:
+    """Validate the full catalog and write its report (only with ``catalog=full``)."""
+    from scripts.catalog_full import run_validate_catalog_full
+
+    return _run("validate_catalog_full", context, run_validate_catalog_full)
+
+
 def dvc_version(**context: Any) -> dict[str, Any]:
     """Commit and push outputs with DVC."""
     from scripts.dvc_versioning import version_outputs
@@ -188,5 +217,13 @@ PIPELINE_STEPS = (
     ("generate_stats", generate_stats),
     ("detect_anomalies", detect_anomalies),
     ("bias_slicing", bias_slicing),
+    # Full catalog (contract C1): no-ops unless catalog=full; they never touch the genome outputs.
+    ("fetch_tmdb_catalog", fetch_tmdb_catalog),
+    ("build_catalog_full", build_catalog_full),
+    ("encode_catalog_full", encode_catalog_full),
+    ("validate_catalog_full", validate_catalog_full),
     ("dvc_version", dvc_version),
 )
+
+# Steps that build the full catalog (run after the genome steps).
+CATALOG_STEPS = ("fetch_tmdb_catalog", "build_catalog_full", "encode_catalog_full", "validate_catalog_full")

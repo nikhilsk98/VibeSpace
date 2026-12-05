@@ -1,0 +1,540 @@
+{
+  "expectations": [
+    {
+      "kwargs": {
+        "min_value": 1
+      },
+      "type": "expect_table_row_count_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "movieId"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "tmdbId"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "imdb_id"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "title"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "ml_title"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "original_title"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "year"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "year_raw"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "ml_year"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "tmdb_year"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "release_date"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "overview"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "runtime"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "language"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "original_language"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "language_group"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "era"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "primary_genre"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "ml_genres"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "popularity"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "vote_average"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "vote_count"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "popularity_bucket"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "poster_path"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "trailer_youtube_key"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "has_dna_labels"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "trailer_key"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_short_overview"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_missing_overview"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_missing_runtime"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_runtime_outlier"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_year_mismatch"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_unknown_language"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_invalid_year"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "flag_missing_year"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "movieId"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "movieId"
+      },
+      "type": "expect_column_values_to_be_unique"
+    },
+    {
+      "kwargs": {
+        "column": "tmdbId"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "tmdbId"
+      },
+      "type": "expect_column_values_to_be_unique"
+    },
+    {
+      "kwargs": {
+        "column": "title"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "has_dna_labels"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "has_dna_labels",
+        "value_set": [
+          false,
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "overview",
+        "mostly": 0.9
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "poster_path",
+        "mostly": 0.85
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "release_date",
+        "mostly": 0.95
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "year",
+        "mostly": 0.95
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "runtime",
+        "max_value": 400,
+        "min_value": 1,
+        "mostly": 0.9
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "year",
+        "max_value": 2027,
+        "min_value": 1874
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "language",
+        "regex": "^(?:[a-z]{2}|unknown)$"
+      },
+      "type": "expect_column_values_to_match_regex"
+    },
+    {
+      "kwargs": {
+        "column": "language_group",
+        "value_set": [
+          "english",
+          "hindi",
+          "indian_regional",
+          "other_international",
+          "unknown"
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "era",
+        "value_set": [
+          "pre_1980",
+          "1980_1999",
+          "2000_plus",
+          "unknown"
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "popularity_bucket",
+        "value_set": [
+          "low",
+          "mid",
+          "high"
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "primary_genre",
+        "value_set": [
+          "action",
+          "adventure",
+          "animation",
+          "comedy",
+          "crime",
+          "documentary",
+          "drama",
+          "family",
+          "fantasy",
+          "film_noir",
+          "history",
+          "horror",
+          "music",
+          "mystery",
+          "romance",
+          "science_fiction",
+          "thriller",
+          "tv_movie",
+          "war",
+          "western",
+          "unknown"
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "genres_known",
+        "value_set": [
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "genre_count",
+        "max_value": null,
+        "min_value": 1,
+        "mostly": 0.95
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "popularity"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "popularity",
+        "max_value": 10000,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "vote_count"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "vote_count",
+        "max_value": 10000000,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "vote_average"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "vote_average",
+        "max_value": 10,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "flag_short_overview"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "flag_short_overview",
+        "value_set": [
+          false,
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "flag_missing_overview"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "flag_missing_overview",
+        "value_set": [
+          false,
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "flag_missing_runtime"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "flag_missing_runtime",
+        "value_set": [
+          false,
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "flag_runtime_outlier"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "flag_runtime_outlier",
+        "value_set": [
+          false,
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "flag_year_mismatch"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "flag_year_mismatch",
+        "value_set": [
+          false,
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "flag_unknown_language"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "flag_unknown_language",
+        "value_set": [
+          false,
+          true
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    }
+  ],
+  "name": "catalog_full_catalog"
+}

@@ -87,8 +87,8 @@ stages:
       nfiles: 9
     - path: scripts/gx_suites.py
       hash: md5
-      md5: 58a81010af063c62e7ea9dd84a11d252
-      size: 5774
+      md5: e9db009cc649e41cb42a60953c2b8c48
+      size: 8785
     - path: scripts/validate.py
       hash: md5
       md5: 702b12ed5a551b160ab0222cadcde414
@@ -246,8 +246,8 @@ stages:
       size: 737123
     - path: scripts/gx_suites.py
       hash: md5
-      md5: 58a81010af063c62e7ea9dd84a11d252
-      size: 5774
+      md5: e9db009cc649e41cb42a60953c2b8c48
+      size: 8785
     - path: scripts/validate.py
       hash: md5
       md5: 702b12ed5a551b160ab0222cadcde414
@@ -351,3 +351,199 @@ stages:
       hash: md5
       md5: 675029a01453014a6d77ccbbf52d0dce
       size: 9158
+  fetch_tmdb_catalog:
+    cmd: python -m scripts.run_pipeline fetch_tmdb_catalog --catalog full
+    deps:
+    - path: data/raw/movielens
+      hash: md5
+      md5: 9d63a5be2c367eac7addf17a1d383ac6.dir
+      size: 1418650298
+      nfiles: 9
+    - path: scripts/acquire_tmdb.py
+      hash: md5
+      md5: 70024e0851ce11d307fc869b35dd31c3
+      size: 15658
+    - path: scripts/catalog_full.py
+      hash: md5
+      md5: db58cb69f3a25777532a41562799dd34
+      size: 24826
+    outs:
+    - path: data/interim/catalog_full/fetch_tmdb_summary.json
+      hash: md5
+      md5: 955315daf2a86310e964d08c88c44f75
+      size: 283
+    - path: data/interim/catalog_full/tmdb_selection.parquet
+      hash: md5
+      md5: feaf255e503506922fdeec9fec0f3015
+      size: 623355
+    - path: data/raw/tmdb_catalog
+      hash: md5
+      md5: cdfab1a473c720abc3e1197120e72752.dir
+      size: 82601946
+      nfiles: 48499
+  build_catalog_full:
+    cmd: python -m scripts.run_pipeline build_catalog_full --catalog full
+    deps:
+    - path: data/interim/catalog_full/tmdb_selection.parquet
+      hash: md5
+      md5: feaf255e503506922fdeec9fec0f3015
+      size: 623355
+    - path: data/processed/movies_clean.parquet
+      hash: md5
+      md5: 2a2e7097ef7c8ba4f429349ca9067706
+      size: 5133423
+    - path: data/raw/movielens
+      hash: md5
+      md5: 9d63a5be2c367eac7addf17a1d383ac6.dir
+      size: 1418650298
+      nfiles: 9
+    - path: data/raw/tmdb
+      hash: md5
+      md5: 3145edf1cfedb9321810ecb72c3daaea.dir
+      size: 38162529
+      nfiles: 13798
+    - path: data/raw/tmdb_catalog
+      hash: md5
+      md5: cdfab1a473c720abc3e1197120e72752.dir
+      size: 82601946
+      nfiles: 48499
+    - path: scripts/build_tmdb_table.py
+      hash: md5
+      md5: 908ff81590cf7e9079c655a5657bf884
+      size: 7027
+    - path: scripts/catalog_full.py
+      hash: md5
+      md5: db58cb69f3a25777532a41562799dd34
+      size: 24826
+    - path: scripts/clean.py
+      hash: md5
+      md5: f3531ca1f0cc858db65d8afedaae5bab
+      size: 9347
+    - path: scripts/join_ids.py
+      hash: md5
+      md5: 7bf712970712e3f142833082c2436f2e
+      size: 6116
+    outs:
+    - path: data/interim/catalog_full/catalog_quarantine.parquet
+      hash: md5
+      md5: 189253ea8ba99746d427c08fe3a64635
+      size: 40023
+    - path: data/interim/catalog_full/catalog_summary.json
+      hash: md5
+      md5: 1361d93a96b27f6e54e3e8a3f5b13e73
+      size: 2962
+    - path: data/processed/catalog_full/movies_catalog.parquet
+      hash: md5
+      md5: 6d697775e6b65e5d882ec0651ff59ab8
+      size: 22289283
+  encode_catalog_full:
+    cmd: python -m scripts.run_pipeline encode_catalog_full --catalog full
+    deps:
+    - path: data/cache/embeddings
+      hash: md5
+      md5: 59e229b1c01b20512b624e9232ff86e8.dir
+      size: 19895253
+      nfiles: 1
+    - path: data/processed/catalog_full/movies_catalog.parquet
+      hash: md5
+      md5: 6d697775e6b65e5d882ec0651ff59ab8
+      size: 22289283
+    - path: data/processed/plot_embeddings.npy
+      hash: md5
+      md5: 67727ce8bdcf92620cb8cdffbb5bfb06
+      size: 20991104
+    - path: data/processed/plot_embeddings_index.parquet
+      hash: md5
+      md5: aab2f99eb838a4abe623af59a8ffb2d6
+      size: 737123
+    - path: scripts/catalog_full.py
+      hash: md5
+      md5: db58cb69f3a25777532a41562799dd34
+      size: 24826
+    - path: scripts/encode_plots.py
+      hash: md5
+      md5: 5cb18808e198d555ab2aafe6c5bd8dfb
+      size: 7131
+    outs:
+    - path: data/cache/embeddings_catalog_full
+      hash: md5
+      md5: 27e54b208ab6293675fc4b314a92adb2.dir
+      size: 89221120
+      nfiles: 1
+    - path: data/interim/catalog_full/encode_summary.json
+      hash: md5
+      md5: d422b9a0c4044af13d34922201366a9a
+      size: 319
+    - path: data/processed/catalog_full/plot_embeddings.npy
+      hash: md5
+      md5: c198d47dd67989d6d6834faa326f8941
+      size: 94166144
+    - path: data/processed/catalog_full/plot_embeddings_index.parquet
+      hash: md5
+      md5: a112cf736fac057729d041e348632b21
+      size: 3263074
+  validate_catalog_full:
+    cmd: python -m scripts.run_pipeline validate_catalog_full --catalog full
+    deps:
+    - path: data/interim/catalog_full/catalog_summary.json
+      hash: md5
+      md5: 1361d93a96b27f6e54e3e8a3f5b13e73
+      size: 2962
+    - path: data/interim/catalog_full/encode_summary.json
+      hash: md5
+      md5: d422b9a0c4044af13d34922201366a9a
+      size: 319
+    - path: data/interim/catalog_full/fetch_tmdb_summary.json
+      hash: md5
+      md5: 955315daf2a86310e964d08c88c44f75
+      size: 283
+    - path: data/processed/catalog_full/movies_catalog.parquet
+      hash: md5
+      md5: 6d697775e6b65e5d882ec0651ff59ab8
+      size: 22289283
+    - path: data/processed/catalog_full/plot_embeddings.npy
+      hash: md5
+      md5: c198d47dd67989d6d6834faa326f8941
+      size: 94166144
+    - path: data/processed/catalog_full/plot_embeddings_index.parquet
+      hash: md5
+      md5: a112cf736fac057729d041e348632b21
+      size: 3263074
+    - path: data/processed/movies_clean.parquet
+      hash: md5
+      md5: 2a2e7097ef7c8ba4f429349ca9067706
+      size: 5133423
+    - path: scripts/anomalies.py
+      hash: md5
+      md5: feb1038529714a6eca6d60f0d6ce8db5
+      size: 13068
+    - path: scripts/bias_slicing.py
+      hash: md5
+      md5: 3e44258791501c40e9b76836cd7bbeb6
+      size: 21231
+    - path: scripts/catalog_full.py
+      hash: md5
+      md5: db58cb69f3a25777532a41562799dd34
+      size: 24826
+    - path: scripts/generate_stats.py
+      hash: md5
+      md5: 8469783e23d1b11b8661235c8e92617e
+      size: 9301
+    - path: scripts/gx_suites.py
+      hash: md5
+      md5: e9db009cc649e41cb42a60953c2b8c48
+      size: 8785
+    - path: scripts/validate.py
+      hash: md5
+      md5: 702b12ed5a551b160ab0222cadcde414
+      size: 9954
+    outs:
+    - path: data/metrics/catalog_full
+      hash: md5
+      md5: 4ebc272312bdae4a7f234787e4e0bf1c.dir
+      size: 58237
+      nfiles: 4
+    - path: reports/catalog_full_report.md
+      hash: md5
+      md5: 42dd09dfcfbccf3e78d4f5e42235866c
+      size: 3179

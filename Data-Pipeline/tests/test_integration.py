@@ -150,3 +150,78 @@ def test_sample_run_never_touches_full_outputs(offline, tmp_path, capsys, monkey
     # dvc_version ran but did nothing
     assert results["dvc_version"]["skipped"] is True and not results["dvc_version"]["committed"]
     assert calls == []
+
+
+def test_full_catalog_on_fixtures(offline, tmp_path, capsys):
+    """catalog=full builds the catalog_full outputs after the genome steps without touching them."""
+    for run_id in ("genome1", "genome2"):  # the second run is from cache (first-run summaries count new work)
+        assert run_pipeline.main(["all", "--skip", "dvc_version", "--run-id", run_id]) == 0
+    capsys.readouterr()
+    data = tmp_path / "data"
+    genome_before = _tree_hashes(data / "processed")
+
+    code = run_pipeline.main(["all", "--skip", "dvc_version", "--catalog", "full", "--run-id", "full1"])
+    out = capsys.readouterr()
+    assert code == 0, out.err
+    results = parse_results(out.out)
+    # genome outputs are byte-identical; the full catalog lives in its own folders
+    assert {k: v for k, v in _tree_hashes(data / "processed").items() if not k.startswith("catalog_full/")} \
+        == genome_before
+    assert results["fetch_tmdb_catalog"]["stage"] == "rest"
+    assert (data / "raw" / "tmdb_catalog" / "movies").is_dir()
+
+    catalog = pd.read_parquet(data / "processed" / "catalog_full" / "movies_catalog.parquet")
+    genome = pd.read_parquet(data / "processed" / "movies_clean.parquet")
+    assert catalog["movieId"].is_unique and len(catalog) > len(genome)
+    assert int(catalog["has_dna_labels"].sum()) == len(genome)
+    assert set(genome.columns) | {"has_dna_labels", "trailer_key"} == set(catalog.columns)
+    assert results["build_catalog_full"]["genome_consistency"]["checked"] is True
+
+    emb = np.load(data / "processed" / "catalog_full" / "plot_embeddings.npy")
+    index = pd.read_parquet(data / "processed" / "catalog_full" / "plot_embeddings_index.parquet")
+    assert list(index.columns) == ["row", "movieId", "encoder", "text_sha1"] and emb.shape == (len(index), 384)
+    genome_emb = np.load(data / "processed" / "plot_embeddings.npy")
+    genome_index = pd.read_parquet(data / "processed" / "plot_embeddings_index.parquet")
+    shared = index.merge(genome_index, on="movieId", suffixes=("", "_g"))
+    assert len(shared) == len(genome_index)
+    assert np.abs(emb[shared["row"]] - genome_emb[shared["row_g"]]).max() == 0.0
+    assert results["encode_catalog_full"]["genome_vectors"]["max_abs_diff"] == 0.0
+
+    assert results["validate_catalog_full"]["success"]
+    report = (tmp_path / "reports" / "catalog_full_report.md").read_text()
+    assert "# Full catalog report" in report and "UTC" not in report
+    for name in ("validation.json", "stats.json", "anomalies.json", "bias.json"):
+        assert (data / "metrics" / "catalog_full" / name).is_file()
+
+    # runs from cache leave every versioned output byte-identical (the first run's summaries count new work)
+    assert run_pipeline.main(["all", "--skip", "dvc_version", "--catalog", "full", "--run-id", "full2"]) == 0
+    before = _tree_hashes(data) | {f"reports/{k}": v for k, v in _tree_hashes(tmp_path / "reports").items()}
+    assert run_pipeline.main(["all", "--skip", "dvc_version", "--catalog", "full", "--run-id", "full3"]) == 0
+    capsys.readouterr()
+    assert _tree_hashes(data) | {f"reports/{k}": v for k, v in _tree_hashes(tmp_path / "reports").items()} == before
+
+
+def test_full_catalog_sample_run_is_isolated(offline, tmp_path, capsys):
+    """A catalog=full sample run writes only under data/sample/ and reports/sample/."""
+    assert run_pipeline.main(["all", "--skip", "dvc_version", "--catalog", "full", "--run-id", "full"]) == 0
+    capsys.readouterr()
+    data = tmp_path / "data"
+    before = {d: _tree_hashes(data / d) for d in ("interim", "processed", "metrics")}
+    reports = _tree_hashes(tmp_path / "reports")
+
+    code = run_pipeline.main(["all", "--skip", "dvc_version", "--catalog", "full", "--sample-size", "50",
+                              "--run-id", "sample"])
+    out = capsys.readouterr()
+    assert code == 0, out.err
+    assert {d: _tree_hashes(data / d) for d in ("interim", "processed", "metrics")} == before
+    assert {k: v for k, v in _tree_hashes(tmp_path / "reports").items() if not k.startswith("sample/")} == reports
+    sample = pd.read_parquet(data / "sample" / "processed" / "catalog_full" / "movies_catalog.parquet")
+    assert 0 < len(sample) <= 60
+    assert (tmp_path / "reports" / "sample" / "catalog_full_report.md").is_file()
+
+
+def test_catalog_steps_skip_without_catalog_full(offline, capsys, tmp_path):
+    assert run_pipeline.main(["download_movielens", "fetch_tmdb_catalog", "build_catalog_full"]) == 0
+    results = parse_results(capsys.readouterr().out)
+    assert results["fetch_tmdb_catalog"] == {"skipped": True, "reason": "catalog=genome"}
+    assert not (tmp_path / "data" / "processed" / "catalog_full").exists()
