@@ -18,6 +18,7 @@ from app.api.external import OmdbAnswer, OmdbClient, TrailerChecker, parse_omdb
 from app.api.frontend import CSP, add_security_headers, has_frontend, is_api_path, mount_frontend
 from app.api.moods import AppMoods
 from app.api.providers import ProviderCatalog, availability_summary, availability_text
+from app.api.startup import RETRY_DELAYS, keep_starting
 from app.main import DNA_DIMENSIONS
 from tests.api.conftest import api_test_settings
 
@@ -197,6 +198,56 @@ async def test_details_store_resolve_and_trailer(providers: ProviderCatalog) -> 
     await store.fresh()  # not due yet
     facts = facts_from_row({"movie_id": 3, "slug": "s", "providers": None, "cast_members": None}, providers)
     assert not facts.eligible and facts.stream_ids == frozenset()
+
+
+async def test_details_startup_load_gets_the_longer_statement_timeout(providers: ProviderCatalog) -> None:
+    """B39: the first load reads every row with its own limit; the reloads during requests keep the engine's."""
+    from tests.api.fakes import MemoryAppRepository, details_row
+    from tests.v2.conftest import movie_frame
+    from tests.v2.fakes import MemoryRepository
+
+    repo = MemoryAppRepository(MemoryRepository(movie_frame(4), DIMS), {1: details_row(1, "Rocky", 1976)})
+    store = DetailsStore(repo, providers, refresh_seconds=0, startup_timeout_ms=60_000)  # type: ignore[arg-type]
+    await store.start()
+    assert repo.timeouts == [60_000] and len(store) == 1
+    repo.version = "details-2"
+    await store.fresh()  # due at once (refresh 0 s): version check and reload under the per-request limit
+    assert repo.timeouts == [60_000, None, None]
+    assert load_api_settings().details_startup_timeout_ms == 60_000
+
+
+class _Log:
+    def __init__(self) -> None:
+        self.events: list[tuple[str, str, dict[str, Any]]] = []
+
+    def emit(self, level: str, message: str, **fields: Any) -> None:
+        self.events.append((level, message, fields))
+
+
+async def test_api_start_is_retried_in_the_background_until_it_works(providers: ProviderCatalog) -> None:
+    """B39: a cold Cloud SQL cancelled the startup load once and /api stayed 503 for the instance's whole life."""
+    from tests.api.fakes import MemoryAppRepository, details_row
+    from tests.v2.conftest import movie_frame
+    from tests.v2.fakes import MemoryRepository
+
+    repo = MemoryAppRepository(MemoryRepository(movie_frame(4), DIMS), {1: details_row(1, "Rocky", 1976)})
+    repo.fail_index = 3  # the startup load and the first two retries time out
+
+    class Api:
+        def __init__(self) -> None:
+            self.details = DetailsStore(repo, providers, startup_timeout_ms=60_000)  # type: ignore[arg-type]
+
+        async def start(self) -> None:
+            await self.details.start()
+
+    api, log, ready = Api(), _Log(), []
+    with pytest.raises(TimeoutError):
+        await api.start()  # what the lifespan tries first
+    attempts = await keep_starting(api, ready.append, log, delays=(0.0,))
+    assert attempts == 3 and ready == [api] and len(api.details) == 1
+    assert [f["attempt"] for _, _, f in log.events] == [1, 2]
+    assert all(level == "WARNING" and f["event"] == "startup_api_retry" for level, _, f in log.events)
+    assert RETRY_DELAYS[0] > 0 and RETRY_DELAYS[-1] <= 60
 
 
 # ---------------------------------------------------------------------------- external

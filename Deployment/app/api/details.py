@@ -94,10 +94,17 @@ def facts_from_row(row: dict[str, Any], providers: ProviderCatalog) -> CardFacts
 class DetailsStore:
     """The in-memory snapshot."""
 
-    def __init__(self, repo: AppRepository, providers: ProviderCatalog, refresh_seconds: float = 600.0) -> None:
+    def __init__(
+        self,
+        repo: AppRepository,
+        providers: ProviderCatalog,
+        refresh_seconds: float = 600.0,
+        startup_timeout_ms: int | None = None,
+    ) -> None:
         self.repo = repo
         self.providers = providers
         self.refresh_seconds = refresh_seconds
+        self.startup_timeout_ms = startup_timeout_ms
         self.facts: dict[int, CardFacts] = {}
         self.by_slug: dict[str, int] = {}
         self.version: str | None = None
@@ -107,10 +114,14 @@ class DetailsStore:
     def __len__(self) -> int:
         return len(self.facts)
 
-    async def load(self) -> None:
+    async def start(self) -> None:
+        """First load, with the longer startup statement timeout (later reloads keep the per-request limit)."""
+        await self.load(self.startup_timeout_ms)
+
+    async def load(self, statement_timeout_ms: int | None = None) -> None:
         """(Re)load every row."""
-        version = await self.repo.details_version()
-        rows = await self.repo.details_index()
+        version = await self.repo.details_version(statement_timeout_ms)
+        rows = await self.repo.details_index(statement_timeout_ms)
         facts = {}
         for row in rows:
             f = facts_from_row(row, self.providers)

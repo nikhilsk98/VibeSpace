@@ -54,6 +54,7 @@ class ApiSettings:
     more_like_this: int = 4
     similar_default: int = 8
     details_refresh_seconds: float = 600.0
+    details_startup_timeout_ms: int = 60000
     landing_posters: int = 45
     rate_limit_anonymous: str = "240/minute"
     rate_limit_authenticated: str = "480/minute"
@@ -106,6 +107,7 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
         more_like_this=int(details.get("more_like_this", 4)),
         similar_default=int(details.get("similar_default", 8)),
         details_refresh_seconds=float(details.get("refresh_seconds", 600)),
+        details_startup_timeout_ms=int(details.get("startup_timeout_ms", 60000)),
         landing_posters=int((raw.get("landing") or {}).get("posters", 45)),
         rate_limit_anonymous=str(limits.get("anonymous", "240/minute")),
         rate_limit_authenticated=str(limits.get("authenticated", "480/minute")),
