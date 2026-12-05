@@ -39,6 +39,9 @@ LOGGER = logging.getLogger("vibespace.v2")
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I: codes are read aloud
 
 
+MAX_BIGINT = 2**63 - 1
+
+
 def encode_page_token(swipe_id: int | None) -> str | None:
     """Opaque page token for a swipe id cursor."""
     if swipe_id is None:
@@ -52,9 +55,10 @@ def decode_page_token(token: str | None) -> int | None:
         return None
     try:
         raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)).decode()
-        if not raw.startswith("s"):
+        digits = raw[1:]
+        if not raw.startswith("s") or not (digits.isascii() and digits.isdigit()) or int(digits) > MAX_BIGINT:
             raise ValueError(raw)
-        return int(raw[1:])
+        return int(digits)
     except (ValueError, UnicodeDecodeError, binascii.Error) as exc:
         raise ApiError(422, "validation_error", "invalid page_token") from exc
 

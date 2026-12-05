@@ -169,6 +169,17 @@ def test_page_tokens_round_trip() -> None:
     assert encode_page_token(None) is None and decode_page_token(None) is None
 
 
+@pytest.mark.parametrize("raw", ["s-5", "s 7", "s1_0", "s" + "9" * 20, "x12", "s\u0661"])
+def test_page_tokens_reject_anything_but_a_bigint_cursor(raw: str) -> None:
+    import base64
+
+    from app.v2.errors import ApiError
+
+    with pytest.raises(ApiError) as err:
+        decode_page_token(base64.urlsafe_b64encode(raw.encode()).decode().rstrip("="))
+    assert err.value.status == 422
+
+
 # ---------------------------------------------------------------------------- auth
 @pytest.mark.parametrize(
     ("headers", "message"),
