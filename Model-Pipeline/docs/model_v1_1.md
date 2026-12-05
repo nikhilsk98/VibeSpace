@@ -82,7 +82,7 @@ Code: [`src/vibespace_model/encoder_finetune.py`](../src/vibespace_model/encoder
 | Data | **training split only** for gradient steps (9,565 plots); validation (2,050) only to pick the checkpoint (no gradients); test never loaded |
 | Optimiser | AdamW, encoder learning rate 2e-5, head learning rate 1e-3, linear warm-up over 10% of the steps then linear decay, weight decay 0.01, gradient clipping 1.0 |
 | Budget | max 3 epochs, batch 32, max 256 tokens, evaluation every 100 steps, best checkpoint restored; 60-minute cap |
-| Device | CUDA (NVIDIA RTX 5070 Laptop GPU, PyTorch 2.11 + CUDA 12.8 in a separate environment outside the repository); 3 epochs took 79 s |
+| Device | CUDA (an NVIDIA GPU with a CUDA 12.8 PyTorch 2.11 build, in a virtual environment outside the repository); 3 epochs took 79 s |
 | Seed | 42 |
 
 **Leakage guard:** `assert_training_rows_only` runs on the full training frame and on **every batch**;
@@ -164,11 +164,13 @@ cd Model-Pipeline
 .venv/bin/python -m vibespace_model.cli experiment --experiment genre-dropout
 # encoder fine-tune: needs `transformers` (not part of requirements.txt) and ideally a GPU; a separate venv
 # with a CUDA build of PyTorch (use the CPU wheel index, or plain PyPI on Apple Silicon, without a GPU):
-python3.11 -m venv ~/venvs/vibespace-cuda
-~/venvs/vibespace-cuda/bin/pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
-grep -v '^torch==' requirements.txt | ~/venvs/vibespace-cuda/bin/pip install -r /dev/stdin transformers==4.48.3
-~/venvs/vibespace-cuda/bin/pip install --no-deps -e .
-~/venvs/vibespace-cuda/bin/python -m vibespace_model.encoder_finetune --device cuda
+# any NVIDIA GPU with a CUDA 12.8 or newer PyTorch build; the virtual environment lives outside the repository
+GPU_VENV=/path/outside/the/repo/gpu-venv
+python3.11 -m venv "$GPU_VENV"
+"$GPU_VENV"/bin/pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
+grep -v '^torch==' requirements.txt | "$GPU_VENV"/bin/pip install -r /dev/stdin transformers==4.48.3
+"$GPU_VENV"/bin/pip install --no-deps -e .
+"$GPU_VENV"/bin/python -m vibespace_model.encoder_finetune --device cuda
 E=artifacts/v1_1/encoder
 .venv/bin/python -m vibespace_model.cli experiment --experiment encoder \
   --embeddings $E/plot_embeddings_finetuned.npy --index $E/plot_embeddings_finetuned_index.parquet \

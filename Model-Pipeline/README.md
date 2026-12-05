@@ -667,9 +667,11 @@ Current catalog DNA: `gs://vibespace-model-registry-nsk/catalog/catalog_dna_v202
 Optional environment for the encoder fine-tune (GPU; not needed for anything else):
 
 ```bash
-python3.11 -m venv ~/venvs/vibespace-cuda
-~/venvs/vibespace-cuda/bin/pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
-grep -v '^torch==' requirements.txt | ~/venvs/vibespace-cuda/bin/pip install -r /dev/stdin transformers==4.48.3
-~/venvs/vibespace-cuda/bin/pip install --no-deps -e .
-~/venvs/vibespace-cuda/bin/python -m vibespace_model.encoder_finetune --device cuda   # ~80 s on an RTX 5070
+# any NVIDIA GPU with a CUDA 12.8 or newer PyTorch build; the virtual environment lives outside the repository
+GPU_VENV=/path/outside/the/repo/gpu-venv
+python3.11 -m venv "$GPU_VENV"
+"$GPU_VENV"/bin/pip install --index-url https://download.pytorch.org/whl/cu128 torch==2.11.0
+grep -v '^torch==' requirements.txt | "$GPU_VENV"/bin/pip install -r /dev/stdin transformers==4.48.3
+"$GPU_VENV"/bin/pip install --no-deps -e .
+"$GPU_VENV"/bin/python -m vibespace_model.encoder_finetune --device cuda   # about 80 s on a recent NVIDIA GPU
 ```
