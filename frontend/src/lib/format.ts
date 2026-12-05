@@ -41,9 +41,13 @@ export function providerName(p: Provider): string {
   return p.is_user_service ? `${p.name} ✓` : p.name;
 }
 
-/** "2016, Prime Video ✓" | "1993, rent only" (more-like-this and lists). */
+/** "2016 · Prime Video ✓" | "1993 · Rent only" (more-like-this and lists). */
 export function yearAvailability(card: Pick<Card, "year" | "availability_summary">): string {
-  return [card.year, card.availability_summary].filter(Boolean).join(", ");
+  const parts = [card.year ? String(card.year) : "", card.availability_summary];
+  return parts
+    .filter(Boolean)
+    .map((p, i) => (i ? p.charAt(0).toUpperCase() + p.slice(1) : p))
+    .join(" · ");
 }
 
 /** "0:12 / 0:30". */

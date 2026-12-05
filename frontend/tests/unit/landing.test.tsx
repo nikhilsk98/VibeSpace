@@ -5,7 +5,9 @@ import Landing from "@/pages/Landing";
 import { setServices } from "@/services";
 import { useAuth } from "@/store/auth";
 import { useUi } from "@/store/ui";
+import { LAPTOP } from "@/hooks/useMedia";
 import { fakeAuth, renderAt } from "./fixtures";
+import { media } from "./setup";
 
 describe("Landing", () => {
   it("shows the headline, the guest-mode note, Find my movie and the poster wall", async () => {
@@ -92,5 +94,14 @@ describe("SignInSheet", () => {
     open(false);
     expect(screen.getByRole("button", { name: /Continue with Google/ })).toBeDisabled();
     expect(screen.getByText(/Sign-in isn't available right now/)).toBeInTheDocument();
+  });
+});
+
+describe("Landing on a laptop", () => {
+  it("shows the top navigation without tabs", async () => {
+    media.add(LAPTOP);
+    renderAt(<Landing />);
+    expect(screen.getByRole("link", { name: "Find my movie" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("poster-wall").children.length).toBe(5));
   });
 });

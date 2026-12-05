@@ -45,16 +45,17 @@ const sizes = [
 ];
 for (const size of sizes) {
   const { tag, ...ctxOpts } = size;
-  const context = await browser.newContext({ ...ctxOpts, reducedMotion: "reduce" });
-  await context.addInitScript((seen) => {
-    if (seen)
-      localStorage.setItem(
-        "vibespace-settings",
-        JSON.stringify({ state: { tutorialSeen: true }, version: 1 }),
-      );
-  }, !tutorial);
-  const page = await context.newPage();
+  // a fresh browser context per route: every screen starts from an empty session
   for (const { name, path, actions } of routes) {
+    const context = await browser.newContext({ ...ctxOpts, reducedMotion: "reduce" });
+    await context.addInitScript((seen) => {
+      if (seen)
+        localStorage.setItem(
+          "vibespace-settings",
+          JSON.stringify({ state: { tutorialSeen: true }, version: 1 }),
+        );
+    }, !tutorial);
+    const page = await context.newPage();
     await page.goto(base + path, { waitUntil: "networkidle" });
     await page.waitForTimeout(wait);
     for (const action of actions) {
@@ -75,7 +76,7 @@ for (const size of sizes) {
     const file = join(out, `${name}_${tag}.png`);
     await page.screenshot({ path: file });
     console.log(file);
+    await context.close();
   }
-  await context.close();
 }
 await browser.close();

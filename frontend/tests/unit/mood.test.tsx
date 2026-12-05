@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { toggleMood } from "@/lib/moods";
 import Mood from "@/pages/Mood";
 import { freshSession, useSession } from "@/store/session";
+import { LAPTOP } from "@/hooks/useMedia";
 import { renderAt } from "./fixtures";
+import { media } from "./setup";
 
 beforeEach(() => useSession.setState(freshSession()));
 
@@ -55,5 +57,15 @@ describe("Mood check", () => {
     renderAt(<Mood />, "/mood");
     fireEvent.click(screen.getByRole("button", { name: "Start swiping" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/swipe");
+  });
+});
+
+describe("Mood check on a laptop", () => {
+  it("uses the laptop header with the Swipe tab active", () => {
+    media.add(LAPTOP);
+    useSession.setState({ feeling: "stressed" });
+    renderAt(<Mood />, "/mood");
+    expect(screen.getByRole("link", { name: "Swipe" })).toHaveClass("active");
+    expect(screen.getByRole("group", { name: "Right now I feel" })).toBeInTheDocument();
   });
 });

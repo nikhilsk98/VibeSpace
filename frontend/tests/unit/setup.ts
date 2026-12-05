@@ -4,15 +4,19 @@ import { cleanup } from "@testing-library/react";
 
 afterEach(() => {
   cleanup();
+  media.clear();
   localStorage.clear();
   vi.restoreAllMocks();
 });
+
+/** Media queries that match (tests switch to the laptop layout with `media.add(LAPTOP)`). */
+export const media = new Set<string>();
 
 // jsdom has no matchMedia / scrollTo / IntersectionObserver
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: (query: string) => ({
-    matches: false,
+    matches: media.has(query),
     media: query,
     onchange: null,
     addEventListener: () => undefined,
