@@ -1,9 +1,11 @@
 // Screenshots of app routes on a phone (390x844) and a laptop (1440x900), for comparing with the design screens.
 //   node scripts/screens.mjs --base http://127.0.0.1:8787 --out ~/screens/c1 [/ /mood /swipe ...]
 // Each route may carry a name: "deck=/swipe". The tutorial is marked as seen unless --tutorial is given.
+// YouTube is stubbed (scripts/youtube-stub.mjs) unless --yt real.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { installYouTubeStub } from "./youtube-stub.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -23,6 +25,9 @@ const base = opt("--base", "http://127.0.0.1:8787");
 const out = opt("--out", "screens");
 const wait = Number(opt("--wait", "1200"));
 const tutorial = flag("--tutorial");
+// --motion: no reduced-motion emulation (trailers autoplay); --yt play|block|real: the YouTube stub (default play)
+const motion = flag("--motion");
+const yt = opt("--yt", "play");
 // "name=/path|click:<selector>|key:<Key>|wait:<ms>|fill:<selector>=<text>" (actions run after the page loads)
 const routes = (args.length ? args : ["/", "/mood", "/swipe", "/matches", "/profile"]).map((r) => {
   const [head = "/", ...actions] = r.split("|");
@@ -47,7 +52,11 @@ for (const size of sizes) {
   const { tag, ...ctxOpts } = size;
   // a fresh browser context per route: every screen starts from an empty session
   for (const { name, path, actions } of routes) {
-    const context = await browser.newContext({ ...ctxOpts, reducedMotion: "reduce" });
+    const context = await browser.newContext({
+      ...ctxOpts,
+      reducedMotion: motion ? "no-preference" : "reduce",
+    });
+    if (yt !== "real") await installYouTubeStub(context, { mode: yt });
     await context.addInitScript((seen) => {
       if (seen)
         localStorage.setItem(

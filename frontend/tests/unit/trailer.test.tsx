@@ -1,0 +1,203 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useRef } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CardTrailer } from "@/components/CardTrailer";
+import { REDUCED_MOTION } from "@/hooks/useMedia";
+import { START_TIMEOUT_MS, useYouTube } from "@/hooks/useYouTube";
+import { resetYouTube } from "@/lib/youtube";
+import { useSettings } from "@/store/settings";
+import { card } from "./fixtures";
+import { media } from "./setup";
+
+type Events = {
+  onReady?: (e: unknown) => void;
+  onStateChange?: (e: unknown) => void;
+  onError?: (e: unknown) => void;
+};
+interface Fake {
+  opts: { videoId: string; host?: string; playerVars?: Record<string, unknown>; events?: Events };
+  playVideo: ReturnType<typeof vi.fn>;
+  pauseVideo: ReturnType<typeof vi.fn>;
+  mute: ReturnType<typeof vi.fn>;
+  unMute: ReturnType<typeof vi.fn>;
+  seekTo: ReturnType<typeof vi.fn>;
+  destroy: ReturnType<typeof vi.fn>;
+  getCurrentTime: () => number;
+}
+let players: Fake[] = [];
+
+function installYT() {
+  players = [];
+  window.YT = {
+    Player: vi.fn(function (this: Fake, _el: HTMLElement, opts: Fake["opts"]) {
+      Object.assign(this, {
+        opts,
+        playVideo: vi.fn(),
+        pauseVideo: vi.fn(),
+        mute: vi.fn(),
+        unMute: vi.fn(),
+        seekTo: vi.fn(),
+        destroy: vi.fn(),
+        stopVideo: vi.fn(),
+        isMuted: () => true,
+        getCurrentTime: () => 12,
+      });
+      players.push(this);
+    }) as never,
+    PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 },
+  };
+}
+
+function fire(p: Fake | undefined, name: keyof Events, data?: number) {
+  act(() => p?.opts.events?.[name]?.({ target: p, data }));
+}
+
+beforeEach(() => {
+  resetYouTube();
+  installYT();
+  useSettings.setState({ autoplay: true, sound: false });
+});
+afterEach(() => {
+  delete window.YT;
+  vi.useRealTimers();
+});
+
+describe("CardTrailer", () => {
+  it("autoplays muted on youtube-nocookie and shows the pause chip once playing", async () => {
+    render(<CardTrailer card={card(1)} />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    const p = players[0];
+    expect(p?.opts.host).toBe("https://www.youtube-nocookie.com");
+    expect(p?.opts.videoId).toBe("yt1");
+    expect(p?.opts.playerVars).toMatchObject({ mute: 1, playsinline: 1, controls: 0 });
+    expect(screen.getByTestId("card-trailer")).toHaveAttribute("data-state", "loading");
+    fire(p, "onReady");
+    expect(p?.mute).toHaveBeenCalled();
+    expect(p?.playVideo).toHaveBeenCalled();
+    fire(p, "onStateChange", 1);
+    expect(screen.getByTestId("card-trailer")).toHaveClass("on");
+    const chip = screen.getByRole("button", { name: "Pause the Movie 1 trailer" });
+    expect(chip).toHaveTextContent("Trailer playing, muted");
+    fireEvent.click(chip);
+    expect(p?.pauseVideo).toHaveBeenCalled();
+    fire(p, "onStateChange", 2);
+    fireEvent.click(screen.getByRole("button", { name: "Play the Movie 1 trailer" }));
+    expect(p?.playVideo).toHaveBeenCalledTimes(2);
+    fire(p, "onStateChange", 0);
+    expect(p?.seekTo).toHaveBeenCalledWith(0, true);
+  });
+
+  it("keeps the poster when the video cannot play", async () => {
+    render(<CardTrailer card={card(3)} />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    fire(players[0], "onError", 150);
+    expect(screen.getByTestId("card-trailer")).toHaveAttribute("data-state", "failed");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps the poster when YouTube is blocked", async () => {
+    delete window.YT;
+    render(<CardTrailer card={card(5)} />);
+    const script = document.head.querySelector<HTMLScriptElement>('script[src*="iframe_api"]');
+    act(() => script?.onerror?.(new Event("error")));
+    await waitFor(() => expect(screen.getByTestId("card-trailer")).toHaveAttribute("data-state", "failed"));
+  });
+
+  it("waits for a tap when autoplay is off or motion is reduced", async () => {
+    useSettings.setState({ autoplay: false });
+    const { unmount } = render(<CardTrailer card={card(7)} />);
+    expect(players).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Play the Movie 7 trailer" }));
+    await waitFor(() => expect(players).toHaveLength(1));
+    unmount();
+    expect(players[0]?.destroy).toHaveBeenCalled();
+    useSettings.setState({ autoplay: true });
+    media.add(REDUCED_MOTION);
+    render(<CardTrailer card={card(9)} />);
+    expect(screen.getByRole("button", { name: "Play the Movie 9 trailer" })).toBeInTheDocument();
+    expect(players).toHaveLength(1);
+  });
+
+  it("shows the play chip when the browser refuses autoplay", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<CardTrailer card={card(11)} />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    fire(players[0], "onReady");
+    act(() => {
+      vi.advanceTimersByTime(START_TIMEOUT_MS + 10);
+    });
+    expect(screen.getByTestId("card-trailer")).toHaveAttribute("data-state", "paused");
+    expect(screen.getByRole("button", { name: "Play the Movie 11 trailer" })).toHaveTextContent(
+      "Play trailer",
+    );
+  });
+
+  it("renders nothing without a trailer", () => {
+    const { container } = render(<CardTrailer card={card(2)} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+function Preview({ onTime }: { onTime: (s: number) => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const yt = useYouTube({
+    host,
+    videoId: "abc",
+    start: 10,
+    window: 30,
+    run: true,
+    muted: false,
+    loop: false,
+    onTime,
+  });
+  return (
+    <div>
+      <div ref={host} />
+      <span data-testid="state">{yt.state}</span>
+      <span data-testid="muted">{String(yt.muted)}</span>
+      <button type="button" onClick={() => yt.setSound(true)}>
+        sound on
+      </button>
+      <button type="button" onClick={() => yt.setSound(false)}>
+        sound off
+      </button>
+      <button type="button" onClick={yt.restart}>
+        replay
+      </button>
+    </div>
+  );
+}
+
+describe("useYouTube preview mode", () => {
+  it("plays a 30-second window with sound, reports time, stops at the end and replays", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const onTime = vi.fn();
+    render(<Preview onTime={onTime} />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    const p = players[0];
+    expect(p?.opts.playerVars).toMatchObject({ start: 10, end: 40 });
+    fire(p, "onReady");
+    expect(p?.unMute).toHaveBeenCalled();
+    expect(screen.getByTestId("muted")).toHaveTextContent("false");
+    fire(p, "onStateChange", 1);
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(onTime).toHaveBeenCalledWith(2);
+    fire(p, "onStateChange", 0);
+    expect(screen.getByTestId("state")).toHaveTextContent("paused");
+    fireEvent.click(screen.getByText("replay"));
+    expect(p?.seekTo).toHaveBeenCalledWith(10, true);
+    fireEvent.click(screen.getByText("sound off"));
+    expect(p?.mute).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("muted")).toHaveTextContent("true");
+    fireEvent.click(screen.getByText("sound on"));
+    expect(p?.unMute).toHaveBeenCalledTimes(2);
+    act(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(p?.pauseVideo).toHaveBeenCalled();
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
+});

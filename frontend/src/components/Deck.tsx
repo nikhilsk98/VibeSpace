@@ -125,6 +125,7 @@ export function Deck({
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if (busy.current || e.button !== 0) return;
+    if ((e.target as Element).closest("button, a, [data-nodrag]")) return;
     drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
     e.currentTarget.setPointerCapture?.(e.pointerId);
     e.currentTarget.style.transition = "none";

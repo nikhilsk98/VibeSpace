@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { CardTrailer } from "@/components/CardTrailer";
 import { Deck } from "@/components/Deck";
 import { Icon } from "@/components/Icons";
 import { Frame, LaptopHeader, Who, Wordmark } from "@/components/Layout";
@@ -108,6 +109,7 @@ export default function Swipe() {
       onOpen={onOpen}
       onUndo={onUndo}
       canUndo={swipes.length > 0}
+      media={(c) => <CardTrailer card={c} />}
       height={laptop ? 600 : undefined}
       empty={<DeckEmpty />}
     />
