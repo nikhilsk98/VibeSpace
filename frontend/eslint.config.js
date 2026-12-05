@@ -17,7 +17,7 @@ export default tseslint.config(
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
     },
   },
-  // The route table declares lazy page components; it is configuration, not a hot-reloaded component module.
-  { files: ["src/routes.tsx"], rules: { "react-refresh/only-export-components": "off" } },
-  { files: ["mock-api/**/*.mjs", "scripts/**/*.mjs"], languageOptions: { globals: globals.node } },
+  // Test helpers are never hot-reloaded.
+  { files: ["tests/**/*.{ts,tsx}"], rules: { "react-refresh/only-export-components": "off" } },
+  { files: ["scripts/**/*.mjs"], languageOptions: { globals: globals.node } },
 );

@@ -186,7 +186,8 @@ a {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.tabs a[aria-current="page"] {
+.tabs a[aria-current="page"],
+.tabs a.active {
   color: var(--main);
 }
 .lhd {
@@ -219,7 +220,8 @@ a {
     color: var(--muted-text);
     text-decoration: none;
   }
-  .lhd nav a[aria-current="page"] {
+  .lhd nav a[aria-current="page"],
+  .lhd nav a.active {
     color: var(--main);
   }
   .lhd .right {
@@ -710,10 +712,16 @@ a {
 .mood[aria-pressed="true"] {
   background:
     radial-gradient(circle at 30% 0%, color-mix(in srgb, var(--mc) 48%, transparent), transparent 78%),
-    color-mix(in srgb, var(--panel) 80%, var(--main));
+    #0a0f20;
   border-color: var(--mc);
-  color: var(--title);
+  color: #eef0f5;
   box-shadow: 0 0 24px color-mix(in srgb, var(--mc) 38%, transparent);
+}
+:root[data-theme="light"] .mood[aria-pressed="true"] {
+  background:
+    radial-gradient(circle at 30% 0%, color-mix(in srgb, var(--mc) 30%, transparent), transparent 78%),
+    var(--panel);
+  color: var(--title);
 }
 .mood[aria-pressed="true"]::after {
   content: "✓";

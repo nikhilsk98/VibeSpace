@@ -2,7 +2,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { vi } from "vitest";
 import type { ApiClient } from "@/api/client";
 import type { Card, MatchResponse, MovieDetails } from "@/api/types";
@@ -222,6 +222,16 @@ export function fakeAuth(
   };
 }
 
+/** Renders the current path (data-testid="location") so tests can assert navigation. */
+function LocationProbe() {
+  const { pathname, search } = useLocation();
+  return (
+    <span data-testid="location" hidden>
+      {pathname + search}
+    </span>
+  );
+}
+
 export function renderAt(
   ui: ReactElement | null,
   path = "/",
@@ -234,7 +244,10 @@ export function renderAt(
   });
   const result = render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>{routes ? <Routes>{routes}</Routes> : ui}</MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
+        {routes ? <Routes>{routes}</Routes> : ui}
+        <LocationProbe />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return { ...result, api, client };

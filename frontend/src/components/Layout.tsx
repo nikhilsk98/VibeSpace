@@ -1,6 +1,6 @@
 /** The app frame: top navigation on laptops, bottom tabs on phones (Swipe, Matches, Profile). */
 import type { ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/store/auth";
 import { useUi } from "@/store/ui";
 
@@ -12,6 +12,14 @@ export function Wordmark({ to = "/" }: { to?: string }) {
   );
 }
 
+/** The mood check belongs to the Swipe tab. */
+function useTabClass() {
+  const { pathname } = useLocation();
+  return (to: string) =>
+    ({ isActive }: { isActive: boolean }) =>
+      isActive || (to === "/swipe" && pathname === "/mood") ? "active" : "";
+}
+
 const TABS = [
   { to: "/swipe", label: "Swipe" },
   { to: "/matches", label: "Matches" },
@@ -19,10 +27,11 @@ const TABS = [
 ] as const;
 
 export function Tabs() {
+  const cls = useTabClass();
   return (
     <nav className="tabs" aria-label="Main">
       {TABS.map((t) => (
-        <NavLink key={t.to} to={t.to}>
+        <NavLink key={t.to} to={t.to} className={cls(t.to)}>
           {t.label}
         </NavLink>
       ))}
@@ -51,13 +60,14 @@ export function Who({ guest = "signin" }: { guest?: "signin" | "pill" }) {
 }
 
 export function LaptopHeader({ nav = true, right }: { nav?: boolean; right?: ReactNode }) {
+  const cls = useTabClass();
   return (
     <header className="lhd">
       <Wordmark />
       {nav ? (
         <nav aria-label="Main">
           {TABS.map((t) => (
-            <NavLink key={t.to} to={t.to}>
+            <NavLink key={t.to} to={t.to} className={cls(t.to)}>
               {t.label}
             </NavLink>
           ))}
