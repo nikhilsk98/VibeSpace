@@ -3,7 +3,8 @@
  * on YouTube). youtube-nocookie.com/embed/<key> is answered with a small animated page that speaks the embed's
  * postMessage widget protocol like the real player: it answers "listening" with onReady, starts "playing" `readyMs`
  * after playVideo and reports the time with infoDelivery. Keys that start with "broken" answer onError 150 (an
- * unplayable video). `mode: "block"` aborts the embed instead (the app then keeps the poster).
+ * unplayable video). `mode: "block"` aborts the embed instead (the app then keeps the poster). `speed` makes the
+ * video time run faster (to check the 30-second preview quickly).
  * Every other request to YouTube is refused, so a test also proves the app never loads YouTube scripts or cookies.
  */
 const EMBED = `<!doctype html><meta charset="utf-8"><style>
@@ -37,7 +38,7 @@ p{position:absolute;bottom:30%;width:100%;text-align:center;font:600 28px sans-s
       window.__stubPlays++;
       setTimeout(function () {
         send({ event: "onStateChange", info: 1 });
-        timer = setInterval(function () { t += 0.25; info(); }, 250);
+        timer = setInterval(function () { t += 0.25 * __SPEED__; info(); }, 250);
       }, __READY__);
     } else if (m.func === "pauseVideo") { clearInterval(timer); send({ event: "onStateChange", info: 2 }); }
     else if (m.func === "stopVideo") { clearInterval(timer); }
@@ -49,11 +50,14 @@ p{position:absolute;bottom:30%;width:100%;text-align:center;font:600 28px sans-s
 </script>`;
 
 /** Route the YouTube embeds of `context` (a Playwright BrowserContext or Page). */
-export async function installYouTubeStub(context, { mode = "play", readyMs = 300 } = {}) {
+export async function installYouTubeStub(context, { mode = "play", readyMs = 300, speed = 1 } = {}) {
   await context.route(/https:\/\/www\.youtube(-nocookie)?\.com\/embed\/.*/, (route) =>
     mode === "block"
       ? route.abort("blockedbyclient")
-      : route.fulfill({ contentType: "text/html", body: EMBED.replace("__READY__", String(readyMs)) }),
+      : route.fulfill({
+          contentType: "text/html",
+          body: EMBED.replace("__READY__", String(readyMs)).replace("__SPEED__", String(speed)),
+        }),
   );
   await context.route(/https:\/\/(www\.youtube\.com|s\.ytimg\.com|i\.ytimg\.com)\/(?!embed\/).*/, (route) =>
     route.abort("blockedbyclient"),

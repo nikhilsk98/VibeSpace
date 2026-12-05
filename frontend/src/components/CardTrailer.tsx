@@ -64,9 +64,6 @@ export function CardTrailer({ card }: { card: Card }) {
           type="button"
           className="tstatus"
           data-nodrag=""
-          aria-label={
-            state === "playing" ? `Pause the ${card.title} trailer` : `Play the ${card.title} trailer`
-          }
           onClick={() => (run ? toggle() : setAsked(true))}
           disabled={state === "loading"}
         >
@@ -74,6 +71,14 @@ export function CardTrailer({ card }: { card: Card }) {
             {state === "playing" ? <path d="M6 4h4v16H6zM14 4h4v16h-4z" /> : <path d="M8 5v14l11-7z" />}
           </svg>
           {label}
+          {state === "playing" ? (
+            <span className="sr-only">, pause the {card.title} trailer</span>
+          ) : (
+            <>
+              {" "}
+              <span className="sr-only">for {card.title}</span>
+            </>
+          )}
         </button>
       )}
     </>

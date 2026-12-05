@@ -108,6 +108,10 @@ def test_related_titles_keyword_and_why_templates() -> None:
     assert rel == [(2, "Two", "liked")]
     assert scoring.shared_keyword(["Heist", "friendship"], [["heist"], ["Heist", "x"]]) == "heist"
     assert scoring.shared_keyword(["friendship"], [["friendship"]]) is None
+    # sources, credits and relationships never make "the ... stories" (regression: "the based on novel stories")
+    for kw in ("based on novel", "based on true story", "inspired by true events", "brother sister relationship"):
+        assert not scoring.speakable(kw) and scoring.shared_keyword([kw], [[kw]]) is None
+    assert scoring.speakable("heist") and scoring.speakable("time travel")
     assert scoring.shared_keyword(["heist"], [["other"]]) is None
     assert scoring.why_text(["warm"], ["Cozy"], [], None, False) == "Warm: right for a cozy night."
     assert scoring.why_text(["warm"], ["Inspired"], [], None, False) == "Warm: right for an inspired night."
@@ -309,6 +313,8 @@ def test_csp_allows_youtube_tmdb_and_firebase_only() -> None:
         assert needed in CSP
     assert "'unsafe-eval'" not in CSP and "*" not in CSP.replace("https://*.", "")
     assert "https://www.youtube.com" not in CSP and "s.ytimg.com" not in CSP  # no YouTube script or player cookies
+    connect = next(d for d in CSP.split("; ") if d.startswith("connect-src"))
+    assert "https://www.google.com" in connect  # Google sign-in's connectivity check (was a console error)
     assert is_api_path("/api") and is_api_path("/api/x") and is_api_path("/s/abc") and is_api_path("/health")
     assert not is_api_path("/apix") and not is_api_path("/swipe") and not is_api_path("/movie/1-x")
 

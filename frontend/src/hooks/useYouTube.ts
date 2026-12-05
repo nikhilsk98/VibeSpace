@@ -111,9 +111,26 @@ export function useYouTube({
             },
           },
         });
+        let ended = false;
         tick = window.setInterval(() => {
           const p = player.current;
-          if (p && onTimeRef.current) onTimeRef.current(Math.max(0, p.getCurrentTime() - start));
+          if (!p) return;
+          const t = Math.max(0, p.getCurrentTime() - start);
+          // the preview window is enforced here too (YouTube's `end` is only a hint)
+          if (span && t >= span) {
+            if (loop) {
+              p.seekTo(start, true);
+              p.playVideo();
+            } else if (!ended) {
+              ended = true;
+              p.pauseVideo();
+              setState("paused");
+            }
+            onTimeRef.current?.(span);
+            return;
+          }
+          if (span && t < span - 1) ended = false;
+          onTimeRef.current?.(t);
         }, 250);
       })
       .catch(() => {

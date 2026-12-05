@@ -276,17 +276,20 @@ function Body({ movie, laptop, onClose }: { movie: MovieDetails; laptop: boolean
       ) : null}
       {movie.cast_full.length ? (
         <Section title="Cast">
-          <ul className="crow" aria-label="Cast">
-            {movie.cast_full.map((c) => (
-              <li key={`${c.name}-${c.character ?? ""}`} className="per">
-                <i aria-hidden="true">
-                  {c.photo_url ? <img src={c.photo_url} alt="" loading="lazy" /> : initials(c.name)}
-                </i>
-                {c.name}
-                {c.character ? <small>{c.character}</small> : null}
-              </li>
-            ))}
-          </ul>
+          {/* scrolls sideways: a focusable region so keyboards can scroll it too */}
+          <div className="crow" role="region" aria-label="Cast" tabIndex={0}>
+            <ul>
+              {movie.cast_full.map((c) => (
+                <li key={`${c.name}-${c.character ?? ""}`} className="per">
+                  <i aria-hidden="true">
+                    {c.photo_url ? <img src={c.photo_url} alt="" loading="lazy" /> : initials(c.name)}
+                  </i>
+                  {c.name}
+                  {c.character ? <small>{c.character}</small> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
         </Section>
       ) : null}
       <Section title="Where to watch">

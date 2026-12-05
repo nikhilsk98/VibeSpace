@@ -34,9 +34,9 @@ test("the top card plays its trailer muted, inline and without YouTube cookies",
   expect(src).toContain("mute=1");
   expect(src).toContain("playsinline=1");
   expect(src).toContain("enablejsapi=1");
-  await expect(visible(page.getByRole("button", { name: /^Pause the .+ trailer$/ }))).toHaveText(
-    "Trailer playing, muted",
-  );
+  await expect(
+    visible(page.getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ })),
+  ).toContainText("Trailer playing, muted");
   expect((await context.cookies()).filter((c) => /youtube|google/.test(c.domain))).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -47,7 +47,9 @@ test("the poster stays when YouTube is blocked", async ({ page, context }) => {
   const trailer = page.getByTestId("card-trailer").first();
   await expect(trailer).toHaveAttribute("data-state", "failed", { timeout: 15_000 });
   await expect(topCard(page).locator("img").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(Pause|Play) the .+ trailer$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /(pause the .+ trailer|^Play trailer for )/ })).toHaveCount(
+    0,
+  );
 });
 
 test("all four swipe directions by drag, the keyboard, and undo", async ({ page, context }) => {
@@ -74,7 +76,7 @@ test("all four swipe directions by drag, the keyboard, and undo", async ({ page,
   await expect(
     visible(
       page
-        .getByRole("button", { name: "Match meter 12%, open options" })
+        .getByRole("button", { name: "Match 12%, open the match meter" })
         .or(page.getByRole("region", { name: "Match meter" }).getByText("12%", { exact: true })),
     ),
   ).toBeVisible();
@@ -118,7 +120,7 @@ test("meter → match → details → seen it → Matches → Profile", async ({
   await expect(page.getByRole("heading", { name: "It's a movie match" })).toBeVisible();
   const movie = page.getByRole("link", { name: / details$/ });
   await expect(movie).toBeVisible();
-  const title = ((await movie.getAttribute("aria-label")) ?? "").replace(/ details$/, "");
+  const title = ((await movie.locator("b").textContent()) ?? "").trim();
   await movie.click();
   await expect(page).toHaveURL(/\/movie\/\d+-/);
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();

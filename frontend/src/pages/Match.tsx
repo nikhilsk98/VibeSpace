@@ -157,13 +157,8 @@ export default function Match() {
             Your mood<b>{moodLine}</b>
           </motion.div>
           <motion.div className="bub mov" {...slide(150)}>
-            <Link
-              to={moviePath(result.movie)}
-              aria-label={`${result.movie.title} details`}
-              className="contents"
-            >
-              <b>{result.movie.title}</b>
-              {result.movie.year ?? ""}
+            <Link to={moviePath(result.movie)} className="contents">
+              <b>{result.movie.title}</b> {result.movie.year ?? ""} <span className="sr-only">details</span>
             </Link>
           </motion.div>
           <motion.div

@@ -25,7 +25,7 @@ function MeterButton({ percent, onClick }: { percent: number; onClick: () => voi
       type="button"
       className="meter"
       onClick={onClick}
-      aria-label={`Match meter ${percent}%, open options`}
+      aria-label={`Match ${percent}%, open the match meter`}
     >
       <MeterRing percent={percent} />
       Match <b>{percent}%</b>
@@ -241,9 +241,8 @@ export default function Swipe() {
             {shortlist ? <span className="badge">{shortlist}</span> : null}
           </Link>
         </div>
-        <Link to="/mood" className="moodpill" aria-label={`Mood: ${moodsText(moods)}. Change`}>
-          <span>{moodsText(moods)}</span>
-          <em>Change</em>
+        <Link to="/mood" className="moodpill">
+          <span>{moodsText(moods)}</span> <em>Change</em> <span className="sr-only">mood</span>
         </Link>
         {deck}
       </div>

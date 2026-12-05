@@ -6,14 +6,20 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 import { installYouTubeStub } from "../../scripts/youtube-stub.mjs";
 
 export const REMOTE = !!process.env.E2E_BASE_URL;
+/** Sign-in flows need the Auth emulator: always on the local stack, on a deployment only with E2E_EMULATOR=1. */
+export const EMULATOR_FLOWS = !REMOTE || process.env.E2E_EMULATOR === "1";
 export const EMULATOR = "http://127.0.0.1:9099";
 export const PROJECT = "demo-vibespace";
 
 export async function prepare(
   context: BrowserContext,
-  { yt = "play", tutorial = false }: { yt?: "play" | "block"; tutorial?: boolean } = {},
+  {
+    yt = "play",
+    tutorial = false,
+    speed = 1,
+  }: { yt?: "play" | "block"; tutorial?: boolean; speed?: number } = {},
 ): Promise<void> {
-  await installYouTubeStub(context, { mode: yt });
+  await installYouTubeStub(context, { mode: yt, speed });
   if (!tutorial)
     await context.addInitScript(() => {
       if (!localStorage.getItem("vibespace-settings"))
@@ -90,7 +96,7 @@ export async function key(
 
 /** The meter pill opens a sheet with "Reveal my match now" (the laptop panel has the same button). */
 export async function revealMatch(page: Page): Promise<void> {
-  await visible(page.getByRole("button", { name: /^Match meter \d+%, open options$/ })).click();
+  await visible(page.getByRole("button", { name: /^Match \d+%, open the match meter$/ })).click();
   await page.getByRole("dialog").getByRole("button", { name: "Reveal my match now" }).click();
   await expect(page).toHaveURL(/\/match$/);
 }
@@ -103,4 +109,13 @@ export function watch(page: Page): { errors: string[] } {
   });
   page.on("pageerror", (e) => errors.push(String(e)));
   return { errors };
+}
+
+/** Sign in through the emulator without the popup (the app's E2E hook; the popup itself is covered in signed-in). */
+export async function testSignIn(page: Page, name: string): Promise<void> {
+  await page.waitForFunction(() => typeof window.__vibespaceTestSignIn === "function");
+  const uid = name.toLowerCase().replace(/\s+/g, "-");
+  await page.evaluate(([u, n]) => window.__vibespaceTestSignIn?.(u, n), [uid, name] as const);
+  await expect(visible(page.getByRole("link", { name: "Profile" }))).toBeVisible();
+  await page.waitForTimeout(500);
 }

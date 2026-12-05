@@ -33,7 +33,7 @@ export default function Mood() {
           style={{
             margin: laptop ? "-6px 0 8px" : "-4px 0 4px",
             fontSize: laptop ? 14 : 13,
-            color: "var(--muted)",
+            color: "var(--muted-text)",
           }}
         >
           Pick up to 3.

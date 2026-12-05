@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   EMULATOR,
   PROJECT,
-  REMOTE,
+  EMULATOR_FLOWS,
   key,
   prepare,
   resetServer,
@@ -18,7 +18,7 @@ import {
   watch,
 } from "./helpers";
 
-test.skip(REMOTE, "needs the Auth emulator");
+test.skip(!EMULATOR_FLOWS, "needs the Auth emulator");
 test.beforeEach(async ({ baseURL }) => resetServer(baseURL ?? ""));
 
 async function openSignIn(page: Page): Promise<void> {

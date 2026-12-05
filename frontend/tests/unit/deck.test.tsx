@@ -140,7 +140,10 @@ describe("Swipe page", () => {
     expect(top).toHaveTextContent("Uplifting");
     expect(top).toHaveTextContent("Sylvester Stallone, Talia Shire");
     expect(top).toHaveTextContent("Where to watch");
-    expect(screen.getByRole("link", { name: /Mood: Hyped \+ Inspired/ })).toHaveAttribute("href", "/mood");
+    expect(screen.getByRole("link", { name: /^Hyped \+ Inspired Change mood$/ })).toHaveAttribute(
+      "href",
+      "/mood",
+    );
     expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
   });
 
@@ -154,7 +157,7 @@ describe("Swipe page", () => {
     expect(api.event).toHaveBeenCalledWith(
       expect.objectContaining({ movie_id: id, action: "like", position: 0 }),
     );
-    expect(screen.getByRole("button", { name: /Match meter 4%/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Match 4%, open the match meter$/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Shortlist, 1 movies" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("top-card").dataset.movieId).not.toBe(String(id)));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
@@ -210,11 +213,11 @@ describe("Swipe page", () => {
   it("the meter sheet reveals now or keeps swiping", async () => {
     page();
     await screen.findByTestId("top-card");
-    fireEvent.click(screen.getByRole("button", { name: /Match meter 0%/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Match 0%, open the match meter$/ }));
     expect(screen.getByRole("dialog", { name: "Match meter" })).toHaveTextContent("Your match is 0% ready");
     fireEvent.click(screen.getByRole("button", { name: "Keep swiping" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Match meter/ }));
+    fireEvent.click(screen.getByRole("button", { name: /open the match meter/ }));
     fireEvent.click(screen.getByRole("button", { name: "Reveal my match now" }));
     expect(await screen.findByText("match")).toBeInTheDocument();
   });

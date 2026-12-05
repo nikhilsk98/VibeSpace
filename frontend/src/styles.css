@@ -46,6 +46,8 @@
   --onmain: #000000;
   /* the muted text is darker than WCAG asks on the dark panels; small text uses --muted-text */
   --muted-text: #7d818b;
+  /* small Cobalt text on tinted chips and circles */
+  --ink: #6b93ff;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -57,12 +59,14 @@
   --panel: #ffffff;
   --panel2: #e9edf6;
   --line: rgba(74, 116, 240, 0.22);
-  --hi: #3f66e0;
+  --hi: #3459cf;
   --sheet: #ffffff;
   --scrim: rgba(20, 26, 38, 0.45);
   --tint: rgba(63, 102, 224, 0.1);
   --onmain: #ffffff;
   --muted-text: #636978;
+  /* Cobalt #3f66e0 is 4.3:1 on the light tints; small text there uses this shade (5.2:1 or more) */
+  --ink: #3459cf;
 }
 
 *,
@@ -763,8 +767,8 @@ a {
 }
 .nowrow button[aria-pressed="true"],
 .chip[aria-pressed="true"] {
-  border-color: var(--main);
-  color: var(--main);
+  border-color: var(--ink);
+  color: var(--ink);
   background: var(--tint);
 }
 
@@ -1220,7 +1224,7 @@ a {
   font-size: 12px;
   font-weight: 700;
   border: 1px solid var(--main);
-  color: var(--main);
+  color: var(--ink);
   border-radius: 999px;
   padding: 4px 10px;
   background: var(--tint);
@@ -1378,7 +1382,7 @@ a {
 }
 .seg button[aria-selected="true"] {
   background: rgba(107, 147, 255, 0.16);
-  color: var(--main);
+  color: var(--ink);
 }
 .gbanner {
   display: flex;
@@ -1834,10 +1838,17 @@ a {
   color: var(--muted-text);
 }
 .crow {
-  display: flex;
-  gap: 10px;
   overflow-x: auto;
   scrollbar-width: none;
+  border-radius: 8px;
+}
+.crow > ul {
+  display: flex;
+  gap: 10px;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .per {
   width: 64px;

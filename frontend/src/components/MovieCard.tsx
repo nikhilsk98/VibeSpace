@@ -28,13 +28,12 @@ export function MovieCardBody({
           <button
             type="button"
             className="hint"
-            aria-label={`Details for ${card.title}`}
             // pointer taps are handled by the deck (a tap anywhere on the card); this is for keyboards
             onClick={(e) => {
               if (e.detail === 0) onOpen();
             }}
           >
-            Tap for details
+            Tap for details<span className="sr-only">: {card.title}</span>
           </button>
         ) : (
           <span className="hint">Tap for details</span>

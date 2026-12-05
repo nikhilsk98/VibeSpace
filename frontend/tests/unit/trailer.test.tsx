@@ -75,12 +75,12 @@ describe("CardTrailer", () => {
     expect(p?.playVideo).toHaveBeenCalled();
     fire(p, "onStateChange", 1);
     expect(screen.getByTestId("card-trailer")).toHaveClass("on");
-    const chip = screen.getByRole("button", { name: "Pause the Movie 1 trailer" });
+    const chip = screen.getByRole("button", { name: "Trailer playing, muted, pause the Movie 1 trailer" });
     expect(chip).toHaveTextContent("Trailer playing, muted");
     fireEvent.click(chip);
     expect(p?.pauseVideo).toHaveBeenCalled();
     fire(p, "onStateChange", 2);
-    fireEvent.click(screen.getByRole("button", { name: "Play the Movie 1 trailer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play trailer for Movie 1" }));
     expect(p?.playVideo).toHaveBeenCalledTimes(2);
     fire(p, "onStateChange", 0);
     expect(p?.seekTo).toHaveBeenCalledWith(0, true);
@@ -134,14 +134,14 @@ describe("CardTrailer", () => {
     useSettings.setState({ autoplay: false });
     const { unmount } = render(<CardTrailer card={card(7)} />);
     expect(players).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Play the Movie 7 trailer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play trailer for Movie 7" }));
     await waitFor(() => expect(players).toHaveLength(1));
     unmount();
     expect(players[0]?.destroy).toHaveBeenCalled();
     useSettings.setState({ autoplay: true });
     media.add(REDUCED_MOTION);
     render(<CardTrailer card={card(9)} />);
-    expect(screen.getByRole("button", { name: "Play the Movie 9 trailer" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Play trailer for Movie 9" })).toBeInTheDocument();
     expect(players).toHaveLength(1);
   });
 
@@ -154,7 +154,7 @@ describe("CardTrailer", () => {
       vi.advanceTimersByTime(START_TIMEOUT_MS + 10);
     });
     expect(screen.getByTestId("card-trailer")).toHaveAttribute("data-state", "paused");
-    expect(screen.getByRole("button", { name: "Play the Movie 11 trailer" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: "Play trailer for Movie 11" })).toHaveTextContent(
       "Play trailer",
     );
   });
@@ -165,7 +165,7 @@ describe("CardTrailer", () => {
   });
 });
 
-function Preview({ onTime }: { onTime: (s: number) => void }) {
+function Preview({ onTime, loop = false }: { onTime: (s: number) => void; loop?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const yt = useYouTube({
     host,
@@ -174,7 +174,7 @@ function Preview({ onTime }: { onTime: (s: number) => void }) {
     window: 30,
     run: true,
     muted: false,
-    loop: false,
+    loop,
     onTime,
   });
   return (
@@ -226,5 +226,42 @@ describe("useYouTube preview mode", () => {
     });
     expect(p?.pauseVideo).toHaveBeenCalled();
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
+
+  it("stops the preview at the end of the window even when YouTube keeps playing", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const onTime = vi.fn();
+    render(<Preview onTime={onTime} />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    const p = players[0] as Fake;
+    let now = 10;
+    p.getCurrentTime = () => now;
+    fire(p, "onReady");
+    fire(p, "onStateChange", 1);
+    now = 41;
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(p.pauseVideo).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("state")).toHaveTextContent("paused");
+    expect(onTime).toHaveBeenLastCalledWith(30);
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(p.pauseVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it("loops a card trailer back to its start at the end of the window", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<Preview onTime={vi.fn()} loop />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    const p = players[0] as Fake;
+    p.getCurrentTime = () => 45;
+    fire(p, "onReady");
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(p.seekTo).toHaveBeenCalledWith(10, true);
+    expect(p.pauseVideo).not.toHaveBeenCalled();
   });
 });

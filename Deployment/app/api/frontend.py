@@ -42,7 +42,8 @@ def build_csp(extra_connect: Sequence[str] = ()) -> str:
     connect = " ".join(
         [
             "'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
-            "https://www.googleapis.com https://apis.google.com",
+            # Google sign-in's helper checks connectivity with www.google.com/images/cleardot.gif
+            "https://www.googleapis.com https://apis.google.com https://www.google.com",
             *extra_connect,
         ]
     )

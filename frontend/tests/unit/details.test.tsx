@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
@@ -51,7 +51,9 @@ describe("Details", () => {
     expect(screen.getByRole("link", { name: "Movie 3" })).toHaveAttribute("href", "/movie/3");
     expect(screen.getByText("The full story of movie 1.")).toBeInTheDocument();
     expect(screen.getByText("Directed by").parentElement).toHaveTextContent("John G. Avildsen");
-    expect(screen.getByRole("list", { name: "Cast" })).toHaveTextContent("Sylvester StalloneRocky");
+    const cast = screen.getByRole("region", { name: "Cast" });
+    expect(cast).toHaveAttribute("tabindex", "0"); // scrolls sideways: reachable by keyboard
+    expect(within(cast).getByRole("list")).toHaveTextContent("Sylvester StalloneRocky");
     expect(screen.getByRole("list", { name: "Stream on" })).toHaveTextContent("Netflix (your service)");
     expect(screen.getAllByRole("link", { name: /Movie 1[1-4]/ })).toHaveLength(4);
     expect(screen.getByLabelText("Tags")).toHaveTextContent("BoxingUnderdog");

@@ -35,7 +35,7 @@ describe("Match", () => {
     expect(await screen.findByRole("img", { name: "92% match" })).toHaveTextContent("92%");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("It's a movie match");
     expect(screen.getByTestId("match-reveal")).toHaveTextContent("Your moodHyped + Inspired");
-    expect(screen.getByRole("link", { name: "Movie 1 details" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^Movie 1 .*details$/ })).toHaveAttribute(
       "href",
       "/movie/1-movie-1-2001",
     );

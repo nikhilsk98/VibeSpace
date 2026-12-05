@@ -254,9 +254,23 @@ def related_titles(
     return [(m, t, k) for _, _, m, t, k in out[:n]]
 
 
+# keyword shapes that do not read as "the ... stories" (sources, credits, relationships)
+UNSPEAKABLE_PREFIXES = ("based on ", "inspired by ", "adaptation", "remake", "sequel", "duringcredits", "aftercredits")
+UNSPEAKABLE_SUFFIXES = (" relationship", " director", "stinger")
+
+
+def speakable(keyword: str) -> bool:
+    """Whether ``keyword`` fits "like the <keyword> stories you liked tonight"."""
+    return (
+        keyword not in GENERIC_KEYWORDS
+        and not keyword.startswith(UNSPEAKABLE_PREFIXES)
+        and not keyword.endswith(UNSPEAKABLE_SUFFIXES)
+    )
+
+
 def shared_keyword(movie_keywords: Sequence[str], liked_keywords: Iterable[Sequence[str]]) -> str | None:
     """The most common specific keyword the movie shares with the liked movies."""
-    mine = {k.lower() for k in movie_keywords} - GENERIC_KEYWORDS
+    mine = {k.lower() for k in movie_keywords if speakable(k.lower())}
     if not mine:
         return None
     counts: Counter[str] = Counter()
