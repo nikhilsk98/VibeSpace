@@ -34,6 +34,10 @@ from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import schemas
+from app.api import AppService, build_app_service
+from app.api.config import ApiSettings, load_api_settings
+from app.api.frontend import add_security_headers, has_frontend, mount_frontend
+from app.api.routes import build_api_router, build_share_router
 from app.logging_utils import (
     SIMULATION_HEADER,
     TRACE_HEADER,
@@ -187,10 +191,13 @@ def create_app(
     *,
     v2_settings: V2Settings | None = None,
     v2_services: V2Services | None = None,
+    api_settings: ApiSettings | None = None,
+    api_service: AppService | None = None,
 ) -> FastAPI:
-    """Application factory; tests pass ready-made ``services`` / ``v2_services`` (fakes) and a buffer ``log``."""
+    """Application factory; tests pass ready-made ``services`` / ``v2_services`` / ``api_service`` (fakes)."""
     log = log or JsonLogger()
     v2_settings = v2_settings or (v2_services.settings if v2_services else load_v2_settings())
+    api_settings = api_settings or (api_service.settings if api_service else load_api_settings())
     limiter = make_limiter(
         v2_settings.redis_url if v2_settings.configured else None,
         v2_settings.rate_limits_enabled,
@@ -238,6 +245,30 @@ def create_app(
                 catalog_size=len(app.state.v2.catalog),
                 plugins=app.state.v2.plugins,
             )
+        if app.state.api is not None and not app.state.api.started:  # built by the caller (tests)
+            await app.state.api.start()
+        if app.state.api is None and started_v2:  # pragma: no cover - real clients (staging)
+            current_settings = current_settings or app.state.settings or load_settings()
+            cs = current_settings
+            app.state.v2.versions = resolve(cs.flags, read_manifest(cs.recsys_manifest_file), cs.assets_dir).versions
+            try:
+                api = build_app_service(app.state.v2, api_settings, versions=app.state.v2.versions, log=log)
+                await api.start()
+                app.state.api = api
+                log.emit(
+                    "INFO",
+                    "app api ready",
+                    event="startup_api",
+                    details_version=api.details.version,
+                    deck_movies=sum(1 for f in api.details.facts.values() if f.eligible),
+                )
+            except Exception as exc:  # noqa: BLE001 - /v2 keeps serving; /api answers 503 until fixed
+                log.emit(
+                    "ERROR",
+                    "app api failed to start",
+                    event="startup_api_failed",
+                    error=f"{type(exc).__name__}: {exc}"[:300],
+                )
         try:
             yield
         finally:
@@ -258,6 +289,8 @@ def create_app(
     app.state.v1_enabled = True
     app.state.v2_settings = v2_settings
     app.state.v2 = v2_services
+    app.state.api = api_service
+    app.state.api_settings = api_settings
     if v2_services is not None and v2_services.log is None:
         v2_services.log = log
     app.state.limiter = limiter
@@ -367,8 +400,18 @@ def create_app(
         current_limit = getattr(request.state, "view_rate_limit", None)
         return await anyio.to_thread.run_sync(app.state.limiter._inject_headers, response, current_limit)  # Redis I/O
 
+    frontend = has_frontend(api_settings.frontend_dist)
+
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
+        if frontend:  # the app (frontend/dist); the v1 demo page stays at /v1
+            return FileResponse(
+                api_settings.frontend_dist / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"}
+            )
+        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+
+    @app.get("/v1", include_in_schema=False)
+    def v1_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
 
     @app.get("/health", response_model=schemas.HealthResponse)
@@ -471,6 +514,12 @@ def create_app(
         return {**out, "model_version": current.model_version, "request_id": request.state.request_id}
 
     app.include_router(build_router(limiter, v2_settings))
+    app.include_router(build_api_router(limiter, api_settings))
+    app.include_router(build_share_router(limiter, api_settings))
+    emulator = api_settings.auth_emulator_host
+    add_security_headers(app, [f"http://{emulator}"] if emulator else ())
+    if frontend:
+        mount_frontend(app, api_settings.frontend_dist)
     return app
 
 

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.schemas import normalize_genre
+from app.schemas import CANONICAL_GENRES, normalize_genre
 
 SwipeAction = Literal["like", "love", "skip"]
+# a language code as the OpenAPI document gives it (letters and hyphens, at least one letter)
+LANGUAGE_PATTERN = r"^-*[A-Za-z][A-Za-z-]*$"
 
 
 class _Strict(BaseModel):
@@ -20,19 +23,28 @@ class _Strict(BaseModel):
 class Filters(_Strict):
     """Hard constraints applied to every card of a session or room."""
 
-    languages: list[str] = Field(default_factory=list, max_length=20, description="ISO 639-1 codes, e.g. en, hi")
+    languages: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description="ISO 639-1 codes, e.g. en, hi",
+        json_schema_extra={"items": {"type": "string", "minLength": 2, "maxLength": 8, "pattern": LANGUAGE_PATTERN}},
+    )
     max_runtime: float | None = Field(default=None, gt=0, le=1000, description="Minutes")
-    exclude_genres: list[str] = Field(default_factory=list, max_length=20)
+    exclude_genres: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Genre ids (MovieLens and TMDB spellings are accepted too)",
+        json_schema_extra={"items": {"type": "string", "enum": list(CANONICAL_GENRES)}},
+    )
 
     @field_validator("languages")
     @classmethod
     def _languages(cls, value: list[str]) -> list[str]:
         out = []
         for code in value:
-            code = code.strip().lower()
-            if not (2 <= len(code) <= 8) or not code.replace("-", "").isalpha():
+            if not (2 <= len(code) <= 8) or not re.fullmatch(LANGUAGE_PATTERN, code):
                 raise ValueError(f"invalid language code '{code}'")
-            out.append(code)
+            out.append(code.lower())
         return sorted(set(out))
 
     @field_validator("exclude_genres")

@@ -93,3 +93,27 @@ Rows are sorted by (userId, timestamp, movieId).
 
 Counts above, split checks, split hash, settings, seed and input versions (`ratings_dvc_md5`, the four
 genome-stage MD5s, `data_version_id`). It holds no timestamps, so `dvc status` stays clean on reruns.
+
+
+## App feedback
+
+The deployed app stores every swipe of a signed-in user (`swipes`) and every "seen it" answer
+(`seen_ratings`) in Cloud SQL. `Deployment/scripts/export_swipes.py` turns them into MovieLens-format rows,
+daily, through `.github/workflows/refresh-providers.yml`:
+
+| app signal | rating | label |
+|---|---|---|
+| super like | 5.0 | like |
+| like, seen "Loved it" | 4.5 | like |
+| pass, seen "Not for me" | 1.0 | dislike |
+
+* **Anonymised:** `userId = 1,000,000,000 + sha256(salt:uid) mod 10^9` (stable, fits int32, never a MovieLens
+  id); no uid, email or name leaves the database. Test accounts (`smoke-`, `loadtest-`) are dropped.
+* **One row per (user, movie):** the latest signal wins; a "seen" answer wins over a swipe.
+* **Versioned:** `app_ratings.csv` + `manifest.json` (counts, sha256) in the object-versioned registry bucket
+  under `feedback/app_swipes/`, plus a dated copy under `daily/YYYY-MM-DD/`.
+* **Training:** when the manifest reports ≥ 2,000 swipes, `recsys-train.yml` checks the sha256, appends the rows
+  to `ratings.csv` and points `paths.ratings_file` at the combined file (`VIBESPACE_RECSYS_OVERRIDES`).
+  Data prep treats app users like MovieLens users (same like threshold, temporal split); `select_users` always
+  keeps eligible app users when it samples. The candidates go through the unchanged gates and are promoted only
+  if they beat the champions. Below the threshold, runs train on MovieLens only, and the weekly schedule skips.

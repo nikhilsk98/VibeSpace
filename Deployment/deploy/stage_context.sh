@@ -10,6 +10,7 @@
 #   Model-Pipeline/{pyproject.toml,src,configs}
 #   Recsys-Pipeline/{pyproject.toml,src}
 #   Data-Pipeline/{dvc.lock,data/processed/<4 model inputs>}
+#   frontend/ (sources only: no node_modules, dist or test output; the image builds it)
 # Requires the champion bundle in Deployment/assets/model (scripts/pull_champion.py) and the processed data
 # (dvc pull). Prints the context folder and its size.
 set -euo pipefail
@@ -65,5 +66,11 @@ cp "${REPO_DIR}/Data-Pipeline/dvc.lock" "${CONTEXT}/Data-Pipeline/dvc.lock"
 for name in "${PROCESSED_FILES[@]}"; do
   cp "${REPO_DIR}/Data-Pipeline/data/processed/${name}" "${CONTEXT}/Data-Pipeline/data/processed/${name}"
 done
+
+# the web app sources (the Dockerfile's frontend stage runs npm ci + vite build)
+mkdir -p "${CONTEXT}/frontend"
+(cd "${REPO_DIR}/frontend" && tar --exclude='./node_modules' --exclude='./dist' --exclude='./coverage' \
+  --exclude='./playwright-report' --exclude='./test-results' --exclude='./.lighthouse' --exclude='./.openapi.json' \
+  -cf - .) | (cd "${CONTEXT}/frontend" && tar -xf -)
 
 echo "Build context: ${CONTEXT} ($(du -sh "${CONTEXT}" | cut -f1))"

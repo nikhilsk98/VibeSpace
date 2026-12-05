@@ -1,0 +1,192 @@
+{
+  "expectations": [
+    {
+      "kwargs": {
+        "min_value": 61404
+      },
+      "type": "expect_table_row_count_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "movieId"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "tmdbId"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "status"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "intro"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "trailer_key"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "certification"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "n_cast"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "n_providers_flatrate"
+      },
+      "type": "expect_column_to_exist"
+    },
+    {
+      "kwargs": {
+        "column": "movieId"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "movieId"
+      },
+      "type": "expect_column_values_to_be_unique"
+    },
+    {
+      "kwargs": {
+        "column": "status",
+        "value_set": [
+          "ok",
+          "missing"
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "kwargs": {
+        "column": "status"
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "intro_len",
+        "max_value": 160,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "imdb_id",
+        "mostly": 0.95,
+        "regex": "^tt\\d{7,9}$"
+      },
+      "type": "expect_column_values_to_match_regex"
+    },
+    {
+      "kwargs": {
+        "column": "tmdb_rating",
+        "max_value": 10,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "n_cast",
+        "max_value": 10,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "n_writers",
+        "max_value": 3,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "n_keywords",
+        "max_value": 20,
+        "min_value": 0
+      },
+      "type": "expect_column_values_to_be_between"
+    },
+    {
+      "kwargs": {
+        "column": "director",
+        "mostly": 0.85
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "poster_path",
+        "mostly": 0.95
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "language",
+        "mostly": 0.95
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "trailer_key",
+        "mostly": 0.5
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "kwargs": {
+        "column": "certification",
+        "mostly": 0.99,
+        "value_set": [
+          "G",
+          "PG",
+          "PG-13",
+          "R",
+          "NC-17",
+          "NR",
+          "Unrated",
+          "X",
+          "M",
+          "GP",
+          "M/PG",
+          "TV-Y",
+          "TV-Y7",
+          "TV-G",
+          "TV-PG",
+          "TV-14",
+          "TV-MA",
+          "Approved",
+          "Passed",
+          "Not Rated"
+        ]
+      },
+      "type": "expect_column_values_to_be_in_set"
+    }
+  ],
+  "name": "movie_details"
+}

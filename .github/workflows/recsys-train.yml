@@ -4,6 +4,11 @@
 # Google Cloud access is keyless (Workload Identity Federation) through the repository variables
 # GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT (the same ones model-train uses).
 # Under `act` every Google Cloud step is skipped: the run uses synthetic fixture data and a dry-run registry.
+#
+# App feedback: Deployment/scripts/export_swipes.py exports the app's swipes daily (anonymised, MovieLens format) to
+# gs://vibespace-model-registry-nsk/feedback/app_swipes/. Once that export holds at least FEEDBACK_MIN_SWIPES swipes,
+# every run trains on MovieLens + app ratings, and the usual gates decide whether the new models replace the
+# champions (promote only if better). The weekly schedule retrains only when there is enough feedback.
 name: recsys-train
 
 on:
@@ -14,6 +19,8 @@ on:
       - "Recsys-Pipeline/**"
       - "Data-Pipeline/dvc.lock"
       - ".github/workflows/recsys-train.yml"
+  schedule:
+    - cron: "30 7 * * 1" # Mondays 07:30 UTC, after the daily feedback export
   workflow_dispatch:
     inputs:
       dry_run:
@@ -31,6 +38,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  FEEDBACK_MIN_SWIPES: "2000"
+  FEEDBACK_URI: gs://vibespace-model-registry-nsk/feedback/app_swipes
   DVC_CONSTRAINTS: https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt
 
 jobs:
@@ -123,6 +132,50 @@ jobs:
             Data-Pipeline/data/processed/plot_embeddings.npy \
             Data-Pipeline/data/processed/plot_embeddings_index.parquet
 
+      - name: Add app feedback (once there are enough swipes)
+        id: feedback
+        if: ${{ !env.ACT }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/feedback"
+          mkdir -p "${dir}"
+          if ! gcloud storage cp --quiet "${FEEDBACK_URI}/manifest.json" "${dir}/manifest.json" 2>/dev/null; then
+            echo "No app feedback export yet: training on MovieLens only."
+            echo "used=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          swipes=$(python -c 'import json,sys; print(int(json.load(open(sys.argv[1])).get("n_swipes", 0)))' "${dir}/manifest.json")
+          if (( swipes < FEEDBACK_MIN_SWIPES )); then
+            echo "App feedback: ${swipes} swipes (< ${FEEDBACK_MIN_SWIPES}): training on MovieLens only."
+            echo "used=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gcloud storage cp --quiet "${FEEDBACK_URI}/app_ratings.csv" "${dir}/app_ratings.csv"
+          python - "${dir}" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          if hashlib.sha256((d / "app_ratings.csv").read_bytes()).hexdigest() != json.loads((d / "manifest.json").read_text())["sha256"]:
+              sys.exit("app_ratings.csv does not match its manifest")
+          PY
+          combined="${dir}/ratings_with_app.csv"
+          cp Data-Pipeline/data/raw/movielens/ml-25m/ratings.csv "${combined}"
+          tail -n +2 "${dir}/app_ratings.csv" >> "${combined}"
+          overrides=$(python -c 'import json,sys; print(json.dumps({"paths": {"ratings_file": sys.argv[1]}}))' "${combined}")
+          echo "VIBESPACE_RECSYS_OVERRIDES=${overrides}" >> "$GITHUB_ENV"
+          echo "used=true" >> "$GITHUB_OUTPUT"
+          echo "App feedback: ${swipes} swipes added to the training ratings."
+          {
+            echo "### App feedback"
+            echo "${swipes} app swipes (export of $(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["exported_at"])' "${dir}/manifest.json")) were added to the MovieLens ratings."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Nothing new to learn (scheduled run without enough feedback)
+        id: skip
+        if: ${{ !env.ACT && github.event_name == 'schedule' && steps.feedback.outputs.used != 'true' }}
+        run: echo "skip=true" >> "$GITHUB_OUTPUT"
+
       - name: Build fixture data (local act runs only)
         if: ${{ env.ACT }}
         run: |
@@ -131,13 +184,14 @@ jobs:
 
       - name: Data prep, training, gates, bias and promotion
         id: run
+        if: ${{ steps.skip.outputs.skip != 'true' }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086  # CI_ARGS / RUN_ARGS are option lists
           python -m vibespace_recsys ${CI_ARGS} --json-logs ci-run --out "${CI_OUT}" ${RUN_ARGS}
 
       - name: Job summary
-        if: always()
+        if: ${{ always() && steps.skip.outputs.skip != 'true' }}
         run: |
           set -euo pipefail
           if [[ -f "${CI_OUT}/job_summary.md" ]]; then
@@ -148,7 +202,7 @@ jobs:
           fi
 
       - name: Notify (GitHub issue)
-        if: ${{ always() && !env.ACT }}
+        if: ${{ always() && !env.ACT && steps.skip.outputs.skip != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -170,7 +224,7 @@ jobs:
             || echo "::warning::could not open the notification issue"
 
       - name: Upload run outputs (metrics, bias report, model cards, plots)
-        if: always()
+        if: ${{ always() && steps.skip.outputs.skip != 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: recsys-train-${{ github.run_id }}

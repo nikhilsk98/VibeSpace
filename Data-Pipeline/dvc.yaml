@@ -229,3 +229,23 @@ stages:
       - data/metrics/catalog_full
       - reports/catalog_full_report.md:
           cache: false
+
+  # ---- App enrichment (Part 5b) ----------------------------------------------
+  # TMDB details, credits, US providers and certification, and playable trailers (YouTube oEmbed) for every
+  # catalog movie; read by Deployment/scripts/load_details.py. Only reads the catalog outputs above.
+  enrich_catalog_details:
+    cmd: python -m scripts.run_pipeline enrich_catalog_details --catalog full
+    deps:
+      - scripts/enrich_details.py
+      - scripts/gx_details.py
+      - scripts/acquire_tmdb.py
+      - data/processed/catalog_full/movies_catalog.parquet
+    outs:
+      - data/raw/tmdb_details:
+          persist: true
+      - data/raw/trailer_checks:
+          persist: true
+      - data/processed/catalog_full/movie_details.parquet:
+          persist: true
+      - data/interim/catalog_full/enrich_details_summary.json
+      - data/metrics/catalog_details

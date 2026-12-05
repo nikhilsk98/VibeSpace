@@ -1,0 +1,71 @@
+import { fireEvent, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { toggleMood } from "@/lib/moods";
+import Mood from "@/pages/Mood";
+import { freshSession, useSession } from "@/store/session";
+import { LAPTOP } from "@/hooks/useMedia";
+import { renderAt } from "./fixtures";
+import { media } from "./setup";
+
+beforeEach(() => useSession.setState(freshSession()));
+
+describe("toggleMood", () => {
+  it("adds, removes and replaces the oldest after 3", () => {
+    expect(toggleMood([], "hyped")).toEqual(["hyped"]);
+    expect(toggleMood(["hyped", "cozy"], "hyped")).toEqual(["cozy"]);
+    expect(toggleMood(["hyped", "cozy", "scared"], "in_love")).toEqual(["cozy", "scared", "in_love"]);
+  });
+});
+
+describe("Mood check", () => {
+  it("has the question, 8 moods and a disabled Start until one is picked", () => {
+    renderAt(<Mood />, "/mood");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("How do you want to feel tonight?");
+    expect(screen.getByRole("group", { name: "Moods" }).querySelectorAll("button")).toHaveLength(8);
+    expect(screen.getByRole("button", { name: "Start swiping" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Hyped" }));
+    expect(screen.getByRole("button", { name: "Hyped" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Start swiping" })).toBeEnabled();
+    expect(useSession.getState().moods).toEqual(["hyped"]);
+  });
+
+  it("keeps at most 3 moods", () => {
+    renderAt(<Mood />, "/mood");
+    for (const name of ["Hyped", "Cozy", "Scared", "In love"])
+      fireEvent.click(screen.getByRole("button", { name }));
+    expect(useSession.getState().moods).toEqual(["cozy", "scared", "in_love"]);
+    expect(screen.getByRole("button", { name: "Hyped" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("opens the optional feeling row, single select, and clears it when closed", () => {
+    renderAt(<Mood />, "/mood");
+    const toggle = screen.getByRole("button", { name: "+ Add how you feel right now (optional)" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Right now I feel (optional)");
+    fireEvent.click(screen.getByRole("button", { name: "Drained" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bored" }));
+    expect(useSession.getState().feeling).toBe("bored");
+    expect(screen.getByRole("button", { name: "Drained" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+    expect(useSession.getState().feeling).toBeNull();
+    expect(screen.queryByRole("group", { name: "Right now I feel" })).toBeNull();
+  });
+
+  it("Start swiping goes to the deck", () => {
+    useSession.setState({ moods: ["cozy"] });
+    renderAt(<Mood />, "/mood");
+    fireEvent.click(screen.getByRole("button", { name: "Start swiping" }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/swipe");
+  });
+});
+
+describe("Mood check on a laptop", () => {
+  it("uses the laptop header with the Swipe tab active", () => {
+    media.add(LAPTOP);
+    useSession.setState({ feeling: "stressed" });
+    renderAt(<Mood />, "/mood");
+    expect(screen.getByRole("link", { name: "Swipe" })).toHaveClass("active");
+    expect(screen.getByRole("group", { name: "Right now I feel" })).toBeInTheDocument();
+  });
+});

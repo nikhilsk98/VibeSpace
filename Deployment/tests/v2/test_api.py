@@ -53,6 +53,14 @@ def test_unknown_mood_is_422_with_error_shape(api: TestClient) -> None:
     assert body["error"]["code"] == "unknown_mood" and "cozy" in body["error"]["message"] and body["request_id"]
 
 
+def test_language_codes_follow_the_schema_pattern(api: TestClient) -> None:
+    for bad in ("", "e", "--", " en", "éé"):
+        res = api.post("/v2/sessions", json={"mood": "cozy", "filters": {"languages": [bad]}}, headers=ALICE)
+        assert res.status_code == 422, bad
+    ok = api.post("/v2/sessions", json={"mood": "cozy", "filters": {"languages": ["EN", "pt-BR"]}}, headers=ALICE)
+    assert ok.status_code == 201 and ok.json()["filters"]["languages"] == ["en", "pt-br"]
+
+
 def test_validation_error_shape(api: TestClient) -> None:
     res = api.post("/v2/sessions", json={"mood": "cozy", "k": 99, "extra": 1}, headers=ALICE)
     assert res.status_code == 422
@@ -383,8 +391,11 @@ def test_request_logs_use_route_templates_and_swipe_events_have_no_user(api: Tes
     assert "/v2/sessions/{session_id}/swipes" in {r["endpoint"] for r in requests}
     swipe = next(line for line in lines if line.get("event") == "swipe")
     assert swipe["action"] == "like" and swipe["kind"] == "solo" and swipe["mood"] == "cozy"
+    # monitoring contract (app/events.py): session id, mood, feeling, versions; the user only as a hash
+    assert swipe["session_id"] == sid and swipe["liked"] is True  # feeling is omitted when null
+    assert {"retriever", "retriever_version", "ranker", "ranker_version", "model_version"} <= set(swipe)
     text = json.dumps(swipe)
-    assert "alice" not in text.lower() and sid not in text
+    assert "alice" not in text.lower() and len(swipe["user"]) == 16
 
 
 def test_rate_limits(v2_log: io.StringIO) -> None:
@@ -450,14 +461,13 @@ def test_rate_limit_storage_runs_off_the_event_loop(v2_log: io.StringIO, monkeyp
 def test_cors_allowlist(api: TestClient) -> None:
     allowed = api.options(
         "/v2/sessions",
-        headers={"Origin": "https://vibespace-web.web.app", "Access-Control-Request-Method": "POST"},
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"},
     )
     assert allowed.status_code == 200
-    assert allowed.headers["access-control-allow-origin"] == "https://vibespace-web.web.app"
-    denied = api.options(
-        "/v2/sessions", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"}
-    )
-    assert "access-control-allow-origin" not in denied.headers
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    for origin in ("https://evil.example", "https://vibespace-web.web.app", "https://vibespace-app.web.app"):
+        denied = api.options("/v2/sessions", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert "access-control-allow-origin" not in denied.headers
     res = api.get("/v2/moods", headers={"Origin": "http://localhost:5173"})
     assert "X-Request-ID" in res.headers["access-control-expose-headers"]
 
@@ -497,3 +507,15 @@ def test_unknown_query_parameters_are_rejected(api: TestClient) -> None:
     assert res.json()["error"]["details"] == [{"loc": ["query", "pagesize"], "msg": "unknown query parameter"}]
     assert api.get("/v2/me/likes?page_size=5", headers=ALICE).status_code == 200
     assert api.get("/v2/moods?x=1").status_code == 422
+
+
+async def test_first_catalog_check_runs_right_after_boot(
+    v2: V2Services, repo: MemoryRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """time.monotonic() starts near 0 on a freshly booted machine (CI runners): the first check must still run."""
+    import app.v2.service as service_module
+
+    monkeypatch.setattr(service_module.time, "monotonic", lambda: 5.0)
+    assert len(v2.catalog) == 0  # not started
+    catalog = await v2.fresh_catalog()
+    assert catalog.version == repo.catalog_version and len(catalog) > 0

@@ -1,0 +1,172 @@
+/**
+ * Guest flow on phone and laptop: landing → mood → deck with a muted trailer (and the poster when YouTube is
+ * blocked), the four swipe directions by drag and by keyboard, undo, then meter → match → details → seen it →
+ * Matches → Profile.
+ */
+import { expect, test } from "@playwright/test";
+import {
+  drag,
+  key,
+  prepare,
+  resetServer,
+  revealMatch,
+  startGuest,
+  tab,
+  topCard,
+  topTitle,
+  visible,
+  watch,
+} from "./helpers";
+
+test.beforeEach(async ({ baseURL }) => resetServer(baseURL ?? ""));
+
+test("the top card plays its trailer muted, inline and without YouTube cookies", async ({
+  page,
+  context,
+}) => {
+  await prepare(context);
+  const { errors } = watch(page);
+  await startGuest(page);
+  const trailer = page.getByTestId("card-trailer").first();
+  await expect(trailer.locator('iframe[src*="youtube-nocookie.com/embed/"]')).toHaveCount(1);
+  await expect(trailer).toHaveAttribute("data-state", "playing");
+  const src = (await trailer.locator("iframe").getAttribute("src")) ?? "";
+  expect(src).toContain("mute=1");
+  expect(src).toContain("playsinline=1");
+  expect(src).toContain("enablejsapi=1");
+  await expect(
+    visible(page.getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ })),
+  ).toContainText("Trailer playing, muted");
+  expect((await context.cookies()).filter((c) => /youtube|google/.test(c.domain))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("the poster stays when YouTube is blocked", async ({ page, context }) => {
+  await prepare(context, { yt: "block" });
+  await startGuest(page);
+  const trailer = page.getByTestId("card-trailer").first();
+  await expect(trailer).toHaveAttribute("data-state", "failed", { timeout: 15_000 });
+  await expect(topCard(page).locator("img").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /(pause the .+ trailer|^Play trailer for )/ })).toHaveCount(
+    0,
+  );
+});
+
+test("all four swipe directions by drag, the keyboard, and undo", async ({ page, context }) => {
+  await prepare(context);
+  const { errors } = watch(page);
+  await startGuest(page);
+
+  const shortlist = () => visible(page.getByRole("link", { name: /^Shortlist, \d+ movies$/ }));
+  const first = await topTitle(page);
+  await drag(page, "right");
+  await expect.poll(() => topTitle(page)).not.toBe(first);
+  const laptop = (page.viewportSize()?.width ?? 0) >= 900;
+  if (!laptop) await expect(shortlist()).toHaveAccessibleName("Shortlist, 1 movies");
+  else await expect(page.getByRole("region", { name: "You liked tonight" })).toContainText(first);
+
+  const second = await topTitle(page);
+  await drag(page, "left");
+  await expect.poll(() => topTitle(page)).not.toBe(second);
+
+  const third = await topTitle(page);
+  await drag(page, "up");
+  await expect.poll(() => topTitle(page)).not.toBe(third);
+  // like +4, super like +8
+  await expect(
+    visible(
+      page
+        .getByRole("button", { name: "Match 12%, open the match meter" })
+        .or(page.getByRole("region", { name: "Match meter" }).getByText("12%", { exact: true })),
+    ),
+  ).toBeVisible();
+
+  const fourth = await topTitle(page);
+  await drag(page, "down");
+  const seen = page.getByRole("dialog", { name: `Seen it: ${fourth}` });
+  await expect(seen).toBeVisible();
+  await seen.getByRole("button", { name: "Loved it" }).click();
+  await expect(seen).toBeHidden();
+  await expect.poll(() => topTitle(page)).not.toBe(fourth);
+
+  // keyboard: right, left, up, down (Escape on the seen sheet rates later)
+  await key(page, "ArrowRight");
+  await key(page, "ArrowLeft");
+  await key(page, "ArrowUp");
+  const kd = await topTitle(page);
+  await key(page, "ArrowDown");
+  await expect(page.getByRole("dialog", { name: `Seen it: ${kd}` })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // undo brings the last card back
+  const now = await topTitle(page);
+  await visible(page.getByRole("button", { name: "Undo" })).click();
+  await expect.poll(() => topTitle(page)).not.toBe(now);
+  expect(await topTitle(page)).toBe(kd);
+  expect(errors).toEqual([]);
+});
+
+test("meter → match → details → seen it → Matches → Profile", async ({ page, context }) => {
+  await prepare(context);
+  const { errors } = watch(page);
+  await startGuest(page, ["Cozy", "Laughing"]);
+  const liked: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    liked.push(await topTitle(page));
+    await key(page, "ArrowRight");
+  }
+  await revealMatch(page);
+  await expect(page.getByRole("heading", { name: "It's a movie match" })).toBeVisible();
+  const movie = page.getByRole("link", { name: / details$/ });
+  await expect(movie).toBeVisible();
+  const title = ((await movie.locator("b").textContent()) ?? "").trim();
+  await movie.click();
+  await expect(page).toHaveURL(/\/movie\/\d+-/);
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await expect(page.getByText("Why we picked this")).toBeVisible();
+
+  await visible(page.getByRole("button", { name: "Seen it" })).click();
+  const sheet = page.getByRole("dialog", { name: `Seen it: ${title}` });
+  await sheet.getByRole("button", { name: "Not for me" }).click();
+  await expect(sheet).toBeHidden();
+
+  // details closes back to the match, the match closes back to the deck (tabs are hidden on both phone pages)
+  await visible(page.getByRole("button", { name: "Close" })).click();
+  await expect(page).toHaveURL(/\/match$/);
+  await visible(page.getByRole("button", { name: "Close" })).click();
+  await expect(page).toHaveURL(/\/swipe$/);
+  await tab(page, "Matches").click();
+  await expect(page).toHaveURL(/\/matches$/);
+  await expect(page.getByText("You're in guest mode. Sign in to keep these after you leave.")).toBeVisible();
+  for (const t of liked) await expect(page.getByText(t, { exact: true }).first()).toBeVisible();
+
+  await tab(page, "Profile").click();
+  await expect(page.getByRole("heading", { name: "Profile", level: 1 })).toBeVisible();
+  await expect(page.getByText("Guest", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Light" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(errors).toEqual([]);
+});
+
+test("the tutorial shows once for first-timers", async ({ page, context }) => {
+  await prepare(context, { tutorial: true });
+  await startGuest(page);
+  const tut = page.getByRole("dialog", { name: /tutorial|How to swipe/i });
+  await expect(tut).toBeVisible();
+  await tut.getByRole("button", { name: "Skip" }).click();
+  await expect(tut).toBeHidden();
+  await page.reload();
+  await expect(topCard(page)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("unknown pages and old links", async ({ page, context }) => {
+  await prepare(context);
+  await page.goto("/no/such/page");
+  await expect(page.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
+  await page.getByRole("link", { name: "Pick a mood" }).click();
+  await expect(page).toHaveURL(/\/mood$/);
+  await page.goto("/movie/999999999-nothing");
+  await expect(page.getByText(/couldn.t find|isn.t here|not found/i).first()).toBeVisible();
+});

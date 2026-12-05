@@ -46,9 +46,7 @@ rate_limits:
   v1: 300/minute           # per client IP, on POST /predict and /recommend (the drift simulator sends <= 240/min)
 
 cors:
-  allow_origins:           # Firebase Hosting site "vibespace-web" (Part 5) and the Vite dev server
-    - https://vibespace-web.web.app
-    - https://vibespace-web.firebaseapp.com
+  allow_origins:           # the UI is served by the API itself (same origin); only the Vite dev server is cross-site
     - http://localhost:5173
 
 auth:

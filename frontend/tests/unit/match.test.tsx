@@ -1,0 +1,183 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AvailabilityLine } from "@/components/AvailabilityLine";
+import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
+import { shareLink, shareToast } from "@/lib/share";
+import Match from "@/pages/Match";
+import { useAuth } from "@/store/auth";
+import { freshSession, useSession } from "@/store/session";
+import { useUi } from "@/store/ui";
+import { at, card, fakeApi, matchResult, renderAt } from "./fixtures";
+import { media } from "./setup";
+
+beforeEach(() => {
+  media.add(REDUCED_MOTION);
+  useSession.setState({ ...freshSession(), moods: ["hyped", "inspired"] });
+  useAuth.setState({ user: null });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+});
+
+function page(api = fakeApi()) {
+  return renderAt(
+    null,
+    "/match",
+    [at("/match", <Match />), at("/swipe", <p>deck</p>), at("/movie/:idSlug", <p>details</p>)],
+    api,
+  );
+}
+
+describe("Match", () => {
+  it("asks for the match, shows mood + movie + score, why and where, and keeps it for the session", async () => {
+    const { api } = page();
+    expect(await screen.findByRole("img", { name: "92% match" })).toHaveTextContent("92%");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("It's a movie match");
+    expect(screen.getByTestId("match-reveal")).toHaveTextContent("Your moodHyped + Inspired");
+    expect(screen.getByRole("link", { name: /^Movie 1 .*details$/ })).toHaveAttribute(
+      "href",
+      "/movie/1-movie-1-2001",
+    );
+    expect(screen.getByText("Hopeful, high-energy and full of heart.")).toBeInTheDocument();
+    expect(screen.getByText("Netflix ✓")).toHaveStyle({ fontWeight: "700" });
+    expect(screen.getByRole("link", { name: "Watch full trailer" })).toHaveAttribute(
+      "href",
+      "https://www.youtube.com/watch?v=yt1",
+    );
+    expect(api.match).toHaveBeenCalledWith(expect.objectContaining({ moods: ["hyped", "inspired"] }));
+    expect(useSession.getState().match).toMatchObject({ moods: ["hyped", "inspired"], likes: 0 });
+    expect(api.addMatch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Keep swiping" }));
+    expect(await screen.findByText("deck")).toBeInTheDocument();
+  });
+
+  it("does not offer Replay the reveal with reduced motion", async () => {
+    page();
+    await screen.findByRole("img", { name: "92% match" });
+    expect(screen.queryByRole("button", { name: "Replay the reveal" })).toBeNull();
+  });
+
+  it("Replay the reveal plays the circles and the count-up again", async () => {
+    media.delete(REDUCED_MOTION);
+    page();
+    const first = await screen.findByTestId("match-reveal");
+    await waitFor(() => expect(screen.getByRole("img", { name: "92% match" })).toHaveTextContent("92%"), {
+      timeout: 3000,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Replay the reveal" }));
+    const again = screen.getByTestId("match-reveal");
+    expect(again).not.toBe(first);
+    expect(screen.getByRole("img", { name: "92% match" })).toHaveTextContent("0%");
+    await waitFor(() => expect(screen.getByRole("img", { name: "92% match" })).toHaveTextContent("92%"), {
+      timeout: 3000,
+    });
+  });
+
+  it("reuses tonight's match until there are new likes", async () => {
+    useSession.setState({ match: { result: matchResult(5), moods: ["hyped", "inspired"], at: 1, likes: 0 } });
+    const { api } = page();
+    expect(await screen.findByText("Movie 5")).toBeInTheDocument();
+    expect(api.match).not.toHaveBeenCalled();
+  });
+
+  it("saves the match for a signed-in person and links to the details without a trailer", async () => {
+    useAuth.setState({ user: { uid: "u", displayName: null, email: null, photoURL: null } });
+    const api = fakeApi();
+    vi.mocked(api.match).mockResolvedValue({ ...matchResult(2), movie: card(2) });
+    page(api);
+    expect(await screen.findByRole("link", { name: "See the details" })).toHaveAttribute(
+      "href",
+      "/movie/2-movie-2-2001",
+    );
+    await waitFor(() =>
+      expect(api.addMatch).toHaveBeenCalledWith({
+        movie_id: 2,
+        moods: ["hyped", "inspired"],
+        feeling: null,
+        match_percent: 92,
+      }),
+    );
+  });
+
+  it("shares with the native sheet on a phone", async () => {
+    const share = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    const { api } = page();
+    await screen.findByRole("img", { name: "92% match" });
+    fireEvent.click(screen.getByRole("button", { name: "Share match" }));
+    await waitFor(() =>
+      expect(share).toHaveBeenCalledWith({
+        title: "Movie 1 on VibeSpace",
+        text: "My movie match tonight: Movie 1 (92%).",
+        url: "https://vibespace.test/s/abc",
+      }),
+    );
+    expect(api.share).toHaveBeenCalledWith({ movie_id: 1, moods: ["hyped", "inspired"], match_percent: 92 });
+  });
+
+  it("copies the link on a laptop, and says so", async () => {
+    media.add(LAPTOP);
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    page();
+    await screen.findByRole("img", { name: "92% match" });
+    fireEvent.click(screen.getByRole("button", { name: "Share match" }));
+    await waitFor(() => expect(useUi.getState().toast).toBe("Link copied"));
+    expect(writeText).toHaveBeenCalledWith(
+      "My movie match tonight: Movie 1 (92%). https://vibespace.test/s/abc",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByText("deck")).toBeInTheDocument();
+  });
+
+  it("says when sharing fails", async () => {
+    const api = fakeApi();
+    vi.mocked(api.share).mockRejectedValue(new Error("down"));
+    page(api);
+    await screen.findByRole("img", { name: "92% match" });
+    fireEvent.click(screen.getByRole("button", { name: "Share match" }));
+    await waitFor(() => expect(useUi.getState().toast).toBe("Couldn't share. Try again."));
+  });
+
+  it("shows an error with retry", async () => {
+    const api = fakeApi();
+    vi.mocked(api.match).mockRejectedValue(new Error("down"));
+    page(api);
+    expect(await screen.findByRole("alert", undefined, { timeout: 3000 })).toHaveTextContent(
+      "We couldn't find your match",
+    );
+  });
+
+  it("counts the score up when motion is allowed", async () => {
+    media.delete(REDUCED_MOTION);
+    page();
+    const pill = await screen.findByRole("img", { name: "92% match" });
+    await waitFor(() => expect(pill).toHaveTextContent("92%"), { timeout: 3000 });
+  });
+});
+
+describe("share helpers", () => {
+  it("falls back to the clipboard, reports cancel and failure", async () => {
+    const abort = vi.fn(async () => {
+      throw Object.assign(new Error("x"), { name: "AbortError" });
+    });
+    Object.defineProperty(navigator, "share", { value: abort, configurable: true });
+    expect(await shareLink({ title: "t", text: "x", url: "u" }, true)).toBe("cancelled");
+    vi.stubGlobal("navigator", {
+      clipboard: { writeText: vi.fn(async () => Promise.reject(new Error("no"))) },
+    });
+    expect(await shareLink({ title: "t", text: "x", url: "u" }, false)).toBe("failed");
+    expect(shareToast("failed")).toMatch(/Couldn't/);
+    expect(shareToast("shared")).toBeNull();
+  });
+});
+
+describe("AvailabilityLine", () => {
+  it("is plain text when none of the services are the person's", () => {
+    const movie = card(4);
+    movie.providers.stream = movie.providers.stream.map((p) => ({ ...p, is_user_service: false }));
+    const { container } = render(<AvailabilityLine result={{ availability_text: "On Netflix", movie }} />);
+    expect(container.innerHTML).toBe("On Netflix");
+  });
+});

@@ -29,7 +29,7 @@ def test_defaults_come_from_yaml() -> None:
     assert s.rate_limit_authenticated == "60/minute" and s.rate_limit_anonymous == "20/minute"
     assert s.rates.like == 0.3 and s.rates.love == 0.5 and s.rates.skip == 0.15 and s.rates.history_prior == 5
     assert s.mmr_lambda == 0.7 and s.session_ttl_seconds == 24 * 3600 and s.fairness_penalty == 0.5
-    assert "https://vibespace-web.web.app" in s.cors_allow_origins and s.test_uid_prefixes == ["smoke-", "loadtest-"]
+    assert s.cors_allow_origins == ["http://localhost:5173"] and s.test_uid_prefixes == ["smoke-", "loadtest-"]
 
 
 def test_environment_overrides() -> None:
@@ -204,6 +204,10 @@ async def test_firebase_verifier_maps_errors() -> None:
         assert err.value.status == 401 and message in err.value.message and "WWW-Authenticate" in err.value.headers
     again = FirebaseVerifier("vibespace-test", app_name="vibespace-test-verifier")  # reuses the initialised app
     assert again.app is verifier.app
+    # the same name for another project gets its own app (an earlier verifier must not decide the project)
+    other = FirebaseVerifier("vibespace-other", app_name="vibespace-test-verifier")
+    assert other.app is not verifier.app and other.app.project_id == "vibespace-other"
+    assert FirebaseVerifier("vibespace-other", app_name="vibespace-test-verifier").app is other.app
     with pytest.raises(ValueError, match="FIREBASE_PROJECT_ID"):
         FirebaseVerifier(None)
     assert auth_module.AuthUser("x") == auth_module.AuthUser("x", claims={"a": 1})

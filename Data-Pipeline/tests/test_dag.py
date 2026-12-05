@@ -71,7 +71,8 @@ def test_optimized_dependencies(dagbag):
     assert upstream(dag, "build_catalog_full") == {"fetch_tmdb_catalog", "validate_processed"}
     assert upstream(dag, "encode_catalog_full") == {"build_catalog_full"}
     assert upstream(dag, "validate_catalog_full") == {"encode_catalog_full"}
-    assert upstream(dag, "dvc_version") == {"detect_anomalies", "bias_slicing", "validate_catalog_full"}
+    assert upstream(dag, "enrich_catalog_details") == {"validate_catalog_full"}
+    assert upstream(dag, "dvc_version") == {"detect_anomalies", "bias_slicing", "enrich_catalog_details"}
 
 
 def test_catalog_param(dagbag):

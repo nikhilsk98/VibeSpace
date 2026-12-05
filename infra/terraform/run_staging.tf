@@ -44,6 +44,9 @@ resource "google_cloud_run_v2_service" "staging" {
           FIREBASE_PROJECT_ID = var.project_id
           TRACING             = "cloud_trace"
           TRACE_SAMPLE_RATIO  = "0.1"
+          # public Firebase web config for the browser (GET /api/config), not secrets
+          FIREBASE_WEB_API_KEY = data.google_firebase_web_app_config.app.api_key
+          FIREBASE_WEB_APP_ID  = google_firebase_web_app.app.app_id
         }, var.staging_env)
         content {
           name  = env.key
@@ -66,6 +69,19 @@ resource "google_cloud_run_v2_service" "staging" {
           secret_key_ref {
             secret  = google_secret_manager_secret.this["redis"].secret_id
             version = "latest"
+          }
+        }
+      }
+      # Part 5b: TMDB (provider refresh) and OMDb (IMDb ratings) keys; the browser never sees them
+      dynamic "env" {
+        for_each = { TMDB_API_KEY = "tmdb", OMDB_API_KEY = "omdb" }
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app_keys[env.value].secret_id
+              version = "latest"
+            }
           }
         }
       }
@@ -102,6 +118,7 @@ resource "google_cloud_run_v2_service" "staging" {
     google_secret_manager_secret_version.db,
     google_secret_manager_secret_version.redis,
     google_secret_manager_secret_iam_member.accessors,
+    google_secret_manager_secret_iam_member.app_keys,
     google_project_iam_member.run_sa,
   ]
 }

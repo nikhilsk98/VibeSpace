@@ -1,0 +1,462 @@
+# Mood mapping v1.1 (app moods): written by scripts/build_ui_mood_mapping.py; do not edit the numbers by hand.
+#
+# Moods. Six reuse a v1 target unchanged (same_as); scared and thoughtful are new, each the mean predicted DNA of
+# well-known example movies with weights from low spread (w = 1 / (std + 0.05), normalised), the v1 method.
+# Up to 3 moods can be picked: their targets and weights are averaged (app/api/moods.py).
+#
+# Feelings ("how you feel right now", optional) are v1 current moods: min / max limits that clip the target and
+# penalise movies beyond them. Tuned on the catalog quantiles (median about 0.5, quartiles about 0.3 / 0.7):
+#   drained      caps complexity, darkness and intensity (nothing demanding)
+#   stressed     caps suspense, darkness and intensity (nothing tense)
+#   bored        floors on pace and energy (something lively)
+#   restless     floors on pace, energy and suspense (something gripping)
+#   heartbroken  floor on hopefulness, cap on darkness (something kind)
+#   fine_actually no change
+version: v1.1
+based_on: mood_mapping_v1.yaml
+moods:
+  hyped:
+    name: Hyped
+    emoji: 🔥
+    same_as: beast_mode
+    description: Relentless, high-octane action.
+    examples:
+    - movie_id: 122882
+      title: 'Mad Max: Fury Road'
+    - movie_id: 115149
+      title: John Wick
+    - movie_id: 93838
+      title: The Raid
+    - movie_id: 1036
+      title: Die Hard
+    - movie_id: 589
+      title: 'Terminator 2: Judgment Day'
+    - movie_id: 2571
+      title: The Matrix
+    - movie_id: 6874
+      title: 'Kill Bill: Vol. 1'
+    - movie_id: 189333
+      title: 'Mission: Impossible - Fallout'
+    target:
+      energy: 0.9528
+      intensity: 0.9258
+      pace: 0.9335
+      humor: 0.7394
+      darkness: 0.7238
+      hopefulness: 0.6665
+      emotional_intensity: 0.7241
+      romance: 0.6932
+      suspense: 0.9333
+      complexity: 0.7967
+      realism: 0.6944
+      inspiration: 0.892
+    weights:
+      energy: 0.1408
+      intensity: 0.0928
+      pace: 0.1123
+      humor: 0.0783
+      darkness: 0.0638
+      hopefulness: 0.0608
+      emotional_intensity: 0.0693
+      romance: 0.0606
+      suspense: 0.1045
+      complexity: 0.0582
+      realism: 0.0626
+      inspiration: 0.096
+  cozy:
+    name: Cozy
+    emoji: 🛋️
+    same_as: cozy
+    description: Gentle, comforting, low-stakes watches.
+    examples:
+    - movie_id: 5971
+      title: My Neighbor Totoro
+    - movie_id: 117887
+      title: Paddington
+    - movie_id: 26662
+      title: Kiki's Delivery Service
+    - movie_id: 2424
+      title: You've Got Mail
+    - movie_id: 49286
+      title: The Holiday
+    - movie_id: 70293
+      title: Julie & Julia
+    - movie_id: 50872
+      title: Ratatouille
+    - movie_id: 65261
+      title: Ponyo
+    target:
+      energy: 0.4572
+      intensity: 0.2165
+      pace: 0.5431
+      humor: 0.7829
+      darkness: 0.1627
+      hopefulness: 0.8965
+      emotional_intensity: 0.7944
+      romance: 0.8374
+      suspense: 0.422
+      complexity: 0.4279
+      realism: 0.3967
+      inspiration: 0.7496
+    weights:
+      energy: 0.0632
+      intensity: 0.0853
+      pace: 0.0641
+      humor: 0.0889
+      darkness: 0.0985
+      hopefulness: 0.13
+      emotional_intensity: 0.0843
+      romance: 0.0983
+      suspense: 0.0629
+      complexity: 0.0583
+      realism: 0.0618
+      inspiration: 0.1043
+  inspired:
+    name: Inspired
+    emoji: ✨
+    same_as: inspire_me
+    description: Underdogs, courage and comebacks.
+    examples:
+    - movie_id: 1954
+      title: Rocky
+    - movie_id: 47099
+      title: The Pursuit of Happyness
+    - movie_id: 166643
+      title: Hidden Figures
+    - movie_id: 1246
+      title: Dead Poets Society
+    - movie_id: 318
+      title: The Shawshank Redemption
+    - movie_id: 524
+      title: Rudy
+    - movie_id: 3916
+      title: Remember the Titans
+    - movie_id: 167392
+      title: Dangal
+    - movie_id: 91844
+      title: Chak De! India
+    target:
+      energy: 0.4601
+      intensity: 0.6881
+      pace: 0.4511
+      humor: 0.6837
+      darkness: 0.4994
+      hopefulness: 0.8523
+      emotional_intensity: 0.9452
+      romance: 0.7717
+      suspense: 0.6787
+      complexity: 0.6686
+      realism: 0.9339
+      inspiration: 0.9724
+    weights:
+      energy: 0.0784
+      intensity: 0.0371
+      pace: 0.0956
+      humor: 0.0665
+      darkness: 0.0351
+      hopefulness: 0.0703
+      emotional_intensity: 0.1345
+      romance: 0.0979
+      suspense: 0.0411
+      complexity: 0.0448
+      realism: 0.1353
+      inspiration: 0.1636
+  scared:
+    name: Scared
+    emoji: 👻
+    description: 'Dark, suspenseful and intense: a proper scare.'
+    note: Horror landmarks with sustained dread (high darkness, suspense and intensity).
+    examples:
+    - movie_id: 1997
+      title: The Exorcist
+    - movie_id: 1258
+      title: The Shining
+    - movie_id: 1982
+      title: Halloween
+    - movie_id: 1214
+      title: Alien
+    - movie_id: 103688
+      title: The Conjuring
+    - movie_id: 168250
+      title: Get Out
+    - movie_id: 185029
+      title: A Quiet Place
+    - movie_id: 183869
+      title: Hereditary
+    target:
+      energy: 0.483
+      intensity: 0.9072
+      pace: 0.5003
+      humor: 0.5306
+      darkness: 0.9061
+      hopefulness: 0.3969
+      emotional_intensity: 0.6282
+      romance: 0.4862
+      suspense: 0.9563
+      complexity: 0.8165
+      realism: 0.2861
+      inspiration: 0.6162
+    weights:
+      energy: 0.0705
+      intensity: 0.1086
+      pace: 0.0731
+      humor: 0.0602
+      darkness: 0.1216
+      hopefulness: 0.0686
+      emotional_intensity: 0.0572
+      romance: 0.0788
+      suspense: 0.151
+      complexity: 0.0657
+      realism: 0.0702
+      inspiration: 0.0744
+    computed_with:
+      model_version: v20261123-005112-62822a4
+      catalog_movies: 13666
+  laughing:
+    name: Laughing
+    emoji: 😂
+    same_as: laugh_out_loud
+    description: Pure comedy, no homework.
+    examples:
+    - movie_id: 54503
+      title: Superbad
+    - movie_id: 69122
+      title: The Hangover
+    - movie_id: 2791
+      title: Airplane!
+    - movie_id: 8641
+      title: 'Anchorman: The Legend of Ron Burgundy'
+    - movie_id: 1136
+      title: Monty Python and the Holy Grail
+    - movie_id: 51255
+      title: Hot Fuzz
+    - movie_id: 231
+      title: Dumb and Dumber
+    - movie_id: 86833
+      title: Bridesmaids
+    - movie_id: 133769
+      title: Hera Pheri
+    target:
+      energy: 0.6703
+      intensity: 0.425
+      pace: 0.7141
+      humor: 0.9391
+      darkness: 0.371
+      hopefulness: 0.7894
+      emotional_intensity: 0.5482
+      romance: 0.695
+      suspense: 0.5486
+      complexity: 0.3806
+      realism: 0.5688
+      inspiration: 0.7009
+    weights:
+      energy: 0.0742
+      intensity: 0.0638
+      pace: 0.0723
+      humor: 0.1545
+      darkness: 0.0689
+      hopefulness: 0.1058
+      emotional_intensity: 0.0935
+      romance: 0.0898
+      suspense: 0.0522
+      complexity: 0.0605
+      realism: 0.0805
+      inspiration: 0.084
+  mind_blown:
+    name: Mind-blown
+    emoji: 🤯
+    same_as: mind_bending
+    description: Puzzles, twists and ideas to chew on.
+    examples:
+    - movie_id: 79132
+      title: Inception
+    - movie_id: 4226
+      title: Memento
+    - movie_id: 8914
+      title: Primer
+    - movie_id: 48780
+      title: The Prestige
+    - movie_id: 74458
+      title: Shutter Island
+    - movie_id: 4878
+      title: Donnie Darko
+    - movie_id: 7361
+      title: Eternal Sunshine of the Spotless Mind
+    - movie_id: 164179
+      title: Arrival
+    - movie_id: 113741
+      title: Coherence
+    target:
+      energy: 0.366
+      intensity: 0.7806
+      pace: 0.4155
+      humor: 0.5592
+      darkness: 0.7915
+      hopefulness: 0.5932
+      emotional_intensity: 0.8214
+      romance: 0.7094
+      suspense: 0.9296
+      complexity: 0.9639
+      realism: 0.556
+      inspiration: 0.7515
+    weights:
+      energy: 0.0618
+      intensity: 0.0791
+      pace: 0.0634
+      humor: 0.0724
+      darkness: 0.0939
+      hopefulness: 0.0601
+      emotional_intensity: 0.0706
+      romance: 0.0617
+      suspense: 0.1334
+      complexity: 0.1982
+      realism: 0.0523
+      inspiration: 0.0531
+  in_love:
+    name: In love
+    emoji: 💘
+    same_as: romantic
+    description: Love stories, sweeping or sweet.
+    examples:
+    - movie_id: 215
+      title: Before Sunrise
+    - movie_id: 2671
+      title: Notting Hill
+    - movie_id: 40629
+      title: Pride & Prejudice
+    - movie_id: 164909
+      title: La La Land
+    - movie_id: 1307
+      title: When Harry Met Sally...
+    - movie_id: 1721
+      title: Titanic
+    - movie_id: 912
+      title: Casablanca
+    - movie_id: 36086
+      title: Dilwale Dulhania Le Jayenge
+    - movie_id: 104374
+      title: About Time
+    target:
+      energy: 0.3866
+      intensity: 0.3243
+      pace: 0.4288
+      humor: 0.7251
+      darkness: 0.2767
+      hopefulness: 0.8614
+      emotional_intensity: 0.9089
+      romance: 0.9748
+      suspense: 0.52
+      complexity: 0.572
+      realism: 0.6969
+      inspiration: 0.789
+    weights:
+      energy: 0.0623
+      intensity: 0.0756
+      pace: 0.0598
+      humor: 0.0714
+      darkness: 0.0538
+      hopefulness: 0.0583
+      emotional_intensity: 0.098
+      romance: 0.2563
+      suspense: 0.063
+      complexity: 0.057
+      realism: 0.074
+      inspiration: 0.0705
+  thoughtful:
+    name: Thoughtful
+    emoji: 🌙
+    description: Quiet, complex and true to life; it stays with you.
+    note: Character-driven dramas (high complexity, realism and emotional intensity; slow pace, low energy).
+    examples:
+    - movie_id: 6711
+      title: Lost in Translation
+    - movie_id: 106920
+      title: Her
+    - movie_id: 165549
+      title: Manchester by the Sea
+    - movie_id: 162414
+      title: Moonlight
+    - movie_id: 215
+      title: Before Sunrise
+    - movie_id: 1203
+      title: 12 Angry Men
+    - movie_id: 142488
+      title: Spotlight
+    - movie_id: 112290
+      title: Boyhood
+    - movie_id: 105197
+      title: Nebraska
+    target:
+      energy: 0.2592
+      intensity: 0.6784
+      pace: 0.2731
+      humor: 0.5662
+      darkness: 0.6041
+      hopefulness: 0.7207
+      emotional_intensity: 0.9454
+      romance: 0.7926
+      suspense: 0.7082
+      complexity: 0.8267
+      realism: 0.8178
+      inspiration: 0.8565
+    weights:
+      energy: 0.0798
+      intensity: 0.0678
+      pace: 0.0807
+      humor: 0.0645
+      darkness: 0.0647
+      hopefulness: 0.0597
+      emotional_intensity: 0.1636
+      romance: 0.0789
+      suspense: 0.0776
+      complexity: 0.1042
+      realism: 0.0716
+      inspiration: 0.087
+    computed_with:
+      model_version: v20261123-005112-62822a4
+      catalog_movies: 13666
+current_moods:
+  drained:
+    name: Drained
+    limits:
+      complexity:
+        max: 0.5
+      darkness:
+        max: 0.5
+      intensity:
+        max: 0.55
+  stressed:
+    name: Stressed
+    limits:
+      suspense:
+        max: 0.55
+      darkness:
+        max: 0.5
+      intensity:
+        max: 0.5
+  bored:
+    name: Bored
+    limits:
+      pace:
+        min: 0.55
+      energy:
+        min: 0.55
+  restless:
+    name: Restless
+    limits:
+      pace:
+        min: 0.6
+      energy:
+        min: 0.6
+      suspense:
+        min: 0.5
+  heartbroken:
+    name: Heartbroken
+    limits:
+      hopefulness:
+        min: 0.6
+      darkness:
+        max: 0.5
+  fine_actually:
+    name: Fine, actually
+    limits: {}

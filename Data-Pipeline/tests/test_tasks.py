@@ -26,8 +26,8 @@ def test_build_config_defaults_from_env(monkeypatch):
 
 def test_pipeline_steps_cover_dag_tasks():
     names = [n for n, _ in tasks.PIPELINE_STEPS]
-    assert names[0] == "download_movielens" and names[-1] == "dvc_version" and len(set(names)) == 17
-    assert names[-5:-1] == list(tasks.CATALOG_STEPS)
+    assert names[0] == "download_movielens" and names[-1] == "dvc_version" and len(set(names)) == 18
+    assert names[-6:-1] == list(tasks.CATALOG_STEPS)
 
 
 def test_task_wrappers_call_step_functions(monkeypatch):
