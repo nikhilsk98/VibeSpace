@@ -2,14 +2,14 @@
 
     python deploy/staging.py tcp-url --port 6543 < socket-url        # Cloud SQL socket URL -> proxy TCP URL
     python deploy/staging.py smoke --url https://...run.app          # API v2 smoke flow with a smoke-* test user
-    python deploy/staging.py users create --prefix loadtest- --count 50 --out tokens.json
-    python deploy/staging.py users delete --file tokens.json         # API account + Firebase account of each
+    python deploy/staging.py users create --prefix loadtest- --count 50 --file users.json
+    python deploy/staging.py users delete --file users.json          # API account + Firebase account of each
 
 Test users: Firebase custom tokens for uids starting ``smoke-`` / ``loadtest-`` are signed by the service account
-``vibespace-smoke`` (IAM signJwt; no key file exists) and exchanged for ID tokens with the project's public web API
-key. The staging API accepts custom-token sign-ins only for those prefixes (``auth.test_uid_prefixes``), and every
-helper here deletes the users it creates. Google access tokens come from ``gcloud auth print-access-token`` (or
-``GOOGLE_OAUTH_ACCESS_TOKEN``); nothing secret is printed.
+``vibespace-smoke`` (IAM signJwt; no key file exists) and exchanged for ID tokens through the Identity Toolkit API
+with the caller's OAuth token (no web API key). The staging API accepts custom-token sign-ins only for those
+prefixes (``auth.test_uid_prefixes``), and every helper here deletes the users it creates. Google access tokens come
+from ``gcloud auth print-access-token`` (or ``GOOGLE_OAUTH_ACCESS_TOKEN``); nothing secret is printed.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +33,6 @@ PROJECT_ID = os.environ.get("PROJECT_ID", "vibespace-mlops")
 SIGNER = os.environ.get("SMOKE_SIGNER", f"vibespace-smoke@{PROJECT_ID}.iam.gserviceaccount.com")
 IDENTITY_TOOLKIT = "https://identitytoolkit.googleapis.com/v1"
 IAM_CREDENTIALS = "https://iamcredentials.googleapis.com/v1"
-FIREBASE_MANAGEMENT = "https://firebase.googleapis.com/v1beta1"
 CUSTOM_TOKEN_AUDIENCE = "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"  # noqa: S105 - an audience URL
 TEST_PREFIXES = ("smoke-", "loadtest-")
 
@@ -103,37 +103,30 @@ def tcp_url(socket_url: str, host: str = "127.0.0.1", port: int = 5432) -> str:
 
 
 # ---------------------------------------------------------------------------- Google + Firebase
-def access_token() -> str:
-    """OAuth access token of the active gcloud account (or ``GOOGLE_OAUTH_ACCESS_TOKEN``)."""
-    token = os.environ.get("GOOGLE_OAUTH_ACCESS_TOKEN")
-    if token:
-        return token
-    out = subprocess.run(  # noqa: S603
-        ["gcloud", "auth", "print-access-token"],  # noqa: S607
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+def _gcloud(*args: str) -> str:
+    out = subprocess.run(["gcloud", *args], check=True, capture_output=True, text=True)  # noqa: S603, S607
     return out.stdout.strip()
 
 
+def access_token() -> str:
+    """OAuth access token of the active gcloud account (or ``GOOGLE_OAUTH_ACCESS_TOKEN``)."""
+    return os.environ.get("GOOGLE_OAUTH_ACCESS_TOKEN") or _gcloud("auth", "print-access-token")
+
+
+@cache
+def _bill_project() -> bool:
+    """Name the quota project for user logins; service accounts (CI) bill their own project automatically."""
+    flag = os.environ.get("GOOGLE_QUOTA_PROJECT_HEADER")
+    if flag is not None:
+        return flag == "1"
+    return not _gcloud("config", "get-value", "account").endswith(".gserviceaccount.com")
+
+
 def _google(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}", "X-Goog-User-Project": PROJECT_ID}
-
-
-def web_api_key(token: str, project: str = PROJECT_ID) -> str:
-    """The Firebase web app's API key (public; ``FIREBASE_WEB_API_KEY`` overrides)."""
-    key = os.environ.get("FIREBASE_WEB_API_KEY")
-    if key:
-        return key
-    apps = http("GET", f"{FIREBASE_MANAGEMENT}/projects/{project}/webApps", headers=_google(token)).body
-    app_ids = [a["appId"] for a in (apps or {}).get("apps", []) if a.get("state", "ACTIVE") == "ACTIVE"]
-    if not app_ids:
-        raise RuntimeError(f"no Firebase web app in {project} (terraform apply creates one)")
-    config = http(
-        "GET", f"{FIREBASE_MANAGEMENT}/projects/{project}/webApps/{app_ids[0]}/config", headers=_google(token)
-    )
-    return str(config.body["apiKey"])
+    headers = {"Authorization": f"Bearer {token}"}
+    if _bill_project():
+        headers["X-Goog-User-Project"] = PROJECT_ID
+    return headers
 
 
 def custom_token(token: str, uid: str, signer: str = SIGNER) -> str:
@@ -159,31 +152,31 @@ class TestUser:
         return {"Authorization": f"Bearer {self.id_token}"}
 
 
-def sign_in(api_key: str, uid: str, custom: str) -> TestUser:
-    """Exchange the custom token of ``uid`` for an ID token."""
-    url = f"{IDENTITY_TOOLKIT}/accounts:signInWithCustomToken?key={api_key}"
-    body = http("POST", url, {"token": custom, "returnSecureToken": True}).body
+def sign_in(token: str, uid: str, custom: str) -> TestUser:
+    """Exchange the custom token of ``uid`` for an ID token (OAuth-authorised: no web API key needed)."""
+    url = f"{IDENTITY_TOOLKIT}/accounts:signInWithCustomToken"
+    body = http("POST", url, {"token": custom, "returnSecureToken": True}, headers=_google(token)).body
     return TestUser(uid=uid, id_token=str(body["idToken"]))
 
 
 def create_users(prefix: str, count: int, token: str | None = None) -> list[TestUser]:
-    """``count`` new test users ``<prefix><random>``."""
+    """``count`` new test users ``<prefix><random>-<n>``."""
     token = token or access_token()
-    key = web_api_key(token)
     run = secrets.token_hex(3)
     uids = [f"{prefix}{run}-{i:03d}" for i in range(count)]
-    return [sign_in(key, uid, custom_token(token, uid)) for uid in uids]
+    return [sign_in(token, uid, custom_token(token, uid)) for uid in uids]
 
 
 def delete_users(users: list[TestUser], api_url: str | None = None, token: str | None = None) -> dict[str, int]:
     """Delete each user's API account (``DELETE /v2/me``) and Firebase account; returns counts."""
-    key = web_api_key(token or access_token())
+    headers = _google(token or access_token())
     done = {"api": 0, "firebase": 0, "errors": 0}
     for user in users:
         if api_url:
             reply = http("DELETE", f"{api_url}/v2/me", headers=user.headers, expect=None)
             done["api" if reply.status in (204, 401) else "errors"] += 1
-        reply = http("POST", f"{IDENTITY_TOOLKIT}/accounts:delete?key={key}", {"idToken": user.id_token}, expect=None)
+        url = f"{IDENTITY_TOOLKIT}/accounts:delete"
+        reply = http("POST", url, {"idToken": user.id_token}, headers=headers, expect=None)
         done["firebase" if reply.status == 200 else "errors"] += 1
     return done
 
@@ -264,6 +257,27 @@ def smoke(url: str) -> dict[str, Any]:
     }
 
 
+def summary_markdown(record: dict[str, Any] | None, options: str = "") -> str:
+    """Job-summary markdown for a ``last_staging_deploy.json`` record (None: no deployment happened)."""
+    lines = ["### vibespace-api-staging"]
+    if not record:
+        lines.append(f"- {options or 'no options'}: no deployment record (dry run, or the deploy did not start)")
+        return "\n".join(lines) + "\n"
+    smoke = record.get("smoke") or {}
+    lines += [
+        f"- status: **{record.get('status')}**",
+        f"- URL: {record.get('url')}",
+        f"- revision: {record.get('revision')}",
+        f"- image: `{record.get('image')}`",
+        f"- smoke test: v1 {smoke.get('v1')}, v2 {smoke.get('v2')}",
+    ]
+    for check in smoke.get("v2_checks") or []:
+        lines.append(
+            f"  - {'pass' if check['ok'] else 'FAIL'} {check['check']} (HTTP {check['status']}, {check['ms']} ms)"
+        )
+    return "\n".join(lines) + "\n"
+
+
 # ---------------------------------------------------------------------------- CLI
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
@@ -275,6 +289,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("smoke", help="API v2 smoke test with a smoke-* user")
     p.add_argument("--url", required=True)
     p.add_argument("--out", default=None, help="write the result JSON here")
+    p = sub.add_parser("summary", help="markdown summary of a deployment record")
+    p.add_argument("--file", required=True)
+    p.add_argument("--options", default="")
     p = sub.add_parser("users", help="create or delete load-test users")
     p.add_argument("action", choices=["create", "delete"])
     p.add_argument("--prefix", default="loadtest-", choices=TEST_PREFIXES)
@@ -285,6 +302,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "tcp-url":
         print(tcp_url(sys.stdin.read(), args.host, args.port))
+        return 0
+    if args.command == "summary":
+        record_path = Path(args.file)
+        record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else None
+        print(summary_markdown(record, args.options), end="")
         return 0
     if args.command == "smoke":
         result = smoke(args.url)

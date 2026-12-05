@@ -213,7 +213,9 @@ DB_URL=""
 
 # ------------------------------------------------------------------ 6. deploy
 step "6/8 New revision of ${SERVICE} (image only)"
-run gcloud run services update "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}" --quiet
+DEPLOYED=1
+run gcloud run services update "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}" --quiet \
+  || DEPLOYED=0  # a revision that fails its startup probe never gets traffic: the previous one keeps serving
 URL="$(gcloud run services describe "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \
   --format='value(status.url)')"
 REVISION="$(gcloud run services describe "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \
@@ -224,7 +226,9 @@ echo "    ${URL} (revision ${REVISION})"
 step "7/8 Smoke test"
 SMOKE_V1="skipped"
 SMOKE_V2="skipped"
-if (( ! DRY_RUN )); then
+if (( ! DEPLOYED )); then
+  echo "    the new revision did not become ready: see its logs (gcloud run revisions logs read --service ${SERVICE})"
+elif (( ! DRY_RUN )); then
   model="$(curl -sS --max-time 120 "${URL}/health" | "${PYTHON}" -c \
     'import json,sys; print(json.load(sys.stdin).get("model_version",""))' 2>/dev/null || true)"
   if [[ -n "${model}" && "${model}" != "v1-disabled" ]]; then
@@ -241,6 +245,7 @@ fi
 step "8/8 Report"
 STATUS="ok"
 [[ "${SMOKE_V1}" == "failed" || "${SMOKE_V2}" == "failed" ]] && STATUS="smoke_failed"
+(( DEPLOYED )) || STATUS="deploy_failed"
 (( DRY_RUN )) && STATUS="dry_run"
 SMOKE_V2_FILE="${WORK}/smoke_v2.json" STATUS="${STATUS}" SERVICE="${SERVICE}" URL="${URL}" REVISION="${REVISION}" \
   IMAGE="${IMAGE}" VERSION="${VERSION}" GIT_SHA="${GIT_SHA}" STARTED="${STARTED}" SMOKE_V1="${SMOKE_V1}" \
@@ -259,5 +264,6 @@ if record["status"] != "dry_run":
     pathlib.Path(sys.argv[1]).write_text(json.dumps(record, indent=2) + "\n")
 print(json.dumps({k: record[k] for k in ("status", "url", "revision", "image")}, indent=2))
 PY
+[[ "${STATUS}" == "deploy_failed" ]] && fail "the new revision failed to start; ${REVISION} keeps serving"
 [[ "${STATUS}" == "smoke_failed" ]] && fail "smoke test failed (v1 ${SMOKE_V1}, v2 ${SMOKE_V2}); revision ${REVISION}"
 echo "Staging: ${URL}"
