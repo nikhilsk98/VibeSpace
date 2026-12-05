@@ -250,7 +250,7 @@ def test_config_defaults_and_env(tmp_path: Path) -> None:
     secret = "omdb-test-secret"  # noqa: S105 - a test value
     s = load_api_settings({"OMDB_API_KEY": secret, "PUBLIC_BASE_URL": "https://x.example/", "FRONTEND_DIST": "/d"})
     assert s.omdb_api_key == secret and secret not in repr(s) and s.public_base_url == "https://x.example"
-    assert s.frontend_dist == Path("/d") and s.tiers[0].playable_only and s.calibration.lo == 0.70
+    assert s.frontend_dist == Path("/d") and s.tiers[0].playable_only and 0 < s.calibration.lo < s.calibration.hi < 1
     assert s.image("w342", "/p.jpg") == "https://image.tmdb.org/t/p/w342/p.jpg" and s.image("w342", None) is None
     minimal = tmp_path / "api.yaml"
     minimal.write_text("{}\n")

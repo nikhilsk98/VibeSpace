@@ -21,8 +21,8 @@ deck:
   superlike_bonus: 0.03      # match pick: super likes win close calls
 match:
   # match % = 100 * clip((score - lo) / (hi - lo), 0, 1) ** gamma; calibrated by scripts/calibrate_match.py
-  lo: 0.70
-  hi: 0.97
+  lo: 0.8093
+  hi: 0.9485
   gamma: 0.6
   runners_up: 3
 details:
