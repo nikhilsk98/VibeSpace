@@ -413,6 +413,12 @@ def test_saved_add_remove_and_matches(client: TestClient) -> None:
     assert client.delete("/api/saved/5", headers=ALICE).status_code == 404
     match = client.post("/api/matches", headers=ALICE, json={"movie_id": 6, "moods": ["hyped"], "match_percent": 77})
     assert match.status_code == 201 and match.json()["movie"]["id"] == 6
+    # the guest's match carried over at sign-in, then revealed again the same night: one past match, updated
+    again = client.post("/api/matches", headers=ALICE, json={"movie_id": 6, "moods": ["cozy"], "match_percent": 91})
+    assert again.status_code == 201 and again.json()["id"] == match.json()["id"]
+    client.post("/api/matches", headers=ALICE, json={"movie_id": 7, "moods": ["cozy"], "match_percent": 80})
+    past = client.get("/api/history", headers=ALICE).json()["items"]
+    assert [(m["movie"]["id"], m["match_percent"], m["moods"]) for m in past] == [(7, 80, ["cozy"]), (6, 91, ["cozy"])]
     assert (
         client.post(
             "/api/matches", headers=ALICE, json={"movie_id": 999999, "moods": ["hyped"], "match_percent": 1}

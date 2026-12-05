@@ -38,6 +38,10 @@ function Tonight() {
   const liked = swipes.filter((s) => s.action === "like" || s.action === "superlike").reverse();
   const runnersUp = match?.result.runners_up ?? [];
   const swipeOf = (id: number) => swipes.find((s) => s.id === id);
+  // one number per movie on the page: tonight's match and its runners-up carry the newer score (all of
+  // tonight's swipes); a liked card otherwise keeps the score it was dealt with
+  const scored = new Map<number, number>(runnersUp.map((c) => [c.id, c.match_percent]));
+  if (match) scored.set(match.result.movie.id, match.result.match_percent);
   const later = seen
     .filter((x) => x.rating === null)
     .map((x) => swipes.find((s) => s.id === x.id)?.card)
@@ -108,7 +112,7 @@ function Tonight() {
                 key={s.id}
                 movie={s.card}
                 icon={<Liked superliked={s.action === "superlike"} />}
-                percent={s.card.match_percent}
+                percent={scored.get(s.id) ?? s.card.match_percent}
               />
             ))}
           </ul>
