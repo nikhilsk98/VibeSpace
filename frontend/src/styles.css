@@ -821,6 +821,9 @@ a {
 }
 .deck {
   position: relative;
+  /* its own layer above the buttons: a dragged card passes over them (a disabled button's opacity
+     would otherwise paint it on top of the card) */
+  z-index: 1;
   flex: 1;
   min-height: 380px;
   touch-action: none;
@@ -1113,7 +1116,8 @@ a {
 }
 .stamp.u {
   left: 50%;
-  top: 52px;
+  /* mid-card: an upward drag takes the card's top edge out of the laptop column */
+  top: 38%;
   color: var(--second);
   transform: translateX(-50%) rotate(-6deg);
 }
