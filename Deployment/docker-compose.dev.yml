@@ -1,0 +1,92 @@
+# Local development stack for API v2: Postgres 15 + pgvector, Redis 7, the Firebase Auth emulator and the API.
+#
+#   make -C Deployment dev            # build, migrate, load a small catalog, start everything (http://localhost:8080)
+#   make -C Deployment dev-services   # only db, redis and the auth emulator (run the API from your venv)
+#   make -C Deployment dev-down       # stop and delete the containers and the database volume
+#
+# Everything here is local: the credentials below only exist inside this compose project.
+name: vibespace-dev
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg15
+    environment:
+      POSTGRES_USER: vibespace
+      POSTGRES_PASSWORD: vibespace
+      POSTGRES_DB: vibespace
+    ports:
+      - "127.0.0.1:${VIBESPACE_DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibespace -d vibespace"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:${VIBESPACE_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  firebase-auth:
+    build:
+      context: dev/firebase
+    ports:
+      - "127.0.0.1:${VIBESPACE_AUTH_PORT:-9099}:9099"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:9099/').then(()=>process.exit(0)).catch(()=>process.exit(1))\""]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # one-shot: migrations + catalog (the full DVC catalog when Deployment/assets has it, else a synthetic fixture)
+  migrate:
+    build:
+      context: ..
+      dockerfile: Deployment/dev/api.Dockerfile
+    environment: &api-env
+      DATABASE_URL: postgresql+asyncpg://vibespace:vibespace@db:5432/vibespace
+      REDIS_URL: redis://redis:6379/0
+      FIREBASE_AUTH_EMULATOR_HOST: firebase-auth:9099
+      FIREBASE_PROJECT_ID: vibespace-local
+      VIBESPACE_ENV: dev
+      VIBESPACE_V1: auto
+      TRACING: "off"
+    command: ["sh", "-c", "alembic upgrade head && python scripts/load_catalog.py --auto-dev"]
+    volumes:
+      - ./assets:/app/assets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      dockerfile: Deployment/dev/api.Dockerfile
+    environment: *api-env
+    ports:
+      - "127.0.0.1:${VIBESPACE_API_PORT:-8080}:8080"
+    volumes:
+      - ./assets:/app/assets:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      firebase-auth:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/v2/health', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+
+volumes:
+  db-data:
