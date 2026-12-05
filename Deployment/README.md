@@ -265,7 +265,7 @@ python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
 .venv/bin/pip install --no-deps -e ../Model-Pipeline
 
-.venv/bin/python -m pytest              # 220 tests + 1 skipped, offline (fakes, tiny model), coverage >= 85%
+.venv/bin/python -m pytest              # 221 tests, offline (fakes, tiny model; 1-2 skip without built assets), coverage >= 85%
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 shellcheck deploy/*.sh && actionlint ../.github/workflows/deploy.yml ../.github/workflows/monitor.yml
 
