@@ -36,10 +36,10 @@ describe("Matches", () => {
   it("Tonight: the pinned match, liked and super-liked, and seen movies to rate", () => {
     const s = useSession.getState();
     s.swipe(card(1), "like", 0);
-    s.swipe(card(2), "superlike", 1);
+    s.swipe(card(2, { match_percent: 40 }), "superlike", 1);
     s.swipe(card(3), "seen", 2);
     s.setMatch({
-      result: { ...matchResult(5), runners_up: [card(2), card(21)] },
+      result: { ...matchResult(5), runners_up: [card(2, { match_percent: 63 }), card(21)] },
       moods: ["hyped", "inspired"],
       at: 1,
       likes: 2,
@@ -71,6 +71,12 @@ describe("Matches", () => {
     ).toEqual([expect.stringContaining("Movie 2"), expect.stringContaining("Movie 1")]);
     expect(lists[1]).toHaveTextContent("Super liked");
     expect(lists[1]).toHaveTextContent("2001 · Netflix ✓");
+    // one score per movie: Movie 2 is a runner-up and was liked; both rows show the runner-up's newer score
+    const pct = (li: Element) => li.querySelector("em")?.textContent;
+    const runnerPct = pct(runners[0] as Element);
+    const likedRows = within(lists[1] as HTMLElement).getAllByRole("listitem");
+    expect(pct(likedRows[0] as Element)).toBe(runnerPct);
+    expect(pct(likedRows[1] as Element)).toBe(`${card(1).match_percent}%`);
     fireEvent.click(screen.getByRole("button", { name: "Rate" }));
     fireEvent.click(screen.getByRole("button", { name: "Loved it" }));
     expect(useSession.getState().seen).toEqual([{ id: 3, rating: "loved" }]);
