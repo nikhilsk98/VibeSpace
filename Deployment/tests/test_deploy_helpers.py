@@ -96,6 +96,20 @@ def test_smoke_check_failures(tmp_path: Path, kwargs: dict, failing: str) -> Non
     assert [c["check"] for c in result["checks"] if not c["passed"]] == [failing]
 
 
+def test_smoke_check_judges_the_app_api_when_called(tmp_path: Path) -> None:
+    folder = _write_responses(tmp_path / "app")
+    (folder / "api-health.code").write_text("200")
+    (folder / "api-health.body").write_text(json.dumps({"status": "ok", "deck_movies": 40000}))
+    (folder / "api-deck.code").write_text("200")
+    (folder / "api-deck.body").write_text(json.dumps({"cards": [{"match_percent": 90}] * 5}))
+    result = helpers.smoke_check(folder, "v1")
+    assert result["passed"] and len(result["checks"]) == 8
+    (folder / "api-health.body").write_text(json.dumps({"status": "degraded", "deck_movies": 0}))
+    (folder / "api-deck.code").write_text("503")
+    failed = [c["check"] for c in helpers.smoke_check(folder, "v1")["checks"] if not c["passed"]]
+    assert failed == ["app health", "app deck"]
+
+
 def test_smoke_check_missing_files(tmp_path: Path) -> None:
     result = helpers.smoke_check(tmp_path, "v1")
     assert not result["passed"] and all(not c["passed"] for c in result["checks"])

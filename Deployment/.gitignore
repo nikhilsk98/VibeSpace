@@ -25,3 +25,6 @@ __pycache__/
 coverage.xml
 htmlcov/
 /notify-out/
+
+# Local secrets (API keys)
+.env

@@ -1,18 +1,23 @@
-# Frontend CI: lint, format, type-check, contract types up to date, unit tests with coverage, production build
-# with the size budget, and Playwright E2E against the local stack (mock API + Firebase Auth emulator).
+# Frontend CI: lint, format, type-check, contract types up to date, unit tests with coverage, production build with
+# the size budget, and Playwright E2E (phone + laptop) against the local stack: the real FastAPI app on in-memory
+# fakes serving the production build (Deployment/tests/e2e_server.py) plus the Firebase Auth emulator.
 # No Google Cloud access and no secrets.
 name: frontend-ci
 
 on:
   pull_request:
     paths:
-      - "Frontend/**"
+      - "frontend/**"
+      - "Deployment/app/**"
+      - "Deployment/tests/e2e_server.py"
       - "Deployment/openapi.json"
       - ".github/workflows/frontend-ci.yml"
   push:
     branches: [main, phase4-integration]
     paths:
-      - "Frontend/**"
+      - "frontend/**"
+      - "Deployment/app/**"
+      - "Deployment/tests/e2e_server.py"
       - "Deployment/openapi.json"
       - ".github/workflows/frontend-ci.yml"
   workflow_dispatch:
@@ -26,7 +31,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: Frontend
+    working-directory: frontend
 
 jobs:
   check:
@@ -37,9 +42,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: Frontend/.nvmrc
+          node-version-file: frontend/.nvmrc
           cache: npm
-          cache-dependency-path: Frontend/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - name: Lint and format
         run: npm run lint && npm run format:check
@@ -58,34 +63,51 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-coverage
-          path: Frontend/coverage/
+          path: frontend/coverage/
           retention-days: 7
 
   e2e:
-    name: Playwright E2E (local stack)
+    name: Playwright E2E (phone + laptop, local stack)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     needs: check
+    env:
+      E2E_PYTHON: ${{ github.workspace }}/Deployment/.venv/bin/python
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: Frontend/.nvmrc
+          node-version-file: frontend/.nvmrc
           cache: npm
-          cache-dependency-path: Frontend/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            Deployment/requirements.txt
+            Deployment/requirements-dev.txt
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
+      - name: API (the E2E server runs the real app on in-memory fakes)
+        working-directory: Deployment
+        run: |
+          set -euo pipefail
+          python -m venv .venv
+          .venv/bin/pip install --quiet --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
+          .venv/bin/pip install --quiet -r requirements.txt -r requirements-dev.txt
+          .venv/bin/pip install --quiet --no-deps ../Model-Pipeline
       - run: npm ci --no-audit --no-fund
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: E2E (starts the mock API, the Auth emulator and the E2E build)
+      - name: E2E (starts the Auth emulator and the E2E server with the production build)
         run: npx playwright test
       - name: Upload Playwright report
         if: ${{ failure() && !env.ACT }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
-          path: Frontend/playwright-report/
+          path: frontend/playwright-report/
           retention-days: 7

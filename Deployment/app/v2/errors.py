@@ -53,8 +53,9 @@ def not_found(what: str) -> ApiError:
 
 
 def is_v2(request: Request) -> bool:
-    """True for paths under ``/v2``."""
-    return request.url.path.startswith("/v2")
+    """True for paths that answer errors in the v2 shape: ``/v2``, the app's ``/api`` and share pages ``/s/``."""
+    path = request.url.path
+    return path.startswith(("/v2", "/s/")) or path == "/api" or path.startswith("/api/")
 
 
 def error_response(

@@ -4,8 +4,8 @@
 #   bash Deployment/deploy/smoke_test.sh <base-url> <expected-model-version> [result.json]
 #
 # Calls GET /health (retried while the revision starts), GET /model-info (version must equal the expected
-# champion), POST /predict and POST /recommend with sample inputs, GET /moods and GET /, saves every
-# response, and lets deploy/helpers.py judge them. Requests carry X-VibeSpace-Simulation: smoke so the drift
+# champion), POST /predict and POST /recommend with sample inputs, GET /moods and GET /, the app API
+# (GET /api/health, POST /api/recommendations as a guest), saves every response, and lets deploy/helpers.py judge them. Requests carry X-VibeSpace-Simulation: smoke so the drift
 # monitor ignores them. Exit code 0 when every check passes, 1 otherwise.
 set -euo pipefail
 
@@ -54,6 +54,8 @@ call predict POST /predict '{"title": "Smoke test", "overview": "A retired hitma
 call recommend POST /recommend '{"mood": "feel_good", "k": 5}'
 call moods GET /moods
 call index GET /
+call api-health GET /api/health
+call api-deck POST /api/recommendations '{"moods": ["cozy"], "count": 5}'
 
 { echo "{"; paste -sd, "${WORK}/latency.parts"; echo "}"; } >"${WORK}/latency.json"
 

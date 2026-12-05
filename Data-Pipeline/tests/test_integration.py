@@ -40,7 +40,16 @@ def offline(monkeypatch):
             if url.endswith(".md5"):
                 return FakeResponse(200, text=f"{md5}  ml-25m.zip")
             return FakeResponse(200, content=zip_bytes)
-        return routes["tmdb"](url, **kwargs)
+        if "youtube.com/oembed" in url:  # trailer check of enrich_catalog_details: every fixture trailer embeds
+            return FakeResponse(200, {"type": "video", "provider_name": "YouTube"})
+        res = routes["tmdb"](url, **kwargs)
+        if "append_to_response" in (kwargs.get("params") or {}) and res.status_code == 200:
+            # the details request appends credits, which the catalog fixtures do not carry
+            res = FakeResponse(200, {**res.json(), "credits": {
+                "cast": [{"name": "Fixture Actor", "character": "Lead", "order": 0, "profile_path": None}],
+                "crew": [{"name": "Fixture Director", "job": "Director", "department": "Directing"}],
+            }})
+        return res
 
     # Import GX before ``requests.Session`` is patched: with ``dvc[gs]`` installed, GX imports google-auth,
     # which subclasses ``requests.Session`` at import time.

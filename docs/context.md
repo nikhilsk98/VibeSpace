@@ -16,8 +16,8 @@ GitHub `nikhilsk98/VibeSpace`. Phase 4 work goes into `phase4-integration` throu
 | `Model-Pipeline/` | Model 1, Movie DNA: training, tuning, gates, bias check, registry, `model-train.yml` | `Model-Pipeline/README.md` |
 | `Recsys-Pipeline/` | Models 2 and 3, two-tower retrieval + LightGBM ranker; light serving API `vibespace_recsys.serving` (installed in the serving image) | `Recsys-Pipeline/README.md` |
 | `Deployment/` | serving API (Cloud Run), CI/CD with canary, monitoring, retraining loop, catalog loader | `Deployment/README.md` |
-| `Frontend/` | React app (mood, swipe deck, taste radar, rooms, settings), Firebase Hosting | `Frontend/README.md` |
-| `.github/workflows/` | `model-train`, `deploy`, `monitor`, `frontend-ci`, `frontend-deploy` (+ data/recsys workflows of their parts) | the header comment of each file |
+| `frontend/` | React app (mood check, swipe deck with trailers, match, details, matches, profile), built into the serving image and served by the API on the same origin; `/api` layer in `Deployment/app/api/` | `frontend/README.md` |
+| `.github/workflows/` | `model-train`, `deploy`, `monitor`, `frontend-ci`, `deploy-staging`, `refresh-providers` (+ data/recsys workflows of their parts) | the header comment of each file |
 
 ## 2. Google Cloud
 
@@ -32,7 +32,7 @@ Project `vibespace-mlops`, region `us-east1`. Use a named gcloud configuration
 | API | Cloud Run `vibespace-api` (`https://vibespace-api-jx7ktsdmqa-ue.a.run.app`), runtime service account `vibespace-run` |
 | CI access | Workload Identity Federation; repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` |
 | Monitoring | dashboard "VibeSpace API", alerts (5xx rate, p95 latency, uptime, like-rate), uptime check on `/health`, log-based metrics `vibespace_swipes`, `vibespace_likes`, `vibespace_session_length`, `vibespace_room_completions` |
-| Frontend hosting | Firebase Hosting site `vibespace-app` (enabled with the repository variable `FIREBASE_HOSTING_ENABLED=true`) |
+| Frontend hosting | served by `vibespace-api` itself (`FRONTEND_DIST`, image stage `frontend`); the browser reads its Firebase web config from `GET /api/config` (`FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID`, see `Deployment/deploy/firebase_web.sh`) |
 | Database | Cloud SQL `vibespace-db` (PostgreSQL 15 + pgvector), database `vibespace`; API v2 tables from the Alembic migrations (`movies`, `catalog_versions`, `sessions`, `swipes`, `rooms`, ...), catalog loaded with `Deployment/scripts/load_catalog.py`; URL in the secret `vibespace-db-url`. The older table `catalog_movies` (an early Part 5 load) is unused |
 
 ## 3. Integration contracts
@@ -43,7 +43,7 @@ Project `vibespace-mlops`, region `us-east1`. Use a named gcloud configuration
 | C2 Model 1 | Part 2 → 4, 5 | champion bundle in `vibespace-models/movie-dna` (older bundles still load); catalog DNA `catalog/catalog_dna_<version>.parquet` + pointer `catalog/current.json` |
 | C3 recsys | Part 3 → 4, 5 | package `vibespace_recsys.serving` (`TwoTowerEncoder`, `Ranker`, `build_ranker_features`, `FEATURE_COLUMNS`); bundles `two-tower`, `ranker`; pointers `recsys/two_tower/champion.json`, `recsys/ranker/champion.json` |
 | C4 API v2 | Part 4 → 5 | `Deployment/openapi.json`; `/v2` sessions, swipes, cards, me, likes, rooms, movies; Bearer Firebase ID token; flags `RETRIEVER=two_tower\|dna`, `RANKER=lightgbm\|score` |
-| C5 frontend | Part 5 | `Frontend/`, site `vibespace-app`, config `VITE_API_BASE_URL`, `VITE_FIREBASE_*` |
+| C5 frontend | Part 5 | `frontend/`, same origin as the API (`/api`, types from `Deployment/openapi.json`), runtime config from `GET /api/config` |
 
 Recommendation flow: mood → target DNA → blend with the session vector and the long-term profile → candidates
 (two-tower top-200 ∪ DNA nearest neighbours) → hard filters → ranker (fallback: weighted-distance score) → MMR
@@ -77,9 +77,7 @@ Rollback by hand: `gcloud run services update-traffic vibespace-api --region us-
 
 | Item | Needs |
 |---|---|
-| Firebase project and Hosting site `vibespace-app` | enable Firebase on `vibespace-mlops`, create the web app, set the `VITE_FIREBASE_*` repository variables and `FIREBASE_HOSTING_ENABLED=true` |
-| Production API v2 | `deploy.sh` does not yet attach Cloud SQL, Redis and the Firebase project to `vibespace-api`; staging (`deploy_staging.sh`) does. Wire these into `deploy.sh`, then roll v2 out through the canary |
-| API v2 CORS origins | `Deployment/configs/v2.yaml` allows `vibespace-web.web.app`, but the hosting site (C5) is `vibespace-app`; set `CORS_ALLOW_ORIGINS` (or change the YAML) before the frontend goes live |
+| Google sign-in in production | the Google provider needs an OAuth client created by the project owner in the console; email-link sign-in and guest mode work without it |
 | Unused table `catalog_movies` | left in `vibespace-db` (13,666 rows from an early Part 5 load); API v2 reads `movies`. Drop it after a team decision |
 | Team alert address | re-run `bash Deployment/deploy/setup_monitoring.sh --email <team address>`; the alerts still use the original channel until then |
 | Cloud Monitoring signal in the canary from CI | grant `roles/monitoring.viewer` to the CI service account (the canary runs on probes alone without it) |

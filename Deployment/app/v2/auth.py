@@ -58,8 +58,13 @@ class FirebaseVerifier:
             raise ValueError("FIREBASE_PROJECT_ID (or GOOGLE_CLOUD_PROJECT) is required to verify Firebase tokens")
         if emulator_host:
             os.environ["FIREBASE_AUTH_EMULATOR_HOST"] = emulator_host
+        # one firebase-admin app per project: an app of the same name made for another project is not reused
         try:
-            self.app = firebase_admin.get_app(app_name)
+            existing = firebase_admin.get_app(app_name)
+            if existing.project_id != project_id:
+                app_name = f"{app_name}-{project_id}"
+                existing = firebase_admin.get_app(app_name)
+            self.app = existing
         except ValueError:
             self.app = firebase_admin.initialize_app(options={"projectId": project_id}, name=app_name)
         self._auth = auth

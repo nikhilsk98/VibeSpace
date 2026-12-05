@@ -547,3 +547,46 @@ stages:
       hash: md5
       md5: 42dd09dfcfbccf3e78d4f5e42235866c
       size: 3179
+  enrich_catalog_details:
+    cmd: python -m scripts.run_pipeline enrich_catalog_details --catalog full
+    deps:
+    - path: data/processed/catalog_full/movies_catalog.parquet
+      hash: md5
+      md5: 6d697775e6b65e5d882ec0651ff59ab8
+      size: 22289283
+    - path: scripts/acquire_tmdb.py
+      hash: md5
+      md5: 70024e0851ce11d307fc869b35dd31c3
+      size: 15658
+    - path: scripts/enrich_details.py
+      hash: md5
+      md5: 780b4d226616e0c7f35c347bf4544723
+      size: 27945
+    - path: scripts/gx_details.py
+      hash: md5
+      md5: 72608c35ce5f0610414e8a0a90315e7a
+      size: 2788
+    outs:
+    - path: data/interim/catalog_full/enrich_details_summary.json
+      hash: md5
+      md5: 8666dce53fc8c792ae3b07cbe6463df9
+      size: 743
+    - path: data/metrics/catalog_details
+      hash: md5
+      md5: c05c2be6f749663817102e4490cf0b05.dir
+      size: 9776
+      nfiles: 1
+    - path: data/processed/catalog_full/movie_details.parquet
+      hash: md5
+      md5: 86bedb24aff3561b11aae319aaea847b
+      size: 52415490
+    - path: data/raw/tmdb_details
+      hash: md5
+      md5: a4fd144e43107d42f4cc23fe009c4468.dir
+      size: 206077820
+      nfiles: 61404
+    - path: data/raw/trailer_checks
+      hash: md5
+      md5: bf6cd88b6b64468d31afa0fc7556b216.dir
+      size: 2945911
+      nfiles: 29452

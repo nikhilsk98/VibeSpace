@@ -1,0 +1,160 @@
+/**
+ * Tonight's session, kept in localStorage (guests are stateless on the server: the browser sends this state with
+ * every request). Swipes keep a snapshot of their card so Tonight and undo work offline.
+ */
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type {
+  Card,
+  FeelingId,
+  MatchResponse,
+  MoodId,
+  SeenAnswer,
+  SeenRating,
+  SessionState,
+} from "@/api/types";
+
+export type Action = "like" | "superlike" | "pass" | "seen";
+export interface SwipeRecord {
+  id: number;
+  action: Action;
+  at: number;
+  card: Card;
+  position: number;
+}
+export interface TonightMatch {
+  result: MatchResponse;
+  moods: MoodId[];
+  at: number;
+  /** likes + super likes when it was computed (more likes since then = compute again) */
+  likes?: number;
+}
+
+/** A session ends after this long without a swipe (a new evening starts fresh). */
+export const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
+export const METER_READY = 75;
+
+export interface SessionData {
+  sessionId: string;
+  moods: MoodId[];
+  feeling: FeelingId | null;
+  seedMovieId: number | null;
+  seedTitle: string | null;
+  swipes: SwipeRecord[];
+  seen: SeenAnswer[];
+  match: TonightMatch | null;
+  autoRevealed: boolean;
+  syncedUid: string | null;
+  lastActive: number;
+}
+
+export interface SessionStore extends SessionData {
+  setMoods(moods: MoodId[]): void;
+  setFeeling(feeling: FeelingId | null): void;
+  setSeed(card: { id: number; title: string } | null): void;
+  swipe(card: Card, action: Action, position: number): void;
+  undo(): SwipeRecord | null;
+  rateSeen(movieId: number, rating: SeenRating | null): void;
+  setMatch(match: TonightMatch | null): void;
+  setAutoRevealed(value: boolean): void;
+  markSynced(uid: string | null): void;
+  clearTonight(): void;
+  expireIfIdle(now?: number): void;
+}
+
+function newSessionId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `s-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function freshSession(): SessionData {
+  return {
+    sessionId: newSessionId(),
+    moods: [],
+    feeling: null,
+    seedMovieId: null,
+    seedTitle: null,
+    swipes: [],
+    seen: [],
+    match: null,
+    autoRevealed: false,
+    syncedUid: null,
+    lastActive: Date.now(),
+  };
+}
+
+export const useSession = create<SessionStore>()(
+  persist(
+    (set, get) => ({
+      ...freshSession(),
+      setMoods: (moods) => set({ moods, lastActive: Date.now() }),
+      setFeeling: (feeling) => set({ feeling }),
+      setSeed: (card) => set({ seedMovieId: card?.id ?? null, seedTitle: card?.title ?? null }),
+      swipe: (card, action, position) =>
+        set((s) => ({
+          swipes: [
+            ...s.swipes.filter((r) => r.id !== card.id),
+            { id: card.id, action, at: Date.now(), card, position },
+          ],
+          seen:
+            action === "seen" && !s.seen.some((x) => x.id === card.id)
+              ? [...s.seen, { id: card.id, rating: null }]
+              : s.seen,
+          lastActive: Date.now(),
+        })),
+      undo: () => {
+        const last = get().swipes.at(-1);
+        if (!last) return null;
+        set((s) => ({
+          swipes: s.swipes.slice(0, -1),
+          seen: last.action === "seen" ? s.seen.filter((x) => x.id !== last.id) : s.seen,
+        }));
+        return last;
+      },
+      rateSeen: (movieId, rating) =>
+        set((s) => ({
+          seen: [...s.seen.filter((x) => x.id !== movieId), { id: movieId, rating }],
+        })),
+      setMatch: (match) => set({ match }),
+      setAutoRevealed: (autoRevealed) => set({ autoRevealed }),
+      markSynced: (syncedUid) => set({ syncedUid }),
+      clearTonight: () =>
+        set({ ...freshSession(), moods: get().moods, feeling: get().feeling, syncedUid: get().syncedUid }),
+      expireIfIdle: (now = Date.now()) => {
+        if (get().swipes.length && now - get().lastActive > SESSION_IDLE_MS) {
+          set({ ...freshSession(), moods: get().moods, feeling: get().feeling });
+        }
+      },
+    }),
+    { name: "vibespace-session", version: 1 },
+  ),
+);
+
+/** Movie ids by action. */
+export function idsOf(swipes: readonly SwipeRecord[], action: Action): number[] {
+  return swipes.filter((s) => s.action === action).map((s) => s.id);
+}
+
+/** likes x4 + super likes x8, capped at 100 (same as the API's meter). */
+export function meterPercent(swipes: readonly SwipeRecord[]): number {
+  let total = 0;
+  for (const s of swipes) total += s.action === "like" ? 4 : s.action === "superlike" ? 8 : 0;
+  return Math.min(100, total);
+}
+
+/** The request body for this session (moods default to the API's neutral mix when none are picked). */
+export function sessionState(
+  data: Pick<SessionData, "moods" | "feeling" | "swipes" | "seen" | "seedMovieId">,
+  services: readonly number[],
+): SessionState {
+  const state: SessionState = {
+    moods: data.moods.length ? [...data.moods] : ["cozy"],
+    services: [...services],
+    liked: idsOf(data.swipes, "like"),
+    superliked: idsOf(data.swipes, "superlike"),
+    passed: idsOf(data.swipes, "pass"),
+    seen: data.seen.map((s) => ({ id: s.id, rating: s.rating ?? null })),
+  };
+  if (data.feeling) state.feeling = data.feeling;
+  if (data.seedMovieId) state.seed_movie_id = data.seedMovieId;
+  return state;
+}

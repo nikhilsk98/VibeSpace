@@ -20,8 +20,10 @@ from app.settings import DEPLOYMENT_DIR, load_settings
 from tests.fixtures.factory import FakeEncoder, catalog_dna_table, make_bundle, mood_mapping, write_tree
 
 for _name in list(os.environ):
-    if _name.startswith(("VIBESPACE_", "IMAGE_")) or _name in ("GIT_COMMIT", "SLACK_WEBHOOK_URL"):
+    if _name.startswith(("VIBESPACE_", "IMAGE_")) or _name in ("GIT_COMMIT", "SLACK_WEBHOOK_URL", "OMDB_API_KEY"):
         os.environ.pop(_name)
+# Tests never serve a locally built frontend (tests/api builds a tiny one where they need it).
+os.environ["FRONTEND_DIST"] = str(Path(__file__).resolve().parent / "no-frontend-build")
 
 
 @pytest.fixture(scope="session")

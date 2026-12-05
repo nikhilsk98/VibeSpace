@@ -1,0 +1,92 @@
+# US streaming services (provider canonicalisation), read by app/api/providers.py.
+#
+# TMDB (data by JustWatch) lists many variants of the same service: ad tiers ("Netflix Standard with Ads"), plan
+# tiers ("Paramount Plus Essential"), and channels sold through another store ("HBO Max Amazon Channel"). The app
+# shows one canonical service per brand with one id, so a user's service ticks correctly on every card.
+#
+# - id: the canonical service id (the TMDB id of the brand's main provider); never reuse an id for another brand.
+# - tmdb_ids: TMDB provider ids that are this service.
+# - patterns: case-insensitive regular expressions on the TMDB provider name, tried after tmdb_ids
+#   (anchored at the start; the suffix rules below are applied first).
+# - subscription: true for services a user can pick in Profile ("My streaming services"); stores (rent/buy) are
+#   false. popular: order in the picker (lower first).
+# - Channel add-ons ("<Brand> Amazon Channel", "<Brand> Apple TV channel", "<Brand> Roku Premium Channel") count
+#   as the parent brand only in the stream list (TMDB "flatrate": included in that subscription); in rent/buy
+#   lists they keep their own entry.
+# - Anything that matches no service is kept as its own long-tail service, named after the brand with the
+#   suffixes removed.
+version: 1
+region: US
+logo_base_url: https://image.tmdb.org/t/p/w92
+attribution: JustWatch
+channel_suffixes:
+  - " Amazon Channel"
+  - " Apple TV channel"
+  - " Apple TV Channel"
+  - " Roku Premium Channel"
+tier_suffixes:
+  - " Standard with Ads"
+  - " Free with Ads"
+  - " with Ads"
+  - " Premium Plus"
+  - " Premium"
+  - " Essential"
+  - " Basic"
+services:
+  - {id: 8, name: Netflix, short_name: Netflix, logo_path: /rK1KljqmbvO9HQa1PBFLILWah72.png, subscription: true,
+     popular: 1, tmdb_ids: [8, 1796, 175], patterns: ["^netflix"]}
+  - {id: 9, name: Prime Video, short_name: Prime, logo_path: /gMZdpavHmxFNnLpMHwVxfqeux2g.png, subscription: true,
+     popular: 2, tmdb_ids: [9, 2100, 119], patterns: ["^amazon prime video$", "^prime video"]}
+  - {id: 1899, name: Max, short_name: Max, logo_path: /skypuy7SXuugIQeYg0IglmzoKaS.png, subscription: true,
+     popular: 3, tmdb_ids: [1899, 384, 1825, 2472], patterns: ["^hbo max", "^max$", "^hbo$"]}
+  - {id: 15, name: Hulu, short_name: Hulu, logo_path: /44uAnmSqvA4yBOdbPWN8YgQHjWm.png, subscription: true,
+     popular: 4, tmdb_ids: [15], patterns: ["^hulu"]}
+  - {id: 337, name: Disney+, short_name: Disney+, logo_path: /5eZ872CghnHFLB1j8grszbrx0dx.png, subscription: true,
+     popular: 5, tmdb_ids: [337], patterns: ["^disney ?(plus|\\+)"]}
+  - {id: 350, name: Apple TV+, short_name: Apple TV+, logo_path: /v9SnyvYt0U3KGgBH3Sbh3z4yODe.png,
+     subscription: true, popular: 6, tmdb_ids: [350], patterns: ["^apple tv( ?\\+| plus)?$"]}
+  - {id: 386, name: Peacock, short_name: Peacock, logo_path: /a1UIdq5BrkcAxnxcUhFsNbXnxeu.png, subscription: true,
+     popular: 7, tmdb_ids: [386, 387], patterns: ["^peacock"]}
+  - {id: 531, name: Paramount+, short_name: Paramount+, logo_path: /uPWQPyF4nqwtfPNmGcFcenU57HG.png,
+     subscription: true, popular: 8, tmdb_ids: [531, 2616, 2303, 582, 633], patterns: ["^paramount ?(plus|\\+)"]}
+  - {id: 43, name: Starz, short_name: Starz, logo_path: /h25xjouKmiSmFiiqw0aDXbxGZo7.png, subscription: true,
+     popular: 9, tmdb_ids: [43, 1794, 1855, 634], patterns: ["^starz"]}
+  - {id: 34, name: MGM+, short_name: MGM+, logo_path: /q63Uzpu7JAs566vA2G23Lk7LcID.png, subscription: true,
+     popular: 10, tmdb_ids: [34, 583, 636], patterns: ["^mgm ?(plus|\\+)"]}
+  - {id: 526, name: AMC+, short_name: AMC+, logo_path: /wsCUflcmL4dCkzBUaGP8cj1cTkh.png, subscription: true,
+     popular: 11, tmdb_ids: [526, 528, 1854, 635], patterns: ["^amc ?(plus|\\+)"]}
+  - {id: 99, name: Shudder, short_name: Shudder, logo_path: /58O6yqUFM6qoOiBNAddJs7xNKc.png, subscription: true,
+     popular: 12, tmdb_ids: [99, 204], patterns: ["^shudder"]}
+  - {id: 258, name: Criterion Channel, short_name: Criterion, logo_path: /32XVilXkVbrwV96O3N5i0rtuyd6.png,
+     subscription: true, popular: 13, tmdb_ids: [258], patterns: ["^criterion"]}
+  - {id: 11, name: MUBI, short_name: MUBI, logo_path: /k7iSlvgWzZuO4zU5PcBjhABMuia.png, subscription: true,
+     popular: 14, tmdb_ids: [11, 201], patterns: ["^mubi"]}
+  - {id: 73, name: Tubi, short_name: Tubi, logo_path: /9dEuvA8wg5TSeFBZlPxSVxFdimJ.png, subscription: true,
+     popular: 15, tmdb_ids: [73], patterns: ["^tubi"]}
+  - {id: 300, name: Pluto TV, short_name: Pluto, logo_path: /fN4czqaMQNLeF6sSSIjGbAWzvwK.png, subscription: true,
+     popular: 16, tmdb_ids: [300], patterns: ["^pluto"]}
+  - {id: 207, name: The Roku Channel, short_name: Roku, logo_path: /b7uhrYJtAe7b1ieJGg705vTbwrX.png,
+     subscription: true, popular: 17, tmdb_ids: [207], patterns: ["^the roku channel"]}
+  - {id: 212, name: Hoopla, short_name: Hoopla, logo_path: /gtjNBzAoGgUtYzt0UKXmwG34WWL.png, subscription: true,
+     popular: 18, tmdb_ids: [212], patterns: ["^hoopla"]}
+  - {id: 191, name: Kanopy, short_name: Kanopy, logo_path: /cltb8XKan9ierp23ItPmCOcVLRa.png, subscription: true,
+     popular: 19, tmdb_ids: [191], patterns: ["^kanopy"]}
+  - {id: 538, name: Plex, short_name: Plex, logo_path: /blAEhvx3XX8sV0fFVFk88FFjubs.png, subscription: true,
+     popular: 20, tmdb_ids: [538], patterns: ["^plex"]}
+  - {id: 257, name: fuboTV, short_name: Fubo, logo_path: /3wF8xISfVlcrc8X3jaa3uMUFGAr.png, subscription: true,
+     popular: 21, tmdb_ids: [257], patterns: ["^fubo"]}
+  - {id: 2383, name: Philo, short_name: Philo, logo_path: /mfbhzQwmQKjm7bLZPF5CTeu3Ilc.png, subscription: true,
+     popular: 22, tmdb_ids: [2383], patterns: ["^philo"]}
+  - {id: 2528, name: YouTube TV, short_name: YouTube TV, logo_path: /48bVXEIyCLSL9pZUQ7gB9ToyWto.png,
+     subscription: true, popular: 23, tmdb_ids: [2528], patterns: ["^youtube tv"]}
+  # stores (rent / buy); never a user's subscription
+  - {id: 10, name: Amazon, short_name: Amazon, logo_path: /jn6TLbtaTZntTRX9UYucHJvpQx1.png, subscription: false,
+     popular: 50, tmdb_ids: [10], patterns: ["^amazon video$"]}
+  - {id: 2, name: Apple TV, short_name: Apple TV, logo_path: /qdEGArH3lKfFnAtYXMkSYk5wxuG.png, subscription: false,
+     popular: 51, tmdb_ids: [2], patterns: ["^apple tv store"]}
+  - {id: 3, name: Google Play, short_name: Google Play, logo_path: /aZRENwYILujqs0RVOZutTh0BVGV.png,
+     subscription: false, popular: 52, tmdb_ids: [3], patterns: ["^google play"]}
+  - {id: 192, name: YouTube, short_name: YouTube, logo_path: /5Maob4o5w8oZnNeYpCDyVFD3M7X.png, subscription: false,
+     popular: 53, tmdb_ids: [192, 235], patterns: ["^youtube( free)?$"]}
+  - {id: 7, name: Fandango at Home, short_name: Fandango, logo_path: /wpOt6x0dRxTrIzuBosto4LGd7E9.png,
+     subscription: false, popular: 54, tmdb_ids: [7, 332], patterns: ["^fandango at home", "^vudu"]}

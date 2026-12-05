@@ -28,14 +28,14 @@ exclude_lines = [
 
 [tool.mypy]
 python_version = "3.11"
-packages = ["app.v2"]
+packages = ["app.v2", "app.api"]
 ignore_missing_imports = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true
 disallow_untyped_defs = true
 
-# API v2 (app.v2) is checked strictly; the v1 modules it imports are followed silently (they predate mypy here)
+# API v2 (app.v2) and the app API (app.api) are checked strictly; the v1 modules it imports are followed silently (they predate mypy here)
 [[tool.mypy.overrides]]
 module = ["app.main", "app.logging_utils", "app.model", "app.recommend", "app.settings", "app.schemas"]
 follow_imports = "silent"

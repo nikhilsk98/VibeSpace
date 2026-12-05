@@ -1566,10 +1566,2309 @@
           }
         }
       }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Readiness of the app API (catalog, deck, trailers, ratings)",
+        "operationId": "api_health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHealthOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Degraded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHealthOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/moods": {
+      "get": {
+        "tags": [
+          "app"
+        ],
+        "summary": "The 8 moods and 6 feelings",
+        "operationId": "api_moods_api_moods_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/providers": {
+      "get": {
+        "tags": [
+          "app"
+        ],
+        "summary": "US subscription services a user can pick",
+        "operationId": "api_providers_api_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvidersListOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/landing/posters": {
+      "get": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Popular posters for the landing wall",
+        "operationId": "api_posters_api_landing_posters_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostersOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/attribution": {
+      "get": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Data credits",
+        "operationId": "api_attribution_api_attribution_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttributionOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config": {
+      "get": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Sign-in config for the browser",
+        "operationId": "api_config_api_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfigOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recommendations": {
+      "post": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Cards for tonight's session (never-ending deck)",
+        "operationId": "api_recommendations_api_recommendations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/match": {
+      "post": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Tonight's match and the runners-up",
+        "operationId": "api_match_api_match_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/movies/{id_or_slug}": {
+      "post": {
+        "tags": [
+          "app"
+        ],
+        "summary": "Everything on the details page (the body is the session; empty = mood-free)",
+        "operationId": "api_movie_api_movies__id_or_slug__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "id_or_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 220,
+              "pattern": "^[A-Za-z0-9-]+$",
+              "description": "Movie id, `<id>-<slug>` or slug",
+              "title": "Id Or Slug"
+            },
+            "description": "Movie id, `<id>-<slug>` or slug"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OptionalSessionState"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieDetailsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/movies/{id_or_slug}/similar": {
+      "post": {
+        "tags": [
+          "app"
+        ],
+        "summary": "More movies like this one for the session",
+        "operationId": "api_similar_api_movies__id_or_slug__similar_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "id_or_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 220,
+              "pattern": "^[A-Za-z0-9-]+$",
+              "description": "Movie id, `<id>-<slug>` or slug",
+              "title": "Id Or Slug"
+            },
+            "description": "Movie id, `<id>-<slug>` or slug"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionState"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/share": {
+      "post": {
+        "tags": [
+          "app"
+        ],
+        "summary": "A share link for a match",
+        "operationId": "api_share_api_share_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/events": {
+      "post": {
+        "tags": [
+          "app"
+        ],
+        "summary": "One swipe for monitoring (logged, never stored)",
+        "operationId": "api_event_api_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {}
+        ]
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "The signed-in user's account and settings",
+        "operationId": "api_me_api_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Change settings (omitted fields stay)",
+        "operationId": "api_put_me_api_me_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete the account and everything stored about it",
+        "operationId": "api_delete_me_api_me_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/me/taste": {
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Reset the taste profile and seen answers",
+        "operationId": "api_reset_taste_api_me_taste_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/saved": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Saved movies (super likes and manual saves), newest first",
+        "operationId": "api_saved_api_saved_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedListOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Save a movie",
+        "operationId": "api_add_saved_api_saved_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/saved/{movie_id}": {
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Unsave a movie",
+        "operationId": "api_remove_saved_api_saved__movie_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "exclusiveMinimum": 0,
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Past matches, newest first",
+        "operationId": "api_history_api_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/matches": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Keep tonight's match",
+        "operationId": "api_add_match_api_matches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchRecordOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/swipes": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Store swipes (also the one-time sync of a guest night after sign-in)",
+        "operationId": "api_swipes_api_swipes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwipeBatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwipeBatchOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/swipes/tonight": {
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Forget tonight's swipes (the profile is rebuilt without them)",
+        "operationId": "api_clear_tonight_api_swipes_tonight_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/seen": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Mark a movie as seen (with an optional answer)",
+        "operationId": "api_seen_api_seen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired Firebase ID token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed (for example: not a member of the room)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (already swiped differently, room full or closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "ApiHealthOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "catalog_size": {
+            "type": "integer",
+            "title": "Catalog Size"
+          },
+          "deck_movies": {
+            "type": "integer",
+            "title": "Deck Movies"
+          },
+          "playable_trailers": {
+            "type": "integer",
+            "title": "Playable Trailers"
+          },
+          "details_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details Version"
+          },
+          "mood_mapping": {
+            "type": "string",
+            "title": "Mood Mapping"
+          },
+          "retriever": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Retriever"
+          },
+          "ranker": {
+            "type": "string",
+            "title": "Ranker"
+          },
+          "imdb_ratings": {
+            "type": "boolean",
+            "title": "Imdb Ratings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "catalog_size",
+          "deck_movies",
+          "playable_trailers",
+          "details_version",
+          "mood_mapping",
+          "retriever",
+          "ranker",
+          "imdb_ratings"
+        ],
+        "title": "ApiHealthOut",
+        "description": "Readiness of the /api layer."
+      },
+      "AttributionOut": {
+        "properties": {
+          "tmdb": {
+            "type": "string",
+            "title": "Tmdb"
+          },
+          "justwatch": {
+            "type": "string",
+            "title": "Justwatch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tmdb",
+          "justwatch"
+        ],
+        "title": "AttributionOut",
+        "description": "Data credits."
+      },
       "Card": {
         "properties": {
           "movie_id": {
@@ -1691,6 +3990,146 @@
         "title": "Card",
         "description": "A movie card."
       },
+      "CardOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "certification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certification"
+          },
+          "intro": {
+            "type": "string",
+            "title": "Intro"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "backdrop_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdrop Url"
+          },
+          "trailer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_percent": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Match Percent"
+          },
+          "vibe_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Vibe Tags"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/CastOut"
+            },
+            "type": "array",
+            "title": "Cast"
+          },
+          "providers": {
+            "$ref": "#/components/schemas/ProvidersOut"
+          },
+          "availability_summary": {
+            "type": "string",
+            "title": "Availability Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "year",
+          "runtime",
+          "genres",
+          "certification",
+          "intro",
+          "poster_url",
+          "backdrop_url",
+          "trailer",
+          "match_percent",
+          "vibe_tags",
+          "cast",
+          "providers",
+          "availability_summary"
+        ],
+        "title": "CardOut",
+        "description": "A movie card."
+      },
       "CardsMeta": {
         "properties": {
           "retrievers": {
@@ -1780,6 +4219,101 @@
         ],
         "title": "CardsResponse",
         "description": "Next cards of a session."
+      },
+      "CastFullOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "character": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "character",
+          "photo_url"
+        ],
+        "title": "CastFullOut",
+        "description": "A cast member with their character."
+      },
+      "CastOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "photo_url"
+        ],
+        "title": "CastOut",
+        "description": "A cast member on a card (the UI shows initials when ``photo_url`` is null)."
+      },
+      "ClientConfigOut": {
+        "properties": {
+          "firebase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirebaseWebConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "auth_emulator_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Emulator Host"
+          }
+        },
+        "type": "object",
+        "required": [
+          "firebase"
+        ],
+        "title": "ClientConfigOut",
+        "description": "What the browser needs at start: sign-in config (null = guest mode only)."
       },
       "CurrentMoodInfo": {
         "properties": {
@@ -1976,11 +4510,159 @@
         "title": "ErrorResponse",
         "description": "Every non-success ``/v2`` response."
       },
+      "EventIn": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Session Id"
+          },
+          "moods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hyped",
+                "cozy",
+                "inspired",
+                "scared",
+                "laughing",
+                "mind_blown",
+                "in_love",
+                "thoughtful"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Moods"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "drained",
+                  "stressed",
+                  "bored",
+                  "restless",
+                  "heartbroken",
+                  "fine_actually"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "movie_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Movie Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "like",
+              "superlike",
+              "pass",
+              "seen"
+            ],
+            "title": "Action"
+          },
+          "position": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Position"
+          },
+          "match_percent": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Percent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session_id",
+          "moods",
+          "movie_id",
+          "action",
+          "position"
+        ],
+        "title": "EventIn",
+        "description": "One swipe for monitoring (logged, not stored)."
+      },
+      "FactsOut": {
+        "properties": {
+          "certification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certification"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "runtime_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Text"
+          },
+          "release_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Year"
+          }
+        },
+        "type": "object",
+        "required": [
+          "certification",
+          "language",
+          "runtime_text",
+          "release_year"
+        ],
+        "title": "FactsOut",
+        "description": "The facts line at the bottom of the details page."
+      },
       "Filters": {
         "properties": {
           "languages": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 8,
+              "minLength": 2,
+              "pattern": "^-*[A-Za-z][A-Za-z-]*$"
             },
             "type": "array",
             "maxItems": 20,
@@ -2003,17 +4685,75 @@
           },
           "exclude_genres": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "action",
+                "adventure",
+                "animation",
+                "comedy",
+                "crime",
+                "documentary",
+                "drama",
+                "family",
+                "fantasy",
+                "film_noir",
+                "history",
+                "horror",
+                "music",
+                "mystery",
+                "romance",
+                "science_fiction",
+                "thriller",
+                "tv_movie",
+                "war",
+                "western"
+              ]
             },
             "type": "array",
             "maxItems": 20,
-            "title": "Exclude Genres"
+            "title": "Exclude Genres",
+            "description": "Genre ids (MovieLens and TMDB spellings are accepted too)"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "Filters",
         "description": "Hard constraints applied to every card of a session or room."
+      },
+      "FirebaseWebConfig": {
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "title": "Apikey"
+          },
+          "authDomain": {
+            "type": "string",
+            "title": "Authdomain"
+          },
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "appId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "apiKey",
+          "authDomain",
+          "projectId"
+        ],
+        "title": "FirebaseWebConfig",
+        "description": "Public Firebase web config (client values, not secrets)."
       },
       "HTTPValidationError": {
         "properties": {
@@ -2051,6 +4791,23 @@
         ],
         "title": "HealthResponse",
         "description": "Output of ``GET /health``."
+      },
+      "HistoryOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MatchRecordOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "HistoryOut",
+        "description": "Past matches, newest first."
       },
       "LikeItem": {
         "properties": {
@@ -2162,6 +4919,315 @@
         ],
         "title": "LikesResponse",
         "description": "One page of likes, newest first."
+      },
+      "MatchIn": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Movie Id"
+          },
+          "moods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hyped",
+                "cozy",
+                "inspired",
+                "scared",
+                "laughing",
+                "mind_blown",
+                "in_love",
+                "thoughtful"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Moods"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "drained",
+                  "stressed",
+                  "bored",
+                  "restless",
+                  "heartbroken",
+                  "fine_actually"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "match_percent": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Match Percent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "movie_id",
+          "moods",
+          "match_percent"
+        ],
+        "title": "MatchIn",
+        "description": "A match the user accepted."
+      },
+      "MatchOut": {
+        "properties": {
+          "movie": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "match_percent": {
+            "type": "integer",
+            "title": "Match Percent"
+          },
+          "why": {
+            "$ref": "#/components/schemas/WhyOut"
+          },
+          "availability_text": {
+            "type": "string",
+            "title": "Availability Text"
+          },
+          "runners_up": {
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "type": "array",
+            "title": "Runners Up"
+          },
+          "meter_percent": {
+            "type": "integer",
+            "title": "Meter Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie",
+          "match_percent",
+          "why",
+          "availability_text",
+          "runners_up",
+          "meter_percent"
+        ],
+        "title": "MatchOut",
+        "description": "Tonight's match."
+      },
+      "MatchRecordOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "matched_at": {
+            "type": "string",
+            "title": "Matched At"
+          },
+          "moods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Moods"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "movie": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "match_percent": {
+            "type": "integer",
+            "title": "Match Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "matched_at",
+          "moods",
+          "feeling",
+          "movie",
+          "match_percent"
+        ],
+        "title": "MatchRecordOut",
+        "description": "A past match."
+      },
+      "MeIn": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "services": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "maximum": 1000000.0,
+                  "minimum": 1.0
+                },
+                "type": "array",
+                "maxItems": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Services"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "dark",
+                  "light"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          },
+          "trailer_autoplay": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailer Autoplay"
+          },
+          "trailer_sound": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailer Sound"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MeIn",
+        "description": "Settings to change (omitted fields stay)."
+      },
+      "MeOut": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "services": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Services"
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "dark",
+              "light"
+            ],
+            "title": "Theme"
+          },
+          "trailer_autoplay": {
+            "type": "boolean",
+            "title": "Trailer Autoplay"
+          },
+          "trailer_sound": {
+            "type": "boolean",
+            "title": "Trailer Sound"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name",
+          "email",
+          "photo_url",
+          "services",
+          "theme",
+          "trailer_autoplay",
+          "trailer_sound"
+        ],
+        "title": "MeOut",
+        "description": "The signed-in user's account and settings."
       },
       "MeResponse": {
         "properties": {
@@ -2307,6 +5373,32 @@
         "title": "MemberOut",
         "description": "A room member as other members see them."
       },
+      "MeterOut": {
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percent"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "lead": {
+            "type": "number",
+            "title": "Lead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "percent",
+          "ready",
+          "lead"
+        ],
+        "title": "MeterOut",
+        "description": "Match meter: likes x4 + super likes x8 (cap 100); ready at 75."
+      },
       "MoodInfo": {
         "properties": {
           "id": {
@@ -2352,6 +5444,31 @@
         "title": "MoodInfo",
         "description": "One entry of ``GET /moods``."
       },
+      "MoodsOut": {
+        "properties": {
+          "moods": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array",
+            "title": "Moods"
+          },
+          "feelings": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "type": "array",
+            "title": "Feelings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "moods",
+          "feelings"
+        ],
+        "title": "MoodsOut",
+        "description": "The 8 moods and 6 feelings."
+      },
       "MoodsResponse": {
         "properties": {
           "version": {
@@ -2381,6 +5498,224 @@
         ],
         "title": "MoodsResponse",
         "description": "Output of ``GET /moods``."
+      },
+      "MovieDetailsOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "certification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Certification"
+          },
+          "intro": {
+            "type": "string",
+            "title": "Intro"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "backdrop_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdrop Url"
+          },
+          "trailer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrailerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_percent": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Match Percent"
+          },
+          "vibe_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Vibe Tags"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/CastOut"
+            },
+            "type": "array",
+            "title": "Cast"
+          },
+          "providers": {
+            "$ref": "#/components/schemas/ProvidersOut"
+          },
+          "availability_summary": {
+            "type": "string",
+            "title": "Availability Summary"
+          },
+          "overview": {
+            "type": "string",
+            "title": "Overview"
+          },
+          "director": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Director"
+          },
+          "writers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Writers"
+          },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "cast_full": {
+            "items": {
+              "$ref": "#/components/schemas/CastFullOut"
+            },
+            "type": "array",
+            "title": "Cast Full"
+          },
+          "ratings": {
+            "$ref": "#/components/schemas/RatingsOut"
+          },
+          "why": {
+            "$ref": "#/components/schemas/WhyOut"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/FactsOut"
+          },
+          "more_like_this": {
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "type": "array",
+            "title": "More Like This"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "year",
+          "runtime",
+          "genres",
+          "certification",
+          "intro",
+          "poster_url",
+          "backdrop_url",
+          "trailer",
+          "match_percent",
+          "vibe_tags",
+          "cast",
+          "providers",
+          "availability_summary",
+          "overview",
+          "director",
+          "writers",
+          "release_date",
+          "language",
+          "cast_full",
+          "ratings",
+          "why",
+          "keywords",
+          "facts",
+          "more_like_this"
+        ],
+        "title": "MovieDetailsOut",
+        "description": "Everything on the details page."
       },
       "MovieFeatures": {
         "properties": {
@@ -2663,6 +5998,149 @@
         "title": "MovieResponse",
         "description": "One catalog movie with its Movie DNA."
       },
+      "Option": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "Option",
+        "description": "A mood or feeling."
+      },
+      "OptionalSessionState": {
+        "properties": {
+          "moods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hyped",
+                "cozy",
+                "inspired",
+                "scared",
+                "laughing",
+                "mind_blown",
+                "in_love",
+                "thoughtful"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "uniqueItems": true,
+            "title": "Moods"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "drained",
+                  "stressed",
+                  "bored",
+                  "restless",
+                  "heartbroken",
+                  "fine_actually"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "services": {
+            "items": {
+              "type": "integer",
+              "maximum": 1000000.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Services"
+          },
+          "liked": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Liked"
+          },
+          "superliked": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Superliked"
+          },
+          "passed": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Passed"
+          },
+          "seen": {
+            "items": {
+              "$ref": "#/components/schemas/SeenAnswer"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Seen"
+          },
+          "seed_movie_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed Movie Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OptionalSessionState",
+        "description": "A session for the details page: empty (or without moods) = mood-free details."
+      },
+      "PostersOut": {
+        "properties": {
+          "posters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Posters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "posters"
+        ],
+        "title": "PostersOut",
+        "description": "Poster URLs for the landing wall."
+      },
       "PredictResponse": {
         "properties": {
           "title": {
@@ -2745,6 +6223,140 @@
         ],
         "title": "ProfileOut",
         "description": "Long-term taste."
+      },
+      "ProviderOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short_name": {
+            "type": "string",
+            "title": "Short Name"
+          },
+          "logo_url": {
+            "type": "string",
+            "title": "Logo Url"
+          },
+          "is_user_service": {
+            "type": "boolean",
+            "title": "Is User Service"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "short_name",
+          "logo_url",
+          "is_user_service"
+        ],
+        "title": "ProviderOut",
+        "description": "One canonical streaming service on a card."
+      },
+      "ProvidersListOut": {
+        "properties": {
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceOut"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "attribution": {
+            "type": "string",
+            "const": "JustWatch",
+            "title": "Attribution",
+            "default": "JustWatch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "providers"
+        ],
+        "title": "ProvidersListOut",
+        "description": "Subscription services, popular first."
+      },
+      "ProvidersOut": {
+        "properties": {
+          "stream": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderOut"
+            },
+            "type": "array",
+            "title": "Stream"
+          },
+          "rent": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderOut"
+            },
+            "type": "array",
+            "title": "Rent"
+          },
+          "buy": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderOut"
+            },
+            "type": "array",
+            "title": "Buy"
+          },
+          "attribution": {
+            "type": "string",
+            "const": "JustWatch",
+            "title": "Attribution",
+            "default": "JustWatch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stream",
+          "rent",
+          "buy"
+        ],
+        "title": "ProvidersOut",
+        "description": "Where to watch (US)."
+      },
+      "RatingsOut": {
+        "properties": {
+          "match_percent": {
+            "type": "integer",
+            "title": "Match Percent"
+          },
+          "imdb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imdb"
+          },
+          "tmdb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmdb"
+          }
+        },
+        "type": "object",
+        "required": [
+          "match_percent",
+          "imdb",
+          "tmdb"
+        ],
+        "title": "RatingsOut",
+        "description": "Your match, IMDb and TMDB ratings."
       },
       "RecommendRequest": {
         "properties": {
@@ -2964,6 +6576,177 @@
         ],
         "title": "Recommendation",
         "description": "One recommended movie."
+      },
+      "RecommendationsOut": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "meter": {
+            "$ref": "#/components/schemas/MeterOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards",
+          "meter"
+        ],
+        "title": "RecommendationsOut",
+        "description": "Cards and the meter."
+      },
+      "RecommendationsRequest": {
+        "properties": {
+          "moods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hyped",
+                "cozy",
+                "inspired",
+                "scared",
+                "laughing",
+                "mind_blown",
+                "in_love",
+                "thoughtful"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "uniqueItems": true,
+            "title": "Moods",
+            "description": "1-3 moods, no duplicates"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "drained",
+                  "stressed",
+                  "bored",
+                  "restless",
+                  "heartbroken",
+                  "fine_actually"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "services": {
+            "items": {
+              "type": "integer",
+              "maximum": 1000000.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Services",
+            "description": "canonical service ids"
+          },
+          "liked": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Liked"
+          },
+          "superliked": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Superliked"
+          },
+          "passed": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Passed"
+          },
+          "seen": {
+            "items": {
+              "$ref": "#/components/schemas/SeenAnswer"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Seen"
+          },
+          "seed_movie_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed Movie Id"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "default": 10
+          },
+          "queued": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Queued",
+            "description": "cards already in the deck"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "moods"
+        ],
+        "title": "RecommendationsRequest",
+        "description": "Session plus how many cards to return and the cards already queued in the browser."
+      },
+      "RelatedTitle": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "RelatedTitle",
+        "description": "A liked movie similar to this one."
       },
       "RoomCreate": {
         "properties": {
@@ -3300,6 +7083,166 @@
         "title": "RoomSwipeResponse",
         "description": "A room swipe's outcome and the member's next cards (``profile_likes`` is 0: rooms leave profiles alone)."
       },
+      "SavedIn": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Movie Id"
+          },
+          "source": {
+            "type": "string",
+            "const": "manual",
+            "title": "Source",
+            "default": "manual"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "movie_id"
+        ],
+        "title": "SavedIn",
+        "description": "A movie to save."
+      },
+      "SavedListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SavedListOut",
+        "description": "Saved movies, newest first."
+      },
+      "SavedOut": {
+        "properties": {
+          "movie": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "superlike"
+            ],
+            "title": "Source"
+          },
+          "saved_at": {
+            "type": "string",
+            "title": "Saved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie",
+          "source",
+          "saved_at"
+        ],
+        "title": "SavedOut",
+        "description": "A saved movie."
+      },
+      "SeenAnswer": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Id"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "loved",
+                  "not_for_me"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "SeenAnswer",
+        "description": "A movie marked \"Seen it\" and the answer (null = rate later)."
+      },
+      "SeenIn": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Movie Id"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "loved",
+                  "not_for_me"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "movie_id"
+        ],
+        "title": "SeenIn",
+        "description": "A seen answer."
+      },
+      "ServiceOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short_name": {
+            "type": "string",
+            "title": "Short Name"
+          },
+          "logo_url": {
+            "type": "string",
+            "title": "Logo Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "short_name",
+          "logo_url"
+        ],
+        "title": "ServiceOut",
+        "description": "A service a user can pick."
+      },
       "SessionCreate": {
         "properties": {
           "mood": {
@@ -3423,6 +7366,293 @@
         "title": "SessionResponse",
         "description": "A new session and its first cards."
       },
+      "SessionState": {
+        "properties": {
+          "moods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hyped",
+                "cozy",
+                "inspired",
+                "scared",
+                "laughing",
+                "mind_blown",
+                "in_love",
+                "thoughtful"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "uniqueItems": true,
+            "title": "Moods",
+            "description": "1-3 moods, no duplicates"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "drained",
+                  "stressed",
+                  "bored",
+                  "restless",
+                  "heartbroken",
+                  "fine_actually"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "services": {
+            "items": {
+              "type": "integer",
+              "maximum": 1000000.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Services",
+            "description": "canonical service ids"
+          },
+          "liked": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Liked"
+          },
+          "superliked": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Superliked"
+          },
+          "passed": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Passed"
+          },
+          "seen": {
+            "items": {
+              "$ref": "#/components/schemas/SeenAnswer"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Seen"
+          },
+          "seed_movie_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed Movie Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "moods"
+        ],
+        "title": "SessionState",
+        "description": "Tonight's session as the browser keeps it (sent with every request; nothing is stored for guests)."
+      },
+      "ShareIn": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Movie Id"
+          },
+          "moods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hyped",
+                "cozy",
+                "inspired",
+                "scared",
+                "laughing",
+                "mind_blown",
+                "in_love",
+                "thoughtful"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Moods"
+          },
+          "match_percent": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Match Percent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "movie_id",
+          "moods",
+          "match_percent"
+        ],
+        "title": "ShareIn",
+        "description": "A match to share."
+      },
+      "ShareOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "ShareOut",
+        "description": "The share link."
+      },
+      "SimilarOut": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "title": "SimilarOut",
+        "description": "More like a movie."
+      },
+      "SwipeBatchIn": {
+        "properties": {
+          "swipes": {
+            "items": {
+              "$ref": "#/components/schemas/SwipeIn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Swipes"
+          },
+          "moods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hyped",
+                "cozy",
+                "inspired",
+                "scared",
+                "laughing",
+                "mind_blown",
+                "in_love",
+                "thoughtful"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Moods"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "drained",
+                  "stressed",
+                  "bored",
+                  "restless",
+                  "heartbroken",
+                  "fine_actually"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "seen": {
+            "items": {
+              "$ref": "#/components/schemas/SeenAnswer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Seen"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guest_sync": {
+            "type": "boolean",
+            "title": "Guest Sync",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "moods"
+        ],
+        "title": "SwipeBatchIn",
+        "description": "Swipes to store (also the one-time guest -> signed-in sync)."
+      },
+      "SwipeBatchOut": {
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "title": "Stored"
+          },
+          "synced": {
+            "type": "boolean",
+            "title": "Synced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stored",
+          "synced"
+        ],
+        "title": "SwipeBatchOut",
+        "description": "How many swipes were stored (repeats are ignored)."
+      },
       "SwipeCreate": {
         "properties": {
           "movie_id": {
@@ -3462,6 +7692,33 @@
         ],
         "title": "SwipeCreate",
         "description": "One swipe on a card."
+      },
+      "SwipeIn": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Movie Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "like",
+              "superlike",
+              "pass"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "movie_id",
+          "action"
+        ],
+        "title": "SwipeIn",
+        "description": "One swipe."
       },
       "SwipeOutcome": {
         "properties": {
@@ -3548,6 +7805,31 @@
         ],
         "title": "SwipeResponse",
         "description": "Swipe outcome and the next cards."
+      },
+      "TrailerOut": {
+        "properties": {
+          "youtube_key": {
+            "type": "string",
+            "title": "Youtube Key"
+          },
+          "start_seconds": {
+            "type": "integer",
+            "title": "Start Seconds",
+            "default": 0
+          },
+          "playable": {
+            "type": "boolean",
+            "const": true,
+            "title": "Playable",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "youtube_key"
+        ],
+        "title": "TrailerOut",
+        "description": "A YouTube trailer known to play embedded."
       },
       "V2HealthResponse": {
         "properties": {
@@ -3656,6 +7938,45 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WhyOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "related_titles": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedTitle"
+            },
+            "type": "array",
+            "title": "Related Titles"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "Based on your mood and swipes",
+              "Based on your mood"
+            ],
+            "title": "Basis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "related_titles",
+          "tags",
+          "basis"
+        ],
+        "title": "WhyOut",
+        "description": "Why the movie was picked (templates only)."
       },
       "app__schemas__Reason": {
         "properties": {
