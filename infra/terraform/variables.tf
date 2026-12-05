@@ -56,6 +56,12 @@ variable "upstash_region" {
   default     = "us-east-1"
 }
 
+variable "db_tier" {
+  description = "Cloud SQL tier. db-f1-micro (shared core, about $8/month) bursts and is then capped near 0.2 vCPU, so it serves short peaks only; db-g1-small or db-custom-1-3840 for sustained traffic"
+  type        = string
+  default     = "db-f1-micro"
+}
+
 variable "db_password_version" {
   description = "Increase to rotate both database passwords (and their Secret Manager URLs)"
   type        = number

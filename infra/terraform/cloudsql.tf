@@ -1,5 +1,5 @@
 # Cloud SQL Postgres 15 (pgvector is enabled by the first Alembic migration: CREATE EXTENSION vector).
-# Smallest shared-core tier; automated daily backups (7 kept); point-in-time recovery off (cost); deletion protection
+# Smallest shared-core tier by default (var.db_tier); automated daily backups (7 kept); point-in-time recovery off (cost); deletion protection
 # on. Public IP with NO authorised networks and encrypted connections only: the only way in is an IAM-authorised
 # Cloud SQL connector (Cloud Run's built-in connector, or the Cloud SQL Auth Proxy for migrations).
 resource "google_sql_database_instance" "db" {
@@ -9,7 +9,7 @@ resource "google_sql_database_instance" "db" {
   deletion_protection = true
 
   settings {
-    tier                        = "db-f1-micro"
+    tier                        = var.db_tier
     edition                     = "ENTERPRISE"
     availability_type           = "ZONAL"
     disk_type                   = "PD_SSD"
