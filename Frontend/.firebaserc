@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "vibespace-mlops"
+  },
+  "targets": {
+    "vibespace-mlops": {
+      "hosting": {
+        "vibespace-app": [
+          "vibespace-app"
+        ]
+      }
+    }
+  }
+}

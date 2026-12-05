@@ -1,0 +1,2136 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "VibeSpace API",
+    "version": "2.0.0-draft",
+    "description": "v1 endpoints from Deployment/app plus the v2 draft of contract C4. Replaced by Deployment/openapi.json once the backend commits it."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model-info": {
+      "get": {
+        "summary": "Model Info",
+        "operationId": "model_info_model_info_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Model Info Model Info Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moods": {
+      "get": {
+        "summary": "Moods",
+        "operationId": "moods_moods_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict": {
+      "post": {
+        "summary": "Predict",
+        "operationId": "predict_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieFeatures"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recommend": {
+      "post": {
+        "summary": "Recommend",
+        "operationId": "recommend_recommend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/sessions": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Create Session",
+        "operationId": "create_session_v2_sessions_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/sessions/{session_id}/cards": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Session Cards",
+        "operationId": "session_cards_v2_sessions__session_id__cards_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/sessions/{session_id}/swipes": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Swipe",
+        "operationId": "swipe_v2_sessions__session_id__swipes_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwipeCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwipeResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/me": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Me",
+        "operationId": "me_v2_me_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Delete Me",
+        "operationId": "delete_me_v2_me_delete",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/me/likes": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Likes",
+        "operationId": "likes_v2_me_likes_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rooms": {
+      "post": {
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Create Room",
+        "operationId": "create_room_v2_rooms_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rooms/join": {
+      "post": {
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Join Room",
+        "operationId": "join_room_v2_rooms_join_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomJoin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rooms/{room_id}": {
+      "get": {
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Get Room",
+        "operationId": "get_room_v2_rooms__room_id__get",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rooms/{room_id}/cards": {
+      "get": {
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Room Cards",
+        "operationId": "room_cards_v2_rooms__room_id__cards_get",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rooms/{room_id}/swipes": {
+      "post": {
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Room Swipe",
+        "operationId": "room_swipe_v2_rooms__room_id__swipes_post",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwipeCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwipeResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rooms/{room_id}/results": {
+      "get": {
+        "tags": [
+          "rooms"
+        ],
+        "summary": "Room Results",
+        "operationId": "room_results_v2_rooms__room_id__results_get",
+        "parameters": [
+          {
+            "name": "room_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Room Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Bearer <Firebase ID token>",
+              "title": "Authorization"
+            },
+            "description": "Bearer <Firebase ID token>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomResults"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/movies/{movie_id}": {
+      "get": {
+        "tags": [
+          "movies"
+        ],
+        "summary": "Movie",
+        "operationId": "movie_v2_movies__movie_id__get",
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Movie Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Card": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "title": "Movie Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "trailer_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailer Url"
+          },
+          "match_score": {
+            "type": "number",
+            "title": "Match Score",
+            "description": "1 - weighted DNA distance to the target, in [0, 1]"
+          },
+          "why": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "type": "array",
+            "title": "Why",
+            "description": "Top 3 matching dimensions"
+          },
+          "dna": {
+            "$ref": "#/components/schemas/DnaScores"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "title",
+          "year",
+          "genres",
+          "runtime",
+          "language",
+          "poster_url",
+          "trailer_url",
+          "match_score",
+          "why",
+          "dna"
+        ],
+        "title": "Card",
+        "description": "One movie card of the swipe deck."
+      },
+      "CardsResponse": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "title": "CardsResponse",
+        "description": "Output of ``GET /v2/sessions/{session_id}/cards`` and ``GET /v2/rooms/{room_id}/cards``."
+      },
+      "CurrentMoodInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "limits": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Limits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "limits"
+        ],
+        "title": "CurrentMoodInfo",
+        "description": "A current mood and the DNA limits it adds."
+      },
+      "Deleted": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "title": "Deleted",
+        "description": "Output of ``DELETE /v2/me``."
+      },
+      "DnaScores": {
+        "properties": {
+          "energy": {
+            "type": "number",
+            "title": "Energy"
+          },
+          "intensity": {
+            "type": "number",
+            "title": "Intensity"
+          },
+          "pace": {
+            "type": "number",
+            "title": "Pace"
+          },
+          "humor": {
+            "type": "number",
+            "title": "Humor"
+          },
+          "darkness": {
+            "type": "number",
+            "title": "Darkness"
+          },
+          "hopefulness": {
+            "type": "number",
+            "title": "Hopefulness"
+          },
+          "emotional_intensity": {
+            "type": "number",
+            "title": "Emotional Intensity"
+          },
+          "romance": {
+            "type": "number",
+            "title": "Romance"
+          },
+          "suspense": {
+            "type": "number",
+            "title": "Suspense"
+          },
+          "complexity": {
+            "type": "number",
+            "title": "Complexity"
+          },
+          "realism": {
+            "type": "number",
+            "title": "Realism"
+          },
+          "inspiration": {
+            "type": "number",
+            "title": "Inspiration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "energy",
+          "intensity",
+          "pace",
+          "humor",
+          "darkness",
+          "hopefulness",
+          "emotional_intensity",
+          "romance",
+          "suspense",
+          "complexity",
+          "realism",
+          "inspiration"
+        ],
+        "title": "DnaScores",
+        "description": "The 12 Movie DNA scores, each in [0, 1]."
+      },
+      "Filters": {
+        "properties": {
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages",
+            "description": "ISO 639-1 codes"
+          },
+          "max_runtime": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Runtime",
+            "description": "Minutes"
+          },
+          "exclude_genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Genres"
+          }
+        },
+        "type": "object",
+        "title": "Filters",
+        "description": "Hard filters applied to every card of a session or room."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "catalog_size": {
+            "type": "integer",
+            "title": "Catalog Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "model_version",
+          "catalog_size"
+        ],
+        "title": "HealthResponse",
+        "description": "Output of ``GET /health``."
+      },
+      "Like": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "title": "Movie Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "like",
+              "love"
+            ],
+            "title": "Action"
+          },
+          "liked_at": {
+            "type": "string",
+            "title": "Liked At",
+            "description": "ISO 8601 date-time"
+          },
+          "dna": {
+            "$ref": "#/components/schemas/DnaScores"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "title",
+          "year",
+          "genres",
+          "poster_url",
+          "action",
+          "liked_at",
+          "dna"
+        ],
+        "title": "Like",
+        "description": "A liked or loved movie."
+      },
+      "LikesResponse": {
+        "properties": {
+          "likes": {
+            "items": {
+              "$ref": "#/components/schemas/Like"
+            },
+            "type": "array",
+            "title": "Likes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "likes"
+        ],
+        "title": "LikesResponse",
+        "description": "Output of ``GET /v2/me/likes``."
+      },
+      "Me": {
+        "properties": {
+          "uid": {
+            "type": "string",
+            "title": "Uid"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "n_likes": {
+            "type": "integer",
+            "title": "N Likes"
+          },
+          "n_sessions": {
+            "type": "integer",
+            "title": "N Sessions"
+          },
+          "profile_dna": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DnaScores"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Running mean of liked movies' DNA; null before any like"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uid",
+          "display_name",
+          "email",
+          "n_likes",
+          "n_sessions",
+          "profile_dna"
+        ],
+        "title": "Me",
+        "description": "The signed-in user's profile."
+      },
+      "Member": {
+        "properties": {
+          "uid": {
+            "type": "string",
+            "title": "Uid"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "n_swipes": {
+            "type": "integer",
+            "title": "N Swipes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uid",
+          "display_name",
+          "n_swipes"
+        ],
+        "title": "Member",
+        "description": "One member of a group room."
+      },
+      "ModelVersions": {
+        "properties": {
+          "movie_dna": {
+            "type": "string",
+            "title": "Movie Dna"
+          },
+          "retriever": {
+            "type": "string",
+            "title": "Retriever",
+            "description": "two_tower:<version> or dna"
+          },
+          "ranker": {
+            "type": "string",
+            "title": "Ranker",
+            "description": "lightgbm:<version> or score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_dna",
+          "retriever",
+          "ranker"
+        ],
+        "title": "ModelVersions",
+        "description": "Versions of the models that produced a response."
+      },
+      "MoodInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "emoji": {
+            "type": "string",
+            "title": "Emoji"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Examples"
+          },
+          "top_dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Top Dimensions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "emoji",
+          "description",
+          "examples",
+          "top_dimensions"
+        ],
+        "title": "MoodInfo",
+        "description": "One entry of ``GET /moods``."
+      },
+      "MoodsResponse": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "moods": {
+            "items": {
+              "$ref": "#/components/schemas/MoodInfo"
+            },
+            "type": "array",
+            "title": "Moods"
+          },
+          "current_moods": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentMoodInfo"
+            },
+            "type": "array",
+            "title": "Current Moods"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "moods",
+          "current_moods"
+        ],
+        "title": "MoodsResponse",
+        "description": "Output of ``GET /moods``."
+      },
+      "MovieFeatures": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "Shown in logs only, not a feature"
+          },
+          "overview": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Overview",
+            "description": "Plot summary"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Genres"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime",
+            "description": "Minutes"
+          },
+          "release_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1874.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Year"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "Original language, ISO 639-1 code such as 'en' or 'hi'"
+          },
+          "popularity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Popularity"
+          },
+          "vote_count": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vote Count"
+          },
+          "vote_average": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vote Average"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "overview"
+        ],
+        "title": "MovieFeatures",
+        "description": "Input of ``POST /predict``: what is known about a movie before anyone has tagged it."
+      },
+      "PredictResponse": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "dna": {
+            "$ref": "#/components/schemas/DnaScores"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "dna",
+          "model_version",
+          "request_id"
+        ],
+        "title": "PredictResponse",
+        "description": "Output of ``POST /predict``."
+      },
+      "Reason": {
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "title": "Dimension"
+          },
+          "movie_score": {
+            "type": "number",
+            "title": "Movie Score"
+          },
+          "target": {
+            "type": "number",
+            "title": "Target"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dimension",
+          "movie_score",
+          "target",
+          "text"
+        ],
+        "title": "Reason",
+        "description": "One DNA dimension that explains a match."
+      },
+      "RecommendRequest": {
+        "properties": {
+          "mood": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Mood",
+            "description": "Target mood id from GET /moods"
+          },
+          "current_mood": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Mood",
+            "description": "Optional: how you feel now"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Languages",
+            "description": "ISO 639-1 codes"
+          },
+          "max_runtime": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Runtime",
+            "description": "Minutes"
+          },
+          "exclude_genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Exclude Genres"
+          },
+          "k": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "K",
+            "default": 10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mood"
+        ],
+        "title": "RecommendRequest",
+        "description": "Input of ``POST /recommend``."
+      },
+      "RecommendResponse": {
+        "properties": {
+          "mood": {
+            "type": "string",
+            "title": "Mood"
+          },
+          "current_mood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Mood"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Recommendation"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "candidates_after_filters": {
+            "type": "integer",
+            "title": "Candidates After Filters"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mood",
+          "current_mood",
+          "results",
+          "candidates_after_filters",
+          "model_version",
+          "request_id"
+        ],
+        "title": "RecommendResponse",
+        "description": "Output of ``POST /recommend``."
+      },
+      "Recommendation": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "title": "Movie Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "runtime": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime"
+          },
+          "poster_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Url"
+          },
+          "trailer_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailer Url"
+          },
+          "match_score": {
+            "type": "number",
+            "title": "Match Score",
+            "description": "1 - weighted DNA distance to the mood target, in [0, 1]"
+          },
+          "why": {
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "type": "array",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "title",
+          "year",
+          "language",
+          "genres",
+          "runtime",
+          "poster_url",
+          "trailer_url",
+          "match_score",
+          "why"
+        ],
+        "title": "Recommendation",
+        "description": "One recommended movie."
+      },
+      "Room": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "mood": {
+            "type": "string",
+            "title": "Mood"
+          },
+          "host_uid": {
+            "type": "string",
+            "title": "Host Uid"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "code",
+          "mood",
+          "host_uid",
+          "members",
+          "status"
+        ],
+        "title": "Room",
+        "description": "A group room."
+      },
+      "RoomCreate": {
+        "properties": {
+          "mood": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Mood"
+          },
+          "current_mood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Mood"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/Filters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mood"
+        ],
+        "title": "RoomCreate",
+        "description": "Input of ``POST /v2/rooms``."
+      },
+      "RoomJoin": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 12,
+            "minLength": 4,
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "RoomJoin",
+        "description": "Input of ``POST /v2/rooms/join``."
+      },
+      "RoomResult": {
+        "properties": {
+          "movie": {
+            "$ref": "#/components/schemas/Card"
+          },
+          "member_matches": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Member Matches",
+            "description": "uid -> match in [0, 1]"
+          },
+          "fairness": {
+            "type": "number",
+            "title": "Fairness",
+            "description": "mean member match - 0.5 * max(0, 0.5 - min member match)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie",
+          "member_matches",
+          "fairness"
+        ],
+        "title": "RoomResult",
+        "description": "One movie of the room results, with each member's match and the fairness score."
+      },
+      "RoomResults": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/RoomResult"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "n_members": {
+            "type": "integer",
+            "title": "N Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "results",
+          "n_members"
+        ],
+        "title": "RoomResults",
+        "description": "Output of ``GET /v2/rooms/{room_id}/results``."
+      },
+      "Session": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "mood": {
+            "type": "string",
+            "title": "Mood"
+          },
+          "current_mood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Mood"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "session_dna": {
+            "$ref": "#/components/schemas/DnaScores"
+          },
+          "n_swipes": {
+            "type": "integer",
+            "title": "N Swipes"
+          },
+          "model_versions": {
+            "$ref": "#/components/schemas/ModelVersions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "mood",
+          "current_mood",
+          "cards",
+          "session_dna",
+          "n_swipes",
+          "model_versions"
+        ],
+        "title": "Session",
+        "description": "A swipe session and its first cards."
+      },
+      "SessionCreate": {
+        "properties": {
+          "mood": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Mood"
+          },
+          "current_mood": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Mood"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/Filters"
+          },
+          "k": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "K",
+            "default": 10
+          }
+        },
+        "type": "object",
+        "required": [
+          "mood"
+        ],
+        "title": "SessionCreate",
+        "description": "Input of ``POST /v2/sessions``."
+      },
+      "SwipeCreate": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "title": "Movie Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "like",
+              "love",
+              "skip"
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "action"
+        ],
+        "title": "SwipeCreate",
+        "description": "Input of ``POST /v2/sessions/{session_id}/swipes`` and ``POST /v2/rooms/{room_id}/swipes``."
+      },
+      "SwipeResult": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "next_cards": {
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "type": "array",
+            "title": "Next Cards"
+          },
+          "session_dna": {
+            "$ref": "#/components/schemas/DnaScores"
+          },
+          "n_swipes": {
+            "type": "integer",
+            "title": "N Swipes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "next_cards",
+          "session_dna",
+          "n_swipes"
+        ],
+        "title": "SwipeResult",
+        "description": "The next cards after a swipe (the session vector moves towards liked movies)."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

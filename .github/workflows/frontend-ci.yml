@@ -1,0 +1,89 @@
+# Frontend CI: lint, format, type-check, contract types up to date, unit tests with coverage, production build
+# with the size budget, and Playwright E2E against the local stack (mock API + Firebase Auth emulator).
+# No Google Cloud access and no secrets.
+name: frontend-ci
+
+on:
+  pull_request:
+    paths:
+      - "Frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  push:
+    branches: [main, phase4-integration]
+    paths:
+      - "Frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Frontend
+
+jobs:
+  check:
+    name: lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: Frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Lint and format
+        run: npm run lint && npm run format:check
+      - name: Type-check
+        run: npm run typecheck
+      - name: Generated API types match the contract
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts
+      - name: Unit tests with coverage (thresholds in vite.config.ts)
+        run: npm run test:coverage
+      - name: Build (with the bundle size budget)
+        run: npm run build
+      - name: Upload coverage
+        if: ${{ always() && !env.ACT }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-coverage
+          path: Frontend/coverage/
+          retention-days: 7
+
+  e2e:
+    name: Playwright E2E (local stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: Frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E (starts the mock API, the Auth emulator and the E2E build)
+        run: npx playwright test
+      - name: Upload Playwright report
+        if: ${{ failure() && !env.ACT }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: Frontend/playwright-report/
+          retention-days: 7
