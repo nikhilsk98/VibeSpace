@@ -10,6 +10,7 @@
 /build/
 /deploy/last_deploy.json
 /deploy/last_deploy_dry_run.json
+/deploy/last_staging_deploy.json
 /deploy/monitoring/resources.json
 /monitoring-out/
 

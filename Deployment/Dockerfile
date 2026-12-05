@@ -1,8 +1,9 @@
-# VibeSpace serving API image (Cloud Run service vibespace-api). CPU only, runs as a non-root user.
+# VibeSpace serving API image (Cloud Run services vibespace-api and vibespace-api-staging). CPU only, non-root.
 #
 # Build context: the folder staged by deploy/stage_context.sh (same layout as the repository):
-#   Deployment/{requirements.txt,app,configs,scripts,monitoring,assets/model}   champion bundle pulled from
-#                                                                                the registry before the build
+#   Deployment/{requirements.txt,alembic.ini,app,configs,scripts,monitoring,migrations,assets/model}
+#                                                                                (champion bundle pulled from
+#                                                                                the registry before the build)
 #   Model-Pipeline/{pyproject.toml,src,configs}                                  model + feature code
 #   Data-Pipeline/{dvc.lock,data/processed/*}                                    DVC-pulled catalog data
 #
@@ -43,6 +44,9 @@ COPY Deployment/app ./app
 COPY Deployment/configs ./configs
 COPY Deployment/scripts ./scripts
 COPY Deployment/monitoring ./monitoring
+# API v2 database migrations (alembic upgrade head runs from the deploy scripts, never at container start)
+COPY Deployment/alembic.ini ./alembic.ini
+COPY Deployment/migrations ./migrations
 
 # ---------------------------------------------------------------------------- build-time artifacts
 FROM base AS build
