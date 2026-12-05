@@ -8,12 +8,12 @@ of the earlier phases are in `Data-Pipeline/docs/`, `Model-Pipeline/docs/` and `
 
 | Requirement | Implementation | Evidence |
 |---|---|---|
-| Vite + React + TypeScript (strict), Tailwind, TanStack Query, Zustand, React Router, Framer Motion | `Frontend/` (`package.json`, `tsconfig.json`, `vite.config.ts`) | `npm run typecheck`, `npm run lint` (0 warnings) |
-| Firebase Auth (Google), Bearer ID token on every API call | `Frontend/src/lib/auth.ts`, `src/api/client.ts` | unit tests `tests/unit/auth.test.ts`, `client.test.ts`; E2E sign-in through the Auth emulator |
+| Vite + React + TypeScript (strict), Tailwind, TanStack Query, Zustand, React Router, Framer Motion | `frontend/` (`package.json`, `tsconfig.json`, `vite.config.ts`) | `npm run typecheck`, `npm run lint` (0 warnings) |
+| Firebase Auth (Google), Bearer ID token on every API call | `frontend/src/lib/auth.ts`, `src/api/client.ts` | unit tests `tests/unit/auth.test.ts`, `client.test.ts`; E2E sign-in through the Auth emulator |
 | Typed API client generated from the OpenAPI contract (C4) | `Deployment/openapi.json` (Part 4) → `npm run gen:api` → `src/api/schema.d.ts`; mock API with the same shapes | CI regenerates the types and fails on a diff; it also runs when `Deployment/openapi.json` changes |
-| Mood picker, swipe deck (drag, buttons, keyboard), taste radar, likes, rooms, results, delete my data | `Frontend/src/pages/`, `src/components/` | Vitest 60 tests, lines 98%, branches 90%; Playwright 8 tests (desktop + Pixel 7): 5 swipes change the deck, likes appear in the profile, a two-user room shows results, delete my data |
+| Mood picker, swipe deck (drag, buttons, keyboard), taste radar, likes, rooms, results, delete my data | `frontend/src/pages/`, `src/components/` | Vitest 60 tests, lines 98%, branches 90%; Playwright 8 tests (desktop + Pixel 7): 5 swipes change the deck, likes appear in the profile, a two-user room shows results, delete my data |
 | Accessibility and performance | keyboard swipes, live region, WCAG AA colours, lazy routes, bundle budgets | Lighthouse (mobile, swipe deck): performance 0.94–0.95, accessibility 1.00, best practices 1.00; initial JS 126.9 kB gzip (budget 260 kB) |
-| CI and hosting | `.github/workflows/frontend-ci.yml`, `frontend-deploy.yml` (preview channel per PR, live on `main`, Workload Identity) | actionlint and `act` runs pass; hosting waits for the Firebase site (`FIREBASE_HOSTING_ENABLED`) |
+| CI and hosting | `.github/workflows/frontend-ci.yml`; the app ships inside the serving image and goes out with the API through `deploy.yml` (Part 5b replaced the Firebase Hosting workflow) | actionlint and `act` runs pass |
 
 ## 5.2 Production wiring
 
@@ -47,7 +47,7 @@ of the earlier phases are in `Data-Pipeline/docs/`, `Model-Pipeline/docs/` and `
 | Requirement | Implementation | Evidence |
 |---|---|---|
 | Locust against production, 50 users, 10 minutes | `Deployment/loadtest/locustfile.py`, `loadtest/check_results.py` | 2026-12-04, `vibespace-api` (revision `vibespace-api-00008-nak`), 50 users, 10 min: 10,085 requests, 0 failures, 16.8 req/s, p50 49 ms, p95 86 ms (`/recommend` p95 66 ms, `/predict` p95 100 ms): PASS (failure ratio <= 1%, p95 <= 3 s) |
-| Playwright E2E against the real backend | `Frontend/tests/e2e/` with `E2E_BASE_URL` | 8 passed (desktop + Pixel 7) against Part 4's local stack (`docker-compose.dev.yml`: API v2, Postgres + pgvector with 13,666 movies, Redis, Auth emulator); production waits for the Firebase site and the production v2 wiring |
+| Playwright E2E against the real backend | `frontend/tests/e2e/` with `E2E_BASE_URL` | 8 passed (desktop + Pixel 7) against Part 4's local stack (`docker-compose.dev.yml`: API v2, Postgres + pgvector with 13,666 movies, Redis, Auth emulator); production waits for the Firebase site and the production v2 wiring |
 | Cost check | read-only inventory of running resources | see the Part 5 report |
 
 ## 5.6 Docs
@@ -55,7 +55,7 @@ of the earlier phases are in `Data-Pipeline/docs/`, `Model-Pipeline/docs/` and `
 | Requirement | Where |
 |---|---|
 | Root README v2 with the Mermaid architecture diagram | `README.md`, section "VibeSpace v2: What Is Built" |
-| Frontend README | `Frontend/README.md` |
+| Frontend README | `frontend/README.md` |
 | Deployment README (canary, production wiring, flags, monitoring, load test) | `Deployment/README.md` |
 | Demo script | `docs/demo_script_v2.md` |
 | Handoff notes (no secrets) | `docs/context.md` |

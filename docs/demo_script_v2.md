@@ -1,11 +1,11 @@
-# VibeSpace v2 demo script (about 12 minutes)
+# VibeSpace v2 demo script (about 11 minutes)
 
 A walk-through for the final presentation. Each step lists what to show, what to say and a fallback if
 something is not available on the day. Open the tabs before you start.
 
 | Tab | URL / command |
 |---|---|
-| App | the Firebase Hosting URL (`vibespace-app`), or `cd Frontend && npm run mock-api`, `npm run emulators`, `npm run dev` → <http://localhost:5173> |
+| App | the Cloud Run URL (the API serves the app), or `make -C Deployment ui` → <http://localhost:8000> |
 | API | <https://vibespace-api-jx7ktsdmqa-ue.a.run.app/docs> |
 | Dashboard | Cloud Monitoring → Dashboards → "VibeSpace API" (project `vibespace-mlops`) |
 | Actions | GitHub → Actions: `deploy`, `monitor`, `model-train` |
@@ -18,26 +18,33 @@ describes every movie with 12 Movie DNA scores and learns from each swipe in the
 
 Show the Mermaid diagram in the root README: data → models → registry → backend → frontend → monitoring loop.
 
-## 2. Solo session (3 minutes)
+## 2. Tonight's movie (3 minutes)
 
-1. Sign in with Google (emulator: "Add new account").
-2. Under "What do you want to feel?" pick **Cozy**; optionally set "How do you feel right now?" (stressed), a
-   language and a maximum runtime.
-3. Swipe five cards. Use a drag, the buttons and the arrow keys (← skip, → like, ↑ love), so keyboard access
-   is visible too.
-4. Point out that the next cards change: the session vector moves towards liked movies (+0.3, love +0.5) and
-   away from skipped ones (−0.15), and the deck is re-ranked with MMR for variety.
-5. Open **Profile**: the taste radar (12 DNA dimensions) and the liked movies.
+1. On the landing page press **Find my movie** (guest mode: nothing is stored until you sign in).
+2. Mood check: pick up to three moods (**Cozy**, **Laughing**) and, optionally, **Add how you feel right now**
+   (Stressed). Press **Start swiping**.
+3. The deck: the top card's trailer plays muted from a good moment (cookieless YouTube embed; the poster stays
+   when a trailer cannot play). Swipe with a drag, the buttons and the arrow keys (← pass, → like, ↑ super like),
+   so keyboard access is visible too. Every card shows its match %, certification, cast and where it streams.
+4. The match meter fills with each like (+4) and super like (+8). Open it and press **Reveal my match now**, or keep
+   swiping until it reveals itself at 75%.
+5. The match: the same % as on the card, a "why" line built from the moods and the liked movies, where to watch it
+   and two runners-up. **Replay the reveal**, then **Keep swiping**.
+6. Tap a card title for the details: a 30-second trailer preview, IMDb and TMDB ratings, cast, director, keywords
+   and **More like this**.
+7. **Sign in** (Google, or an email link) and the guest swipes move into the account once; **Matches** lists
+   tonight's matches and the saved movies; **Profile** holds the streaming services, the theme, trailer sound
+   and autoplay, **Show the tutorial again** and **Reset my taste**.
 
-Fallback: the mock API uses the same formulas, so the demo works offline.
+Fallback: `make -C Deployment ui-e2e` serves the same app on <http://localhost:8787> with test data and fake
+trailers, so the demo works offline.
 
-## 3. Group room (2 minutes)
+## 3. The API behind it (1 minute)
 
-1. **Rooms → Create room**, press **Copy link** and open it in a private window as a second user (or type the
-   room code under **Join**).
-2. Both users swipe; the results section on the room page fills in (it refreshes every 3 seconds). The
-   ranking uses the fairness score: mean match − 0.5 · max(0, 0.5 − lowest member match), so nobody gets a
-   movie they would hate.
+1. `/docs`: the `/api` layer the app uses (recommendations, match, details, saved, matches, swipes) next to the
+   `/v2` contract (sessions, swipes, rooms). The TypeScript types are generated from the same `openapi.json`.
+2. Group rooms stay available in `/v2/rooms` (fairness score: mean match − 0.5 · max(0, 0.5 − lowest member
+   match)); the designed UI does not show them yet.
 
 ## 4. Models and the API (2 minutes)
 
@@ -57,7 +64,8 @@ Fallback: the mock API uses the same formulas, so the demo works offline.
 ## 6. Monitoring loop (2 minutes)
 
 1. Dashboard: requests, p95 latency, 5xx; then the new panels: swipes per mood, like-rate per mood and per
-   retriever/ranker version, session length, room completions.
+   retriever/ranker version, session length, room completions. The app's swipes are logged in the same
+   monitoring contract, so they feed these panels too.
 2. Alerts: 5xx rate, p95 latency, uptime, like-rate drop; all go to the team channel.
 3. `monitor.yml`: drift (PSI + Evidently), Model 1 decay on newly labelled data, and recommender quality from
    swipes (like-rate vs the 7-day baseline, online NDCG@10). A threshold opens an issue and starts
@@ -71,6 +79,6 @@ itself. All of it is reproducible from the READMEs."
 ## Before the demo
 
 - [ ] `curl -s $API/health` answers `"status":"ok"`; warm the service with one `/recommend` call (cold start).
-- [ ] Two browser profiles signed in for the room demo.
+- [ ] One browser profile signed in (for Matches and Profile) and one private window for guest mode.
 - [ ] Dashboard time range: last 7 days.
 - [ ] A `deploy` run with the canary steps and the drill table are open in tabs.

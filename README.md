@@ -67,8 +67,8 @@ flowchart LR
         REG -->|"image build:<br/>pull champions"| API["Cloud Run vibespace-api<br/>v1 + /v2 (C4)<br/>RETRIEVER / RANKER flags"]
         API --- DB[("PostgreSQL + pgvector<br/>catalog (load_catalog.py)")]
     end
-    subgraph Frontend["Frontend (Frontend/)"]
-        WEB["React app on Firebase Hosting<br/>mood, swipe deck, profile, rooms"] -->|"Bearer Firebase ID token"| API
+    subgraph Frontend["Frontend (frontend/)"]
+        WEB["React app, served by the API<br/>mood check, swipe deck, match,<br/>details + trailers, matches, profile"] -->|"/api, Bearer Firebase ID token<br/>when signed in"| API
     end
     subgraph Monitoring["Monitoring loop"]
         API -->|"request + swipe logs"| LOG["Cloud Logging"]
@@ -87,12 +87,12 @@ flowchart LR
 | Models 2 and 3, two-tower retrieval + LightGBM ranker (contract C3) | `Recsys-Pipeline/` | Phase 4 Part 3 |
 | Backend v2: auth, sessions, swipes, rooms, Cloud SQL (contract C4) | `Deployment/` | Phase 4 Part 4 |
 | Serving v1, CI/CD with canary rollout and rollback, monitoring | [`Deployment/`](Deployment/README.md) | built |
-| React frontend (mood, swipe deck, taste radar, rooms, settings) | [`Frontend/`](Frontend/README.md) | built (runs on a mock API until v2 is live) |
+| React frontend (mood check, swipe deck with trailers, match, details, matches, profile) and its `/api` layer | [`frontend/`](frontend/README.md), `Deployment/app/api/` | Phase 4 Part 5b |
 | Recommender monitoring: swipe metrics, like-rate alert, delayed-label quality | `Deployment/monitoring/recsys_quality.py`, `monitor.yml` | built |
 
 Quick start for each part: [`Data-Pipeline/README.md`](Data-Pipeline/README.md),
 [`Model-Pipeline/README.md`](Model-Pipeline/README.md), [`Deployment/README.md`](Deployment/README.md),
-[`Frontend/README.md`](Frontend/README.md). The demo walk-through is [`docs/demo_script_v2.md`](docs/demo_script_v2.md);
+[`frontend/README.md`](frontend/README.md). The demo walk-through is [`docs/demo_script_v2.md`](docs/demo_script_v2.md);
 the handoff notes are [`docs/context.md`](docs/context.md).
 
 Live: API <https://vibespace-api-jx7ktsdmqa-ue.a.run.app> (Cloud Run, `us-east1`).
@@ -905,7 +905,7 @@ Potential orchestration:
 > rollback and a "Canary rolled back" issue) in `deploy.yml`; Cloud Monitoring provides a dashboard, alerts
 > (5xx, p95, uptime, like-rate) and an uptime check; a daily monitor (`monitor.yml`) checks input drift and
 > model decay (PSI + Evidently) and recommender quality from swipes (like-rate, online NDCG), and starts
-> `model-train.yml` / `recsys-train.yml` when needed. The React app lives in [`Frontend/`](Frontend/README.md).
+> `model-train.yml` / `recsys-train.yml` when needed. The React app lives in [`frontend/`](frontend/README.md) and is served by the same service.
 > Setup, usage and results: [`Deployment/README.md`](Deployment/README.md).
 
 ---
