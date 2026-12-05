@@ -130,7 +130,10 @@ jobs:
           python -m venv "${RUNNER_TEMP}/dvc"
           "${RUNNER_TEMP}/dvc/bin/pip" install --quiet "dvc[gs]==3.59.1" \
             --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt
-          echo "${RUNNER_TEMP}/dvc/bin" >> "$GITHUB_PATH"
+          # expose only the dvc executable: the venv's python must not shadow the one with the API requirements
+          mkdir -p "${RUNNER_TEMP}/dvc-bin"
+          ln -s "${RUNNER_TEMP}/dvc/bin/dvc" "${RUNNER_TEMP}/dvc-bin/dvc"
+          echo "${RUNNER_TEMP}/dvc-bin" >> "$GITHUB_PATH"
 
       - name: Choose options
         run: |
