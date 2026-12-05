@@ -13,6 +13,8 @@ import pytest
 
 from deploy import staging
 
+FAKE_GOOGLE_TOKEN = "fake-access-token"  # noqa: S105 - test value
+
 
 def test_tcp_url_rewrites_the_cloud_sql_socket_form() -> None:
     socket_url = "postgresql+asyncpg://vibespace_app:p%40ss@/vibespace?host=/cloudsql/proj:us-east1:vibespace-db"
@@ -145,3 +147,37 @@ def test_summary_markdown(tmp_path: Any, capsys: pytest.CaptureFixture[str]) -> 
     assert "no deployment record" in staging.summary_markdown(None, "--dry-run")
     assert staging.main(["summary", "--file", str(tmp_path / "missing.json"), "--options=--dry-run"]) == 0
     assert "--dry-run: no deployment record" in capsys.readouterr().out
+
+
+def test_stale_sign_ins_fall_back_to_the_admin_delete(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, Any]] = []
+
+    def fake_http(method: str, url: str, body: Any = None, headers: Any = None, **_: Any) -> staging.Reply:
+        calls.append((url.rsplit("/", 1)[-1], body))
+        if url.endswith("/v2/me"):
+            return staging.Reply(204, None, {}, 1.0)
+        if url.endswith("accounts:delete"):
+            fresh = body["idToken"] == "fresh"
+            return staging.Reply(
+                200 if fresh else 400, {"error": {"message": "CREDENTIAL_TOO_OLD_LOGIN_AGAIN"}}, {}, 1.0
+            )
+        if url.endswith("accounts:batchDelete"):
+            return staging.Reply(200, {}, {}, 1.0)
+        if url.endswith("accounts:query"):
+            users = [{"localId": "loadtest-a-000"}, {"localId": "real-user"}, {"localId": "smoke-b-000"}]
+            return staging.Reply(200, {"userInfo": users}, {}, 1.0)
+        raise AssertionError(url)
+
+    monkeypatch.setattr(staging, "http", fake_http)
+    monkeypatch.setenv("GOOGLE_QUOTA_PROJECT_HEADER", "0")
+    staging._bill_project.cache_clear()
+    users = [staging.TestUser("loadtest-x-000", "fresh"), staging.TestUser("loadtest-x-001", "old")]
+    assert staging.delete_users(users, "https://api.example", FAKE_GOOGLE_TOKEN) == {
+        "api": 2,
+        "firebase": 2,
+        "errors": 0,
+    }
+    assert ("accounts:batchDelete", {"localIds": ["loadtest-x-001"], "force": True}) in calls
+    assert staging.purge_test_users(FAKE_GOOGLE_TOKEN) == 2
+    assert calls[-1] == ("accounts:batchDelete", {"localIds": ["loadtest-a-000", "smoke-b-000"], "force": True})
+    staging._bill_project.cache_clear()

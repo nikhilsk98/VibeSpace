@@ -4,6 +4,7 @@
     python deploy/staging.py smoke --url https://...run.app          # API v2 smoke flow with a smoke-* test user
     python deploy/staging.py users create --prefix loadtest- --count 50 --file users.json
     python deploy/staging.py users delete --file users.json          # API account + Firebase account of each
+    python deploy/staging.py users purge                             # leftover smoke-* / loadtest-* accounts
 
 Test users: Firebase custom tokens for uids starting ``smoke-`` / ``loadtest-`` are signed by the service account
 ``vibespace-smoke`` (IAM signJwt; no key file exists) and exchanged for ID tokens through the Identity Toolkit API
@@ -167,18 +168,54 @@ def create_users(prefix: str, count: int, token: str | None = None) -> list[Test
     return [sign_in(token, uid, custom_token(token, uid)) for uid in uids]
 
 
+def admin_delete(uids: list[str], headers: dict[str, str]) -> int:
+    """Delete Firebase accounts by uid with the admin API (needs ``firebaseauth.users.delete``); returns the count."""
+    deleted = 0
+    for i in range(0, len(uids), 1000):
+        batch = uids[i : i + 1000]
+        url = f"{IDENTITY_TOOLKIT}/projects/{PROJECT_ID}/accounts:batchDelete"
+        body = http("POST", url, {"localIds": batch, "force": True}, headers=headers).body or {}
+        deleted += len(batch) - len(body.get("errors", []))
+    return deleted
+
+
 def delete_users(users: list[TestUser], api_url: str | None = None, token: str | None = None) -> dict[str, int]:
-    """Delete each user's API account (``DELETE /v2/me``) and Firebase account; returns counts."""
+    """Delete each user's API account (``DELETE /v2/me``) and Firebase account; returns counts.
+
+    A user deletes its own Firebase account with its ID token; Firebase refuses that once the sign-in is older
+    than about five minutes (a long load test), so those accounts are deleted with the admin API instead.
+    """
     headers = _google(token or access_token())
     done = {"api": 0, "firebase": 0, "errors": 0}
+    stale: list[str] = []
     for user in users:
         if api_url:
             reply = http("DELETE", f"{api_url}/v2/me", headers=user.headers, expect=None)
             done["api" if reply.status in (204, 401) else "errors"] += 1
         url = f"{IDENTITY_TOOLKIT}/accounts:delete"
         reply = http("POST", url, {"idToken": user.id_token}, headers=headers, expect=None)
-        done["firebase" if reply.status == 200 else "errors"] += 1
+        if reply.status == 200:
+            done["firebase"] += 1
+        else:
+            stale.append(user.uid)
+    if stale:
+        try:
+            removed = admin_delete(stale, headers)
+        except HttpError as exc:
+            print(f"admin delete failed: {exc}", file=sys.stderr)
+            removed = 0
+        done["firebase"] += removed
+        done["errors"] += len(stale) - removed
     return done
+
+
+def purge_test_users(token: str | None = None, prefixes: tuple[str, ...] = TEST_PREFIXES) -> int:
+    """Delete every Firebase account whose uid starts with a test prefix (left over by an interrupted run)."""
+    headers = _google(token or access_token())
+    url = f"{IDENTITY_TOOLKIT}/projects/{PROJECT_ID}/accounts:query"
+    body = http("POST", url, {"returnUserInfo": True, "limit": "500"}, headers=headers).body or {}
+    uids = [u["localId"] for u in body.get("userInfo", []) if str(u.get("localId", "")).startswith(prefixes)]
+    return admin_delete(uids, headers) if uids else 0
 
 
 # ---------------------------------------------------------------------------- smoke test
@@ -205,12 +242,14 @@ def smoke(url: str) -> dict[str, Any]:
     """Health, public routes and a signed-in session / room flow with a fresh ``smoke-`` user (deleted after)."""
     url = url.rstrip("/")
     results: list[dict[str, Any]] = []
-    health = _check(results, "GET /v2/health", wait_healthy(url), False)
-    results[-1]["ok"] = health.status == 200 and isinstance(health.body, dict) and health.body.get("status") == "ok"
-    print(f"    catalog {getattr(health.body, 'get', lambda *_: None)('catalog_version')}", flush=True)
+    health = wait_healthy(url)
+    body = health.body if isinstance(health.body, dict) else {}
+    _check(results, "GET /v2/health", health, health.status == 200 and body.get("status") == "ok")
+    print(f"    catalog {body.get('catalog_version')}, retrievers {body.get('retriever')}", flush=True)
     _check(results, "GET /health", h := http("GET", f"{url}/health", expect=None), h.status == 200)
-    moods = _check(results, "GET /v2/moods", http("GET", f"{url}/v2/moods", expect=None), False)
-    results[-1]["ok"] = moods.status == 200 and len(moods.body.get("moods", [])) > 0
+    moods = http("GET", f"{url}/v2/moods", expect=None)
+    listed = moods.body.get("moods", []) if isinstance(moods.body, dict) else []
+    _check(results, "GET /v2/moods", moods, moods.status == 200 and len(listed) > 0)
     anon = http("POST", f"{url}/v2/sessions", {"mood": "cozy"}, expect=None)
     _check(results, "POST /v2/sessions (no token)", anon, anon.status == 401)
 
@@ -253,7 +292,7 @@ def smoke(url: str) -> dict[str, Any]:
         "url": url,
         "passed": passed,
         "checks": results,
-        "catalog_version": (health.body or {}).get("catalog_version"),
+        "catalog_version": body.get("catalog_version"),
     }
 
 
@@ -293,10 +332,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--file", required=True)
     p.add_argument("--options", default="")
     p = sub.add_parser("users", help="create or delete load-test users")
-    p.add_argument("action", choices=["create", "delete"])
+    p.add_argument("action", choices=["create", "delete", "purge"])
     p.add_argument("--prefix", default="loadtest-", choices=TEST_PREFIXES)
     p.add_argument("--count", type=int, default=50)
-    p.add_argument("--file", required=True, help="tokens file (created owner-only; delete it afterwards)")
+    p.add_argument("--file", default=None, help="tokens file (created owner-only; removed by delete)")
     p.add_argument("--api-url", default=None, help="also delete the users' API accounts (DELETE /v2/me)")
     args = parser.parse_args(argv)
 
@@ -314,6 +353,11 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.out).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"API v2 smoke test: {'passed' if result['passed'] else 'FAILED'}")
         return 0 if result["passed"] else 1
+    if args.action == "purge":
+        print(f"deleted {purge_test_users()} leftover test users ({', '.join(TEST_PREFIXES)})")
+        return 0
+    if not args.file:
+        parser.error("users create / delete need --file")
     path = Path(args.file)
     if args.action == "create":
         users = create_users(args.prefix, args.count)
