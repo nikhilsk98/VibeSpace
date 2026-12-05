@@ -149,6 +149,28 @@ test("meter → match → details → seen it → Matches → Profile", async ({
   expect(errors).toEqual([]);
 });
 
+test("Matches lists run in two columns on a laptop, one on a phone", async ({ page, context }) => {
+  await prepare(context);
+  await startGuest(page);
+  const liked = [await topTitle(page)];
+  await key(page, "ArrowRight");
+  await expect.poll(() => topTitle(page)).not.toBe(liked[0]);
+  liked.push(await topTitle(page));
+  await key(page, "ArrowRight");
+  await page.goto("/matches");
+  const rows = page.locator("h2.when", { hasText: "You liked tonight" }).locator("+ ul > li");
+  await expect(rows).toHaveCount(2);
+  const [a, b] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()];
+  if (!a || !b) throw new Error("the liked rows have no layout");
+  if ((page.viewportSize()?.width ?? 0) >= 900) {
+    // side by side: same row, the second one to the right
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    expect(b.x).toBeGreaterThan(a.x + a.width - 1);
+  } else {
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+  }
+});
+
 test("the tutorial shows once for first-timers", async ({ page, context }) => {
   await prepare(context, { tutorial: true });
   await startGuest(page);
