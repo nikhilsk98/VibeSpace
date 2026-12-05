@@ -995,8 +995,32 @@ export interface components {
        * @description Minutes
        */
       max_runtime?: number | null;
-      /** Exclude Genres */
-      exclude_genres?: string[];
+      /**
+       * Exclude Genres
+       * @description Genre ids (MovieLens and TMDB spellings are accepted too)
+       */
+      exclude_genres?: (
+        | "action"
+        | "adventure"
+        | "animation"
+        | "comedy"
+        | "crime"
+        | "documentary"
+        | "drama"
+        | "family"
+        | "fantasy"
+        | "film_noir"
+        | "history"
+        | "horror"
+        | "music"
+        | "mystery"
+        | "romance"
+        | "science_fiction"
+        | "thriller"
+        | "tv_movie"
+        | "war"
+        | "western"
+      )[];
     };
     /**
      * FirebaseWebConfig
@@ -3741,6 +3765,15 @@ export interface operations {
           "application/json": components["schemas"]["RecommendationsOut"];
         };
       };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       /** @description Invalid or expired token (the token is optional) */
       401: {
         headers: {
@@ -3808,6 +3841,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MatchOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Invalid or expired token (the token is optional) */
@@ -3882,6 +3924,15 @@ export interface operations {
           "application/json": components["schemas"]["MovieDetailsOut"];
         };
       };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       /** @description Invalid or expired token (the token is optional) */
       401: {
         headers: {
@@ -3954,6 +4005,15 @@ export interface operations {
           "application/json": components["schemas"]["SimilarOut"];
         };
       };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       /** @description Invalid or expired token (the token is optional) */
       401: {
         headers: {
@@ -4023,6 +4083,15 @@ export interface operations {
           "application/json": components["schemas"]["ShareOut"];
         };
       };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
       /** @description Invalid or expired token (the token is optional) */
       401: {
         headers: {
@@ -4089,6 +4158,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
       };
       /** @description Invalid or expired token (the token is optional) */
       401: {

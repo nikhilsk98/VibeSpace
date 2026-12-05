@@ -16,6 +16,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.routing import Match
+from starlette.types import Scope
 
 API_PREFIXES = (
     "/api",
@@ -105,6 +107,16 @@ def has_frontend(dist: Path) -> bool:
     return (dist / "index.html").is_file()
 
 
+def methods_for(app: FastAPI, scope: Scope) -> list[str]:
+    """The other methods an app route answers for this request's path (Starlette's own matching)."""
+    found = []
+    for method in ("DELETE", "PATCH", "POST", "PUT"):
+        probe = {**scope, "method": method}
+        if any(route.matches(probe)[0] == Match.FULL for route in app.router.routes):
+            found.append(method)
+    return found
+
+
 def mount_frontend(app: FastAPI, dist: Path) -> None:
     """Serve ``dist`` with the SPA fallback (call after every API route is registered)."""
     dist = dist.resolve()
@@ -113,9 +125,13 @@ def mount_frontend(app: FastAPI, dist: Path) -> None:
         app.mount("/assets", ImmutableStatic(directory=dist / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
-    async def spa(path: str) -> FileResponse:
+    async def spa(path: str, request: Request) -> FileResponse:
         full = f"/{path}"
         if is_api_path(full):
+            # an API route asked with GET that only takes other methods: 405 with Allow, not 404
+            allowed = methods_for(app, request.scope)
+            if allowed:
+                raise HTTPException(status_code=405, detail="Method Not Allowed", headers={"Allow": ", ".join(allowed)})
             raise HTTPException(status_code=404, detail="Not Found")
         if path:
             candidate = (dist / path).resolve()

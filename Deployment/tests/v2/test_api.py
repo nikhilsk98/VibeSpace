@@ -53,6 +53,14 @@ def test_unknown_mood_is_422_with_error_shape(api: TestClient) -> None:
     assert body["error"]["code"] == "unknown_mood" and "cozy" in body["error"]["message"] and body["request_id"]
 
 
+def test_language_codes_follow_the_schema_pattern(api: TestClient) -> None:
+    for bad in ("", "e", "--", " en", "éé"):
+        res = api.post("/v2/sessions", json={"mood": "cozy", "filters": {"languages": [bad]}}, headers=ALICE)
+        assert res.status_code == 422, bad
+    ok = api.post("/v2/sessions", json={"mood": "cozy", "filters": {"languages": ["EN", "pt-BR"]}}, headers=ALICE)
+    assert ok.status_code == 201 and ok.json()["filters"]["languages"] == ["en", "pt-br"]
+
+
 def test_validation_error_shape(api: TestClient) -> None:
     res = api.post("/v2/sessions", json={"mood": "cozy", "k": 99, "extra": 1}, headers=ALICE)
     assert res.status_code == 422

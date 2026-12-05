@@ -8,13 +8,23 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 MoodId = Literal["hyped", "cozy", "inspired", "scared", "laughing", "mind_blown", "in_love", "thoughtful"]
 FeelingId = Literal["drained", "stressed", "bored", "restless", "heartbroken", "fine_actually"]
 SeenValue = Literal["loved", "not_for_me"]
-MovieId = Annotated[int, Field(ge=1, le=2_147_483_647)]
-ServiceId = Annotated[int, Field(ge=1, le=1_000_000)]
+
+
+def _json_integer(value: object) -> object:
+    """A JSON integer: 5 and 5.0 are, true and "5" are not (the OpenAPI document says integer)."""
+    if isinstance(value, bool | str):
+        raise ValueError("must be an integer")
+    return value
+
+
+MovieId = Annotated[int, Field(ge=1, le=2_147_483_647), BeforeValidator(_json_integer)]
+ServiceId = Annotated[int, Field(ge=1, le=1_000_000), BeforeValidator(_json_integer)]
+Percent = Annotated[int, Field(ge=0, le=100), BeforeValidator(_json_integer)]
 MAX_IDS = 1000
 
 
@@ -42,7 +52,9 @@ class SeenAnswer(_Request):
 class SessionState(_Request):
     """Tonight's session as the browser keeps it (sent with every request; nothing is stored for guests)."""
 
-    moods: list[MoodId] = Field(min_length=1, max_length=3, description="1-3 moods, no duplicates")
+    moods: list[MoodId] = Field(
+        min_length=1, max_length=3, description="1-3 moods, no duplicates", json_schema_extra={"uniqueItems": True}
+    )
     feeling: FeelingId | None = None
     services: list[ServiceId] = Field(default_factory=list, max_length=40, description="canonical service ids")
     liked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
@@ -67,7 +79,7 @@ class SessionState(_Request):
 class OptionalSessionState(_Request):
     """A session for the details page: empty (or without moods) = mood-free details."""
 
-    moods: list[MoodId] = Field(default_factory=list, max_length=3)
+    moods: list[MoodId] = Field(default_factory=list, max_length=3, json_schema_extra={"uniqueItems": True})
     feeling: FeelingId | None = None
     services: list[ServiceId] = Field(default_factory=list, max_length=40)
     liked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
@@ -87,7 +99,7 @@ class OptionalSessionState(_Request):
 class RecommendationsRequest(SessionState):
     """Session plus how many cards to return and the cards already queued in the browser."""
 
-    count: int = Field(default=10, ge=1, le=30)
+    count: Annotated[int, Field(ge=1, le=30), BeforeValidator(_json_integer)] = 10
     queued: list[MovieId] = Field(default_factory=list, max_length=60, description="cards already in the deck")
 
 
@@ -276,7 +288,7 @@ class ShareIn(_Request):
 
     movie_id: MovieId
     moods: list[MoodId] = Field(min_length=1, max_length=3)
-    match_percent: int = Field(ge=0, le=100)
+    match_percent: Percent
 
 
 class ShareOut(BaseModel):
@@ -330,8 +342,8 @@ class EventIn(_Request):
     feeling: FeelingId | None = None
     movie_id: MovieId
     action: Literal["like", "superlike", "pass", "seen"]
-    position: int = Field(ge=0, le=100_000)
-    match_percent: int | None = Field(default=None, ge=0, le=100)
+    position: Annotated[int, Field(ge=0, le=100_000), BeforeValidator(_json_integer)]
+    match_percent: Percent | None = None
 
 
 # ---------------------------------------------------------------------------- signed-in
@@ -354,8 +366,8 @@ class MeIn(_Request):
     photo_url: str | None = Field(default=None, max_length=2000)
     services: list[ServiceId] | None = Field(default=None, max_length=40)
     theme: Literal["dark", "light"] | None = None
-    trailer_autoplay: bool | None = None
-    trailer_sound: bool | None = None
+    trailer_autoplay: StrictBool | None = None
+    trailer_sound: StrictBool | None = None
 
 
 class SavedIn(_Request):
@@ -385,7 +397,7 @@ class MatchIn(_Request):
     movie_id: MovieId
     moods: list[MoodId] = Field(min_length=1, max_length=3)
     feeling: FeelingId | None = None
-    match_percent: int = Field(ge=0, le=100)
+    match_percent: Percent
 
 
 class MatchRecordOut(BaseModel):
@@ -420,13 +432,13 @@ class SwipeBatchIn(_Request):
     feeling: FeelingId | None = None
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=500)
     match: MatchIn | None = None
-    guest_sync: bool = False
+    guest_sync: StrictBool = False
 
     @model_validator(mode="after")
     def _one_action_per_movie(self) -> SwipeBatchIn:
-        ids = [s.movie_id for s in self.swipes]
-        if len(set(ids)) != len(ids):
-            raise ValueError("each movie may appear once in swipes")
+        # a movie swiped twice (undo, then a different swipe) keeps its last swipe
+        last = {s.movie_id: s for s in self.swipes}
+        self.swipes = list(last.values())
         return self
 
 

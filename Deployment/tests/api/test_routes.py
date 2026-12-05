@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import uuid
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -147,6 +148,8 @@ def test_three_moods_and_validation_errors(client: TestClient) -> None:
         {**session(), "extra": 1},
         session(count=31),
         session(liked=[0]),
+        session(liked=["5"]),  # JSON types are not coerced
+        session(count=True),
     ):
         res = client.post("/api/recommendations", json=bad)
         assert res.status_code == 422 and res.json()["error"]["code"] == "validation_error"
@@ -353,6 +356,9 @@ def test_me_and_settings(client: TestClient) -> None:
     assert me["services"] == [NETFLIX, 9] and me["theme"] == "light" and me["trailer_sound"] is True
     assert me["display_name"] == "Al"
     assert client.put("/api/me", headers=ALICE, json={"theme": "pink"}).status_code == 422
+    # strict JSON types: 0 is not a boolean and false is not a percent
+    assert client.put("/api/me", headers=ALICE, json={"trailer_sound": 0}).status_code == 422
+    assert client.post("/api/share", json={"movie_id": 1, "moods": ["cozy"], "match_percent": False}).status_code == 422
 
 
 def test_signed_in_swipes_saved_history_and_exclusion(client: TestClient, app_repo: MemoryAppRepository) -> None:
@@ -394,8 +400,9 @@ def test_guest_sync_happens_once(client: TestClient) -> None:
     body = {"moods": ["cozy"], "guest_sync": True, "swipes": [{"movie_id": 2, "action": "like"}]}
     assert client.post("/api/swipes", headers=ALICE, json=body).json() == {"stored": 1, "synced": True}
     assert client.post("/api/swipes", headers=ALICE, json=body).json() == {"stored": 0, "synced": False}
-    dup = {"moods": ["cozy"], "swipes": [{"movie_id": 2, "action": "like"}, {"movie_id": 2, "action": "pass"}]}
-    assert client.post("/api/swipes", headers=ALICE, json=dup).status_code == 422
+    dup = {"moods": ["cozy"], "swipes": [{"movie_id": 3, "action": "like"}, {"movie_id": 3, "action": "pass"}]}
+    # a movie swiped twice in one batch keeps its last swipe (the schema cannot say "unique by movie")
+    assert client.post("/api/swipes", headers=ALICE, json=dup).json() == {"stored": 1, "synced": False}
 
 
 def test_saved_add_remove_and_matches(client: TestClient) -> None:
@@ -475,3 +482,18 @@ def test_firebase_web_config_from_env() -> None:
     assert emu.auth_emulator_host == "localhost:9099"
     prod = api_test_settings(FIREBASE_AUTH_EMULATOR_HOST="localhost:9099", VIBESPACE_ENV="production")
     assert prod.auth_emulator_host is None
+
+
+def test_wrong_method_is_405_with_allow_even_behind_the_spa(client: TestClient, tmp_path: Path) -> None:
+    """A POST-only API route asked with GET answers 405 + Allow, with or without the SPA fallback (ST204)."""
+    from app.api.frontend import mount_frontend
+
+    wrong = client.get("/api/recommendations")
+    assert wrong.status_code == 405 and "POST" in wrong.headers["allow"]
+    (tmp_path / "index.html").write_text("<title>app</title>", encoding="utf-8")
+    mount_frontend(client.app, tmp_path)  # type: ignore[arg-type]
+    wrong = client.get("/api/recommendations")
+    assert wrong.status_code == 405 and wrong.headers["allow"] == "POST"
+    assert wrong.json()["error"]["code"] == "method_not_allowed" or wrong.json()["error"]
+    assert client.get("/api/nothing-here").status_code == 404
+    assert "<title>app</title>" in client.get("/profile").text

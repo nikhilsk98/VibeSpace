@@ -21,6 +21,7 @@ from schemathesis.specs.openapi.checks import ignored_auth
 
 from app.logging_utils import JsonLogger
 from app.main import create_app
+from app.v2.schemas import LANGUAGE_PATTERN
 from scripts.export_openapi import DEFAULT_OUT, openapi_document, render
 from tests.v2.conftest import make_services, v2_test_settings
 from tests.v2.fakes import token
@@ -58,6 +59,11 @@ def test_contract_shape() -> None:
     }
     actual = {(m, p) for p, ops in spec["paths"].items() if p.startswith("/v2/") for m in ops}
     assert actual == expected
+    # the genre filter documents the ids it accepts (an unknown genre is a 422)
+    genres = spec["components"]["schemas"]["Filters"]["properties"]["exclude_genres"]["items"]
+    assert "drama" in genres["enum"] and "" not in genres["enum"]
+    languages = spec["components"]["schemas"]["Filters"]["properties"]["languages"]["items"]
+    assert languages["minLength"] == 2 and languages["pattern"] == LANGUAGE_PATTERN
     for method, path in expected - {("get", "/v2/health"), ("get", "/v2/moods"), ("get", "/v2/movies/{movie_id}")}:
         op = spec["paths"][path][method]
         assert op["security"] == [{"HTTPBearer": []}], (method, path)

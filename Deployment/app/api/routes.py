@@ -63,6 +63,8 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
     limit = offloaded_limit(limiter, v2_limit(settings.rate_limit_authenticated, settings.rate_limit_anonymous))
     event_limit = offloaded_limit(limiter, v2_limit(settings.rate_limit_events, settings.rate_limit_events))
     public: dict[str, Any] = {"responses": PUBLIC_ERRORS, "openapi_extra": OPTIONAL_AUTH}
+    # public routes that take a JSON body can also answer 400 (a body that is not JSON)
+    public_body: dict[str, Any] = {"responses": {**PUBLIC_ERRORS, 400: ERRORS[400]}, "openapi_extra": OPTIONAL_AUTH}
 
     # ------------------------------------------------------------------ public data
     @router.get(
@@ -140,7 +142,7 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
         tags=["app"],
         response_model=schemas.RecommendationsOut,
         summary="Cards for tonight's session (never-ending deck)",
-        **public,
+        **public_body,
     )
     @limit
     async def api_recommendations(
@@ -149,7 +151,11 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
         return await api.recommendations(body, await account(request, auth))
 
     @router.post(
-        "/match", tags=["app"], response_model=schemas.MatchOut, summary="Tonight's match and the runners-up", **public
+        "/match",
+        tags=["app"],
+        response_model=schemas.MatchOut,
+        summary="Tonight's match and the runners-up",
+        **public_body,
     )
     @limit
     async def api_match(
@@ -162,7 +168,7 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
         tags=["app"],
         response_model=schemas.MovieDetailsOut,
         summary="Everything on the details page (the body is the session; empty = mood-free)",
-        **public,
+        **public_body,
     )
     @limit
     async def api_movie(
@@ -181,7 +187,7 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
         tags=["app"],
         response_model=schemas.SimilarOut,
         summary="More movies like this one for the session",
-        **public,
+        **public_body,
     )
     @limit
     async def api_similar(
@@ -200,7 +206,7 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
         status_code=status.HTTP_201_CREATED,
         response_model=schemas.ShareOut,
         summary="A share link for a match",
-        **public,
+        **public_body,
     )
     @limit
     async def api_share(
@@ -213,7 +219,7 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
         tags=["app"],
         status_code=status.HTTP_204_NO_CONTENT,
         summary="One swipe for monitoring (logged, never stored)",
-        **public,
+        **public_body,
     )
     @event_limit
     async def api_event(request: Request, response: Response, api: Api, auth: Guest, body: schemas.EventIn) -> Response:
