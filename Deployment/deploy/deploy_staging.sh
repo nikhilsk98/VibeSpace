@@ -36,17 +36,9 @@ PROCESSED_FILES=(movies_clean.parquet movie_dna_labels.parquet plot_embeddings.n
 if [[ -z "${PYTHON:-}" ]]; then
   if [[ -x "${SERVING_DIR}/.venv/bin/python" ]]; then PYTHON="${SERVING_DIR}/.venv/bin/python"; else PYTHON=python3; fi
 fi
-# Cloud SQL Auth Proxy, pinned with the checksums published on its release page
-PROXY_VERSION="v2.28.1"
-proxy_sha256() {  # platform -> checksum (bash 3.2 compatible: no associative arrays)
-  case "$1" in
-    darwin.arm64) echo 6383fd8cc784fae8a1165cf85165adb8ec08273d1d4b425eea526fc376a0a6eb ;;
-    darwin.amd64) echo d08fbef9a37f9826317f75262c208ef801d65ae826f1ba113f0186988e2052ae ;;
-    linux.amd64) echo 91d6022698c1d34d9c314fecea05382c93850961dc10d59437769d72b5f02d52 ;;
-    linux.arm64) echo d9395cfd27f4b75966ad9a1a80a460b0fdf251c284c95309b9767178a0f26bdb ;;
-    *) echo "" ;;
-  esac
-}
+# Cloud SQL Auth Proxy pin (version + checksums), shared with db_prepare.sh
+# shellcheck source=proxy_pin.sh
+source "${DEPLOY_DIR}/proxy_pin.sh"
 
 BUILDER="cloudbuild"
 DRY_RUN=0
@@ -210,6 +202,22 @@ elif (( DRY_RUN )); then
   printf '    [dry-run] DATABASE_URL=<secret> %s scripts/load_catalog.py\n' "${PYTHON}"
 else
   (cd "${SERVING_DIR}" && DATABASE_URL="${DB_URL}" "${PYTHON}" scripts/load_catalog.py | tee "${CATALOG_SUMMARY}")
+fi
+# Part 5b: movie details + US providers for /api (Data-Pipeline stage enrich_catalog_details); a no-op when current
+DETAILS_FILE="${REPO_DIR}/Data-Pipeline/data/processed/catalog_full/movie_details.parquet"
+if (( SKIP_CATALOG )); then
+  :
+elif (( DRY_RUN )); then
+  printf '    [dry-run] DATABASE_URL=<secret> %s scripts/load_details.py\n' "${PYTHON}"
+else
+  if [[ ! -f "${DETAILS_FILE}" ]] && command -v dvc >/dev/null; then
+    (cd "${REPO_DIR}/Data-Pipeline" && dvc pull data/processed/catalog_full/movie_details.parquet) || true
+  fi
+  if [[ -f "${DETAILS_FILE}" ]]; then
+    (cd "${SERVING_DIR}" && DATABASE_URL="${DB_URL}" "${PYTHON}" scripts/load_details.py --file "${DETAILS_FILE}")
+  else
+    echo "    WARNING: ${DETAILS_FILE} is missing: /api keeps the details already in the database"
+  fi
 fi
 DB_URL=""
 

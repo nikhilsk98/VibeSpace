@@ -120,6 +120,17 @@ def smoke_check(folder: Path, expect_version: str) -> dict[str, Any]:
     code, body = _load(folder, "index")
     add("web page", code == 200 and isinstance(body, str) and "VibeSpace" in body, f"HTTP {code}")
 
+    # the app API (Part 5b): judged when the smoke test called it
+    if (folder / "api-health.code").is_file():
+        code, body = _load(folder, "api-health")
+        ok = code == 200 and isinstance(body, dict) and body.get("status") == "ok" and body.get("deck_movies", 0) > 0
+        detail = f"HTTP {code}, {body.get('deck_movies') if isinstance(body, dict) else 0} deck movies"
+        add("app health", ok, detail)
+        code, body = _load(folder, "api-deck")
+        cards = body.get("cards") if isinstance(body, dict) else None
+        ok = code == 200 and isinstance(cards, list) and len(cards) == 5 and all("match_percent" in c for c in cards)
+        add("app deck", ok, f"HTTP {code}, {len(cards) if isinstance(cards, list) else 0} cards")
+
     latency_file = folder / "latency.json"
     latency = json.loads(latency_file.read_text()) if latency_file.is_file() else {}
     return {

@@ -18,7 +18,9 @@
 #   --dry-run                     print the plan; no data pull, build, deploy or traffic change
 #
 # Steps: prerequisites -> pull champion (checksums verified) -> processed data (DVC) -> stage build context ->
-# build + push image -> deploy a new revision with NO traffic and a tag -> smoke test on the tagged URL ->
+# build + push image -> database (db_prepare.sh: migrations, catalog, details through the Cloud SQL Auth Proxy) ->
+# deploy a new revision with NO traffic and a tag (Cloud SQL, Redis, Firebase, secrets from Secret Manager, the same
+# wiring as staging) -> smoke test on the tagged URL ->
 # pass: canary 10% -> 50% -> 100% (deploy/canary.py) | smoke fail: traffic stays on the previous revision, exit 1
 # | canary breach: traffic back to the previous revision (100%), exit 3.
 # The result (version, revision, URL, smoke checks) is printed and written to Deployment/deploy/last_deploy.json
@@ -34,6 +36,10 @@ REGION="${REGION:-us-east1}"
 SERVICE="${SERVICE:-vibespace-api}"
 IMAGES_REPO="${IMAGES_REPO:-vibespace-images}"
 RUN_SA_NAME="${RUN_SA_NAME:-vibespace-run}"
+SQL_INSTANCE="${SQL_INSTANCE:-vibespace-db}"
+# secrets mounted as environment variables (values never leave Secret Manager): name=secret
+RUN_SECRETS="DATABASE_URL=vibespace-db-url:latest,REDIS_URL=vibespace-redis-url:latest"
+RUN_SECRETS="${RUN_SECRETS},TMDB_API_KEY=vibespace-tmdb-key:latest,OMDB_API_KEY=vibespace-omdb-key:latest"
 PYTHON="${PYTHON:-python3}"
 CANARY_PYTHON="${CANARY_PYTHON:-}"  # Python with PyYAML for deploy/canary.py (default: Deployment/.venv, else PYTHON)
 DVC_CONSTRAINTS_BASE="https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5"
@@ -193,17 +199,31 @@ else
     --build-arg "GIT_COMMIT=${GIT_SHA}" --build-arg "IMAGE_BUILD_TIME=${BUILD_TIME}" "${CONTEXT}"
 fi
 
+# ------------------------------------------------------------------ 5b. database (before any revision can use it)
+step "5b/8 Database: migrations, catalog, movie details (db_prepare.sh)"
+DB_ARGS=()
+(( DRY_RUN )) && DB_ARGS+=(--dry-run)
+DVC_BIN="${DVC_BIN:-$(command -v dvc || true)}"
+[[ -z "${DVC_BIN}" && -x "${SERVING_DIR}/build/dvc-venv/bin/dvc" ]] && DVC_BIN="${SERVING_DIR}/build/dvc-venv/bin/dvc"
+DVC_BIN="${DVC_BIN}" PROJECT_ID="${PROJECT_ID}" SQL_INSTANCE="${SQL_INSTANCE}" \
+  bash "${DEPLOY_DIR}/db_prepare.sh" "${DB_ARGS[@]+"${DB_ARGS[@]}"}" \
+  || fail "database preparation failed: nothing was deployed, traffic is unchanged"
+SQL_CONNECTION="${PROJECT_ID}:${REGION}:${SQL_INSTANCE}"
+
 # ------------------------------------------------------------------ 6. new revision without traffic
 step "6/8 Deploy a new revision (tag ${TAG})"
 # production asks for the Part 3 plug-ins; the image falls back to dna / score when a bundle is missing
 env_vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},TORCH_THREADS=1"
 env_vars="${env_vars},RETRIEVER=${RETRIEVER:-two_tower},RANKER=${RANKER:-lightgbm}"
+# API v2 + the app (/api): Firebase Auth, tracing (same as staging, infra/terraform/run_staging.tf)
+env_vars="${env_vars},VIBESPACE_ENV=production,FIREBASE_PROJECT_ID=${PROJECT_ID},TRACING=cloud_trace,TRACE_SAMPLE_RATIO=0.1"
 for kv in "${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}"; do env_vars="${env_vars},${kv}"; done
 deploy_args=(
   run deploy "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}"
   --service-account "${RUN_SA}" --cpu 1 --memory 2Gi --cpu-boost --concurrency 10 --timeout 60
   --min-instances 0 --max-instances 2 --port 8080 --tag "${TAG}"
   --labels "app=vibespace,model-version=${VERSION},commit=${GIT_SHA}"
+  --add-cloudsql-instances "${SQL_CONNECTION}" --set-secrets "${RUN_SECRETS}"
   --set-env-vars "${env_vars}" --quiet
 )
 if (( SERVICE_EXISTS )); then
