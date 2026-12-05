@@ -15,7 +15,7 @@ from starlette.requests import Request
 from app.v2 import auth as auth_module
 from app.v2.auth import FirebaseVerifier, bearer_token, user_from_claims
 from app.v2.config import ConfigError, load_v2_settings
-from app.v2.db.engine import normalise_url
+from app.v2.db.engine import make_engine, normalise_url
 from app.v2.errors import ApiError, is_v2, not_found
 from app.v2.ratelimit import client_ip, make_limiter, rate_key, v2_limit
 from app.v2.store import MemberState, RoomState, SessionState, SessionStore
@@ -86,6 +86,14 @@ def test_database_url_normalisation() -> None:
     assert normalise_url("postgres://u:p@h/db") == "postgresql+asyncpg://u:p@h/db"
     assert normalise_url("postgresql://u:p@h/db") == "postgresql+asyncpg://u:p@h/db"
     assert normalise_url("postgresql+asyncpg://u:p@h/db") == "postgresql+asyncpg://u:p@h/db"
+
+
+def test_engine_pool_has_no_pre_ping() -> None:
+    # a pre-ping is three round trips per checkout with asyncpg; connections are recycled instead
+    engine = make_engine("postgresql://u:p@h/db", pool_size=3, max_overflow=1)
+    pool: Any = engine.pool
+    assert engine.url.drivername == "postgresql+asyncpg"
+    assert pool._pre_ping is False and pool._recycle == 300 and pool.size() == 3
 
 
 # ---------------------------------------------------------------------------- Redis store

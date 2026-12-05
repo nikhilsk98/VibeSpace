@@ -560,9 +560,11 @@ class SqlRepository:
             stmt = stmt.where(Movie.movie_id.not_in([int(i) for i in exclude_ids]))
         stmt = stmt.order_by(Movie.dna.l2_distance(list(map(float, vector)))).limit(int(k))
         async with self._sm() as s, s.begin():
-            await s.execute(text(f"SET LOCAL hnsw.ef_search = {int(self.knn_ef_search)}"))
+            # Transaction-local, like SET LOCAL, but both settings in one round trip
+            settings = "SELECT set_config('hnsw.ef_search', :ef, true)"
             if await self._supports_iterative_scan(s):
-                await s.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
+                settings += ", set_config('hnsw.iterative_scan', 'relaxed_order', true)"
+            await s.execute(text(settings), {"ef": str(int(self.knn_ef_search))})
             return [int(m) for m in (await s.scalars(stmt)).all()]
 
     async def current_catalog_version(self) -> str | None:

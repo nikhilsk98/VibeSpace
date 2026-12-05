@@ -34,15 +34,21 @@ def make_engine(
     pool_timeout: float = 10.0,
     statement_timeout_ms: int = 5000,
     application_name: str = "vibespace-api",
+    pool_recycle_seconds: int = 300,
 ) -> AsyncEngine:
-    """Engine with a small pool (Cloud SQL's smallest tier allows ~25 connections in total)."""
+    """Engine with a small pool (Cloud SQL's smallest tier allows ~25 connections in total).
+
+    No ``pool_pre_ping``: with asyncpg it costs three round trips (BEGIN, ping, ROLLBACK) on every checkout, close to
+    half of a typical request's round trips, and the shared-core staging database ran out of CPU on them under load.
+    Connections are replaced after ``pool_recycle_seconds`` instead; one that has died anyway is discarded by
+    SQLAlchemy's disconnect handling (that request fails, the next one gets a fresh connection).
+    """
     return create_async_engine(
         normalise_url(url),
         pool_size=pool_size,
         max_overflow=max_overflow,
         pool_timeout=pool_timeout,
-        pool_pre_ping=True,
-        pool_recycle=1800,
+        pool_recycle=pool_recycle_seconds,
         connect_args={
             "server_settings": {
                 "application_name": application_name,
