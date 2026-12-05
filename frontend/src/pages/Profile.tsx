@@ -244,7 +244,7 @@ export default function Profile() {
   return (
     <Frame header={<LaptopHeader />}>
       <div
-        className="page"
+        className="page scroll"
         style={
           laptop ? { maxWidth: 900, margin: "0 auto", width: "100%", paddingTop: 30, gap: 16 } : { gap: 12 }
         }

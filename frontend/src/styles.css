@@ -503,7 +503,7 @@ a {
   gap: 9px;
 }
 .perks li::before {
-  content: "✓";
+  content: "✓" / "";
   color: var(--main);
   font-weight: 800;
 }
@@ -724,7 +724,7 @@ a {
   color: var(--title);
 }
 .mood[aria-pressed="true"]::after {
-  content: "✓";
+  content: "✓" / "";
   position: absolute;
   top: 6px;
   right: 11px;
@@ -1563,7 +1563,7 @@ a {
   background: var(--tint);
 }
 .svcs button[aria-pressed="true"]::before {
-  content: "\2713  ";
+  content: "\2713  " / "";
 }
 .linkrow {
   background: none;

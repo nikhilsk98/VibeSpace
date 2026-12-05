@@ -28,6 +28,8 @@ const tutorial = flag("--tutorial");
 // --motion: no reduced-motion emulation (trailers autoplay); --yt play|block|real: the YouTube stub (default play)
 const motion = flag("--motion");
 const yt = opt("--yt", "play");
+// --theme light|dark: the app theme (default dark)
+const theme = opt("--theme", "dark");
 // "name=/path|click:<selector>|key:<Key>|wait:<ms>|fill:<selector>=<text>" (actions run after the page loads)
 const routes = (args.length ? args : ["/", "/mood", "/swipe", "/matches", "/profile"]).map((r) => {
   const [head = "/", ...actions] = r.split("|");
@@ -57,13 +59,15 @@ for (const size of sizes) {
       reducedMotion: motion ? "no-preference" : "reduce",
     });
     if (yt !== "real") await installYouTubeStub(context, { mode: yt });
-    await context.addInitScript((seen) => {
-      if (seen)
+    await context.addInitScript(
+      ([seen, t]) => {
         localStorage.setItem(
           "vibespace-settings",
-          JSON.stringify({ state: { tutorialSeen: true }, version: 1 }),
+          JSON.stringify({ state: { tutorialSeen: seen, theme: t }, version: 1 }),
         );
-    }, !tutorial);
+      },
+      [!tutorial, theme],
+    );
     const page = await context.newPage();
     await page.goto(base + path, { waitUntil: "networkidle" });
     await page.waitForTimeout(wait);

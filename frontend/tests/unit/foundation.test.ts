@@ -259,6 +259,7 @@ describe("EmbedPlayer (youtube-nocookie over postMessage)", () => {
     expect(url.searchParams.get("start")).toBe("12");
     expect(url.searchParams.get("origin")).toBe(window.location.origin);
     expect(frame.title).toBe("YouTube video player");
+    expect(frame.tabIndex).toBe(-1);
     expect(player.getCurrentTime()).toBe(12);
     player.destroy();
     expect(host.querySelector("iframe")).toBeNull();

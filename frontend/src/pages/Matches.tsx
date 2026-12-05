@@ -254,7 +254,7 @@ export default function Matches() {
   return (
     <Frame header={<LaptopHeader right={<Who guest="pill" />} />}>
       <div
-        className="page"
+        className="page scroll"
         style={
           laptop ? { maxWidth: 900, margin: "0 auto", width: "100%", paddingTop: 30, gap: 14 } : { gap: 12 }
         }

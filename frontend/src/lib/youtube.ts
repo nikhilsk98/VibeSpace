@@ -90,6 +90,8 @@ export class EmbedPlayer implements YTPlayer {
     this.frame.height = String(options.height ?? "100%");
     this.frame.allow = "autoplay; encrypted-media; picture-in-picture";
     this.frame.referrerPolicy = "strict-origin-when-cross-origin";
+    // decorative (no YouTube controls): the app's own buttons control it, so it never takes the keyboard focus
+    this.frame.tabIndex = -1;
     window.addEventListener("message", this.onMessage);
     this.frame.addEventListener("load", this.startListening);
     el.replaceWith(this.frame);
