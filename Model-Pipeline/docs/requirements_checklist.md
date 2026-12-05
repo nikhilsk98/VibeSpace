@@ -2,7 +2,7 @@
 
 Every item of the course's Model Development Guidelines mapped to the code, tests and evidence in this
 folder. Paths are relative to `Model-Pipeline/` unless they start with `.github/`. All numbers come from the
-full run on 13,666 movies (split hash `30100836287cbcfc…`). Test counts: 204 tests, coverage 98% of
+full run on 13,666 movies (split hash `30100836287cbcfc…`). Test counts: 260 tests (204 in v1.0, 56 added in v1.1), coverage 98% of
 `src/vibespace_model`. CI evidence: `model-train` on `main`, [run 43800488718](https://github.com/nikhilsk98/VibeSpace/actions/runs/43800488718); release tag `model-pipeline-v1.0`.
 
 ## 1. Model development and ML code
@@ -73,8 +73,20 @@ full run on 13,666 movies (split hash `30100836287cbcfc…`). Test counts: 204 t
 
 | Item | Evidence |
 |---|---|
-| Tests | 204 offline tests (`pytest`), coverage 98% (`model-ci.yml` fails under 85%) |
+| Tests | 260 offline tests (`pytest`), coverage 98% (`model-ci.yml` fails under 85%) |
 | Style | `ruff check` and `ruff format --check` clean (`ruff.toml`) |
 | Workflows | `actionlint` (with shellcheck) 0 findings on `.github/workflows/` |
 | Reproducibility | fixed seeds; two Part 1 runs bit-identical; Docker matches within tolerance |
 | No secrets | keyless Workload Identity Federation; no service-account keys; `.env`, data, models, MLflow stores and Optuna studies are git-ignored |
+
+## 9. Model 1 v1.1 (Phase 4 additions)
+
+| # | Item | Implementation | Tests | Evidence |
+|---|---|---|---|---|
+| 9.1 | Wider LightGBM search (closes the "learning rate at the range edge" limitation) | `configs/tuning.yaml` (`learning_rate` 0.002–0.2, ≤ 5,000 trees, `wide_lightgbm`), `tuning.py` (study label), `experiments.run_lightgbm_wide` | `tests/test_experiments.py` | `docs/tuning.md` (v1.1 section), `reports/v1_1/lightgbm-wide/` (best rate 0.0111 inside the range; MLP still best) |
+| 9.2 | Per-dimension calibration (audit F11) | `calibration.py` (isotonic per dimension on validation predictions, `calibrator.pkl` + SHA-256, applied in `DnaModel.predict`), `ci_run.attach_calibrator` (switch `calibration.enabled`) | `tests/test_calibration.py`, `tests/test_experiments.py` | `docs/calibration.md`, `reports/v1_1/calibration/` (not adopted: MAE +0.00255) |
+| 9.3 | Plot-encoder fine-tune with a leakage guard | `encoder_finetune.py`, `experiments.run_encoder_comparison` | `tests/test_encoder_finetune.py` (guard on every batch, early stopping, reproducibility) | `docs/model_v1_1.md` §5.3, `reports/v1_1/encoder/` (not adopted: gain +0.00092) |
+| 9.4 | Genre-dropout experiment (audit F12) and genre face validity | `models/mlp.py` (`feature_dropout`), `train.resolve_feature_groups`, `face_validity.py`, `experiments.run_genre_dropout` | `tests/test_face_validity_dropout.py` | `reports/v1_1/genre-dropout/` (adopted: `ci.params.feature_dropout`) |
+| 9.5 | Champion rule exercised in dry runs (audit F14) | `registry.ReadOnlyBackend`, `registry.sync_champion`, `promote.build_registry` (`--champion-source`) | `tests/test_dry_run_champion.py` (better champion blocks, worse allows, real registry untouched) | local `ci-run --dry-run` against `v20261123-005112-62822a4`: 0.15488 vs 0.15417 → promoted (dry run) |
+| 9.6 | Full-catalog Movie DNA (contract C2) | `catalog_dna.py` (`predict-catalog`, `--publish` with SHA-256 verification), `model-train.yml` (publish after promotion) | `tests/test_catalog_dna.py` | `docs/catalog_dna_contract.md`; `gs://vibespace-model-registry-nsk/catalog/current.json` |
+| 9.7 | Results table and adoption decisions | `experiments.write_results` (`experiment --experiment report`) | `tests/test_experiments.py` | `reports/v1_1/results.md`, `results.csv`, `results_test_mae_per_dimension.png`; `docs/model_v1_1.md` |
