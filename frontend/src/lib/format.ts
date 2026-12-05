@@ -72,3 +72,14 @@ export function movieIdOf(param: string | undefined): number | null {
   const m = /^(\d+)/.exec(param ?? "");
   return m ? Number(m[1]) : null;
 }
+
+const GENRE_WORDS: Record<string, string> = { tv: "TV", "sci-fi": "Sci-Fi", "film-noir": "Film-Noir" };
+
+/** "science fiction" → "Science Fiction", "tv movie" → "TV Movie" (the catalog stores genres lowercase). */
+export function genreLabel(genre: string): string {
+  return genre
+    .trim()
+    .split(/\s+/)
+    .map((w) => GENRE_WORDS[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}

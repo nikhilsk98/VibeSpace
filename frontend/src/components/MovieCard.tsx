@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { Card } from "@/api/types";
 import { MatchRing } from "@/components/Ring";
-import { initials, providerChips, runtimeText } from "@/lib/format";
+import { genreLabel, initials, providerChips, runtimeText } from "@/lib/format";
 import { castLine } from "@/lib/swipe";
 
 export function MovieCardBody({
@@ -58,7 +58,7 @@ export function MovieCardBody({
         <div className="meta2">
           {card.year ? <span>{card.year}</span> : null}
           {runtimeText(card.runtime) ? <span>{runtimeText(card.runtime)}</span> : null}
-          {card.genres.length ? <span>{card.genres.slice(0, 2).join(", ")}</span> : null}
+          {card.genres.length ? <span>{card.genres.slice(0, 2).map(genreLabel).join(", ")}</span> : null}
         </div>
         {card.intro ? <p className="intro">{card.intro}</p> : null}
         {card.vibe_tags.length ? (

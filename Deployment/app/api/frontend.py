@@ -32,7 +32,8 @@ API_PREFIXES = (
     "/metrics",
 )
 FIREBASE_FRAMES = "https://*.firebaseapp.com https://*.web.app https://accounts.google.com"
-YOUTUBE_FRAMES = "https://www.youtube-nocookie.com https://www.youtube.com"
+# trailers: the privacy-enhanced embed only, driven over postMessage (no YouTube script, no YouTube cookies)
+YOUTUBE_FRAMES = "https://www.youtube-nocookie.com"
 
 
 def build_csp(extra_connect: Sequence[str] = ()) -> str:
@@ -48,8 +49,7 @@ def build_csp(extra_connect: Sequence[str] = ()) -> str:
     return "; ".join(
         [
             "default-src 'self'",
-            "script-src 'self' https://www.youtube.com https://s.ytimg.com https://apis.google.com "
-            "https://www.gstatic.com",
+            "script-src 'self' https://apis.google.com https://www.gstatic.com",
             " ".join(["frame-src", YOUTUBE_FRAMES, FIREBASE_FRAMES, *extra_connect]),
             "img-src 'self' data: blob: https://image.tmdb.org https://i.ytimg.com https://lh3.googleusercontent.com",
             f"connect-src {connect}",

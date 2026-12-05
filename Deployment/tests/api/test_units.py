@@ -308,6 +308,7 @@ def test_csp_allows_youtube_tmdb_and_firebase_only() -> None:
     ):
         assert needed in CSP
     assert "'unsafe-eval'" not in CSP and "*" not in CSP.replace("https://*.", "")
+    assert "https://www.youtube.com" not in CSP and "s.ytimg.com" not in CSP  # no YouTube script or player cookies
     assert is_api_path("/api") and is_api_path("/api/x") and is_api_path("/s/abc") and is_api_path("/health")
     assert not is_api_path("/apix") and not is_api_path("/swipe") and not is_api_path("/movie/1-x")
 

@@ -7,6 +7,7 @@ afterEach(() => {
   media.clear();
   localStorage.clear();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 /** Media queries that match (tests switch to the laptop layout with `media.add(LAPTOP)`). */

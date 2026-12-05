@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardTrailer } from "@/components/CardTrailer";
 import { REDUCED_MOTION } from "@/hooks/useMedia";
 import { START_TIMEOUT_MS, useYouTube } from "@/hooks/useYouTube";
-import { resetYouTube } from "@/lib/youtube";
+import { HANDSHAKE_MS } from "@/lib/youtube";
 import { useSettings } from "@/store/settings";
 import { card } from "./fixtures";
 import { media } from "./setup";
@@ -53,7 +53,6 @@ function fire(p: Fake | undefined, name: keyof Events, data?: number) {
 }
 
 beforeEach(() => {
-  resetYouTube();
   installYT();
   useSettings.setState({ autoplay: true, sound: false });
 });
@@ -95,12 +94,40 @@ describe("CardTrailer", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("keeps the poster when YouTube is blocked", async () => {
+  it("keeps the poster when YouTube is blocked (the embed never answers)", async () => {
     delete window.YT;
+    vi.useFakeTimers();
     render(<CardTrailer card={card(5)} />);
-    const script = document.head.querySelector<HTMLScriptElement>('script[src*="iframe_api"]');
-    act(() => script?.onerror?.(new Event("error")));
-    await waitFor(() => expect(screen.getByTestId("card-trailer")).toHaveAttribute("data-state", "failed"));
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
+    expect(document.querySelector("iframe")?.src).toContain("youtube-nocookie.com/embed/");
+    act(() => vi.advanceTimersByTime(HANDSHAKE_MS + 1));
+    expect(screen.getByTestId("card-trailer")).toHaveAttribute("data-state", "failed");
+    vi.useRealTimers();
+  });
+
+  it("starts the autoplay trailer once the browser is idle", async () => {
+    let idle: (() => void) | undefined;
+    const cancel = vi.fn();
+    Object.assign(window, {
+      requestIdleCallback: vi.fn((cb: () => void) => {
+        idle = cb;
+        return 7;
+      }),
+      cancelIdleCallback: cancel,
+    });
+    const { unmount } = render(<CardTrailer card={card(9)} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(players).toHaveLength(0);
+    act(() => idle?.());
+    await waitFor(() => expect(players).toHaveLength(1));
+    unmount();
+    expect(cancel).toHaveBeenCalledWith(7);
+    Object.assign(window, { requestIdleCallback: undefined, cancelIdleCallback: undefined });
   });
 
   it("waits for a tap when autoplay is off or motion is reduced", async () => {

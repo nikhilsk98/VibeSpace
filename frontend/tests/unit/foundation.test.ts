@@ -5,6 +5,7 @@ import {
   clock,
   initials,
   movieIdOf,
+  genreLabel,
   moviePath,
   providerChips,
   providerName,
@@ -13,7 +14,7 @@ import {
   yearAvailability,
 } from "@/lib/format";
 import { feelingLabel, moodLabel, moodsText } from "@/lib/moods";
-import { loadYouTube, resetYouTube, youtubeWatchUrl } from "@/lib/youtube";
+import { EmbedPlayer, HANDSHAKE_MS, NOCOOKIE, loadYouTube, youtubeWatchUrl } from "@/lib/youtube";
 import { getAuth, initAuth, setServices } from "@/services";
 import { useAuth } from "@/store/auth";
 import {
@@ -125,6 +126,12 @@ describe("API client", () => {
 });
 
 describe("format", () => {
+  it("title-cases catalog genres", () => {
+    expect(genreLabel("comedy")).toBe("Comedy");
+    expect(genreLabel("science fiction")).toBe("Science Fiction");
+    expect(genreLabel("tv movie")).toBe("TV Movie");
+    expect(genreLabel("Drama")).toBe("Drama");
+  });
   it("formats runtimes, initials, clocks, dates and paths", () => {
     expect(runtimeText(118)).toBe("1h 58m");
     expect(runtimeText(120)).toBe("2h");
@@ -206,40 +213,131 @@ describe("YouTube loader", () => {
     expect(youtubeWatchUrl("a b", 30)).toBe("https://www.youtube.com/watch?v=a%20b&t=30s");
   });
 
-  it("resolves when the API calls back, and reuses a loaded API", async () => {
-    resetYouTube();
+  it("uses a test's fake player when one is installed, else the embed player", async () => {
     delete window.YT;
-    const p = loadYouTube(1000);
-    const script = document.head.querySelector<HTMLScriptElement>('script[src*="iframe_api"]');
-    expect(script).not.toBeNull();
-    window.YT = {
+    expect((await loadYouTube()).Player).toBe(EmbedPlayer);
+    const fake = {
       Player: vi.fn() as never,
       PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 },
     };
-    window.onYouTubeIframeAPIReady?.();
-    await expect(p).resolves.toBe(window.YT);
-    await expect(loadYouTube()).resolves.toBe(window.YT);
-    script?.remove();
+    window.YT = fake;
+    await expect(loadYouTube()).resolves.toBe(fake);
     delete window.YT;
   });
+});
 
-  it("rejects when blocked or too slow", async () => {
-    resetYouTube();
-    const blocked = loadYouTube(1000);
-    document.head
-      .querySelector<HTMLScriptElement>('script[src*="iframe_api"]')
-      ?.onerror?.(new Event("error"));
-    await expect(blocked).rejects.toThrow(/blocked/);
+describe("EmbedPlayer (youtube-nocookie over postMessage)", () => {
+  function setup(key = "abc") {
+    const host = document.createElement("div");
+    const mount = document.createElement("div");
+    host.appendChild(mount);
+    document.body.appendChild(host);
+    const events = { onReady: vi.fn(), onStateChange: vi.fn(), onError: vi.fn() };
+    const player = new EmbedPlayer(mount, {
+      host: NOCOOKIE,
+      videoId: key,
+      playerVars: { autoplay: 1, mute: 1, start: 12 },
+      events,
+    });
+    const frame = host.querySelector("iframe") as HTMLIFrameElement;
+    const win = frame.contentWindow as Window;
+    const posted: Record<string, unknown>[] = [];
+    const control = new Set(["addEventListener", "unloadModule"]);
+    const commands = () => posted.filter((m) => m.event === "command" && !control.has(m.func as string));
+    win.postMessage = vi.fn((m: string) => posted.push(JSON.parse(m) as Record<string, unknown>)) as never;
+    const send = (data: unknown, origin = NOCOOKIE, source: Window | null = win) =>
+      window.dispatchEvent(new MessageEvent("message", { data, origin, source }));
+    return { player, frame, events, posted, send, host, commands };
+  }
+
+  it("mounts a nocookie embed with the JS API on and the player vars", () => {
+    const { frame, player, host } = setup("a b");
+    const url = new URL(frame.src);
+    expect(url.origin).toBe(NOCOOKIE);
+    expect(url.pathname).toBe("/embed/a%20b");
+    expect(url.searchParams.get("enablejsapi")).toBe("1");
+    expect(url.searchParams.get("start")).toBe("12");
+    expect(url.searchParams.get("origin")).toBe(window.location.origin);
+    expect(frame.title).toBe("YouTube video player");
+    expect(player.getCurrentTime()).toBe(12);
+    player.destroy();
+    expect(host.querySelector("iframe")).toBeNull();
+  });
+
+  it("says hello until the embed answers, queues commands until ready, then follows its events", () => {
     vi.useFakeTimers();
-    resetYouTube();
-    const slow = loadYouTube(50);
-    vi.advanceTimersByTime(60);
-    await expect(slow).rejects.toThrow(/did not load/);
-    resetYouTube();
-    const empty = loadYouTube(1000);
-    window.onYouTubeIframeAPIReady?.();
-    await expect(empty).rejects.toThrow(/did not load/);
-    document.head.querySelectorAll('script[src*="iframe_api"]').forEach((s) => s.remove());
+    const { frame, player, events, posted, send, commands } = setup();
+    player.playVideo();
+    frame.dispatchEvent(new Event("load"));
+    vi.advanceTimersByTime(600);
+    expect(posted.filter((m) => m.event === "listening").length).toBeGreaterThanOrEqual(3);
+    expect(posted.some((m) => m.event === "command")).toBe(false);
+    send(JSON.stringify({ event: "initialDelivery", info: { currentTime: 3, muted: true } }));
+    send(JSON.stringify({ event: "onReady" }));
+    send(JSON.stringify({ event: "onReady" }));
+    expect(events.onReady).toHaveBeenCalledTimes(1);
+    expect(commands().map((m) => m.func)).toEqual(["playVideo"]);
+    expect(posted.filter((m) => m.func === "addEventListener").map((m) => m.args)).toEqual([
+      ["onStateChange"],
+      ["onError"],
+    ]);
+    const before = posted.length;
+    vi.advanceTimersByTime(1000);
+    expect(posted.length).toBe(before);
+    send(JSON.stringify({ event: "onStateChange", info: 1 }));
+    expect(events.onStateChange).toHaveBeenCalledWith(expect.objectContaining({ data: 1, target: player }));
+    expect(posted.some((m) => m.func === "unloadModule")).toBe(true); // no captions over the card
+    send({ event: "infoDelivery", info: { currentTime: 20.5, muted: false, playerState: 1 } });
+    expect(events.onStateChange).toHaveBeenCalledTimes(1);
+    send({ event: "infoDelivery", info: { playerState: 2 } });
+    expect(events.onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ data: 2 }));
+    send({ event: "onStateChange", info: 1 });
+    expect(player.getCurrentTime()).toBe(20.5);
+    expect(player.isMuted()).toBe(false);
+    player.mute();
+    expect(player.isMuted()).toBe(true);
+    player.unMute();
+    player.seekTo(12, true);
+    player.pauseVideo();
+    player.stopVideo();
+    expect(commands().map((m) => [m.func, m.args])).toEqual([
+      ["playVideo", []],
+      ["mute", []],
+      ["unMute", []],
+      ["seekTo", [12, true]],
+      ["pauseVideo", []],
+      ["stopVideo", []],
+    ]);
+    vi.advanceTimersByTime(HANDSHAKE_MS);
+    expect(events.onError).not.toHaveBeenCalled();
+    player.destroy();
+    player.playVideo();
+    send(JSON.stringify({ event: "onStateChange", info: 2 }));
+    expect(events.onStateChange).toHaveBeenCalledTimes(3);
+  });
+
+  it("ignores other origins, other frames and garbage", () => {
+    const { events, send, player } = setup();
+    send(JSON.stringify({ event: "onReady" }), "https://evil.example");
+    send(JSON.stringify({ event: "onReady" }), NOCOOKIE, window);
+    send("not json");
+    send(JSON.stringify({ nothing: 1 }));
+    send(JSON.stringify({ event: "onStateChange", info: "x" }));
+    expect(events.onReady).not.toHaveBeenCalled();
+    expect(events.onStateChange).not.toHaveBeenCalled();
+    player.destroy();
+  });
+
+  it("reports an unplayable video and an embed that never answers", () => {
+    vi.useFakeTimers();
+    const a = setup("broken");
+    a.send(JSON.stringify({ event: "onError", info: 150 }));
+    expect(a.events.onError).toHaveBeenCalledWith(expect.objectContaining({ data: 150 }));
+    a.player.destroy();
+    const b = setup();
+    vi.advanceTimersByTime(HANDSHAKE_MS + 1);
+    expect(b.events.onError).toHaveBeenCalledWith(expect.objectContaining({ data: 0 }));
+    b.player.destroy();
   });
 });
 

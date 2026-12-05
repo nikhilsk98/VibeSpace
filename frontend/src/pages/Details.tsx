@@ -15,7 +15,7 @@ import { YearAvailability } from "@/components/MovieRow";
 import { LAPTOP, REDUCED_MOTION, useMedia } from "@/hooks/useMedia";
 import { useSaved } from "@/hooks/useSaved";
 import { useYouTube } from "@/hooks/useYouTube";
-import { clock, initials, moviePath, movieIdOf, runtimeText } from "@/lib/format";
+import { clock, genreLabel, initials, moviePath, movieIdOf, runtimeText } from "@/lib/format";
 import { shareLink, shareToast } from "@/lib/share";
 import { youtubeWatchUrl } from "@/lib/youtube";
 import { getApi } from "@/services";
@@ -116,7 +116,7 @@ function Hero({ movie, onClose }: { movie: MovieDetails; onClose: () => void }) 
         ) : null}
         <div className="vt">
           {movie.genres.slice(0, 2).map((g) => (
-            <span key={g}>{g}</span>
+            <span key={g}>{genreLabel(g)}</span>
           ))}
           {movie.certification ? <span>{movie.certification}</span> : null}
         </div>
