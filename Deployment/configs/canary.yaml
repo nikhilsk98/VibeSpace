@@ -19,7 +19,7 @@ thresholds:
   max_error_rate: 0.05        # candidate 5xx share above 5% is a breach
   max_error_rate_over_stable: 0.02   # ... or more than stable + 2 points (when stable has enough requests)
   max_p95_ms: 3000            # candidate p95 latency above 3 s is a breach
-  max_p95_ratio: 1.5          # ... or above 1.5 x stable p95 (Cloud Monitoring signal only)
+  max_p95_ratio: 1.5          # ... or above 1.5 x stable p95 (Cloud Monitoring signal only, stable >= min_requests)
 
 # Cloud Monitoring per-revision signals (request_count by response class, request_latencies p95).
 # Needs roles/monitoring.viewer; without it the canary degrades to the probe signal and says so.
