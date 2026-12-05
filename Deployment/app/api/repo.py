@@ -309,8 +309,25 @@ class SqlAppRepository:
     async def add_match(
         self, user_id: uuid.UUID, movie_id: int, moods: list[str], feeling: str | None, match_percent: int
     ) -> MatchRecord:
-        """Record an accepted match."""
+        """Record an accepted match; revealing tonight's match again updates it (one row per movie a night)."""
+        now = datetime.now().astimezone()
         async with self._sm() as s, s.begin():
+            same = (
+                select(Match)
+                .where(
+                    Match.user_id == user_id,
+                    Match.movie_id == movie_id,
+                    Match.created_at >= now - timedelta(hours=TONIGHT_HOURS),
+                )
+                .order_by(Match.created_at.desc())
+                .limit(1)
+                .with_for_update()
+            )
+            row = await s.scalar(same)
+            if row is not None:
+                row.moods, row.feeling, row.match_percent, row.created_at = moods, feeling, match_percent, now
+                await s.flush()
+                return _match(row)
             row = Match(
                 id=uuid.uuid4(),
                 user_id=user_id,
