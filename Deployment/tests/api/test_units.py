@@ -110,6 +110,9 @@ def test_related_titles_keyword_and_why_templates() -> None:
     assert scoring.shared_keyword(["friendship"], [["friendship"]]) is None
     assert scoring.shared_keyword(["heist"], [["other"]]) is None
     assert scoring.why_text(["warm"], ["Cozy"], [], None, False) == "Warm: right for a cozy night."
+    assert scoring.why_text(["warm"], ["Inspired"], [], None, False) == "Warm: right for an inspired night."
+    assert scoring.why_text(["warm"], ["any"], [], None, False) == "Warm: right for any night."
+    assert scoring.why_text(["warm"], [], [], None, False) == "Warm: right for any night."
     assert scoring.why_text([], ["Cozy"], [], None, True).startswith("A strong fit, in step with")
     assert "a lot like Two, which you liked" in scoring.why_text(["warm"], ["Cozy"], rel, None, True)
     assert "the heist stories you super-liked" in scoring.why_text(

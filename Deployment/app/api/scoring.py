@@ -287,7 +287,10 @@ def why_text(
         return f"{head}, a lot like {related[0][1]}, which you {verb} tonight."
     if swiped:
         return f"{head}, in step with what you've been liking tonight."
-    return f"{head}: right for a {mood_text} night."
+    if mood_text in ("", "any"):
+        return f"{head}: right for any night."
+    article = "an" if mood_text[0] in "aeiou" else "a"
+    return f"{head}: right for {article} {mood_text} night."
 
 
 def meter(n_liked: int, n_superliked: int, scores: Sequence[float] = ()) -> dict[str, Any]:

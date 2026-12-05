@@ -2448,3 +2448,38 @@ a {
   color: inherit;
   text-decoration: none;
 }
+.minis .mini-link {
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: var(--hi);
+  text-decoration: none;
+}
+.lgs,
+.crow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.facts {
+  margin: 0;
+}
+@media (min-width: 900px) {
+  .ldet .more {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ldet .ghost2,
+  .ldet .cta {
+    height: 44px;
+  }
+  /* headings the laptop design leaves out stay for screen readers */
+  .lap-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

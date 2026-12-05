@@ -12,12 +12,14 @@ export function Wordmark({ to = "/" }: { to?: string }) {
   );
 }
 
-/** The mood check belongs to the Swipe tab, the match screen to Matches. */
+/** The mood check and movie details belong to the Swipe tab, the match screen to Matches. */
 function useTabClass() {
   const { pathname } = useLocation();
   return (to: string) =>
     ({ isActive }: { isActive: boolean }) =>
-      isActive || (to === "/swipe" && pathname === "/mood") || (to === "/matches" && pathname === "/match")
+      isActive ||
+      (to === "/swipe" && (pathname === "/mood" || pathname.startsWith("/movie/"))) ||
+      (to === "/matches" && pathname === "/match")
         ? "active"
         : "";
 }
