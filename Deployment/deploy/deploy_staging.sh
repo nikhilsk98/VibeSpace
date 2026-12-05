@@ -32,7 +32,9 @@ IMAGES_REPO="${IMAGES_REPO:-vibespace-images}"
 SQL_INSTANCE="${SQL_INSTANCE:-vibespace-db}"
 DB_SECRET="${DB_SECRET:-vibespace-db-url}"
 STATUS_FILE="${STATUS_FILE:-${DEPLOY_DIR}/last_staging_deploy.json}"
-PROCESSED_FILES=(movies_clean.parquet movie_dna_labels.parquet plot_embeddings.npy plot_embeddings_index.parquet)
+# the full catalog and its details (Part 5b) are what /api serves, as in production (db_prepare.sh)
+PROCESSED_FILES=(movies_clean.parquet movie_dna_labels.parquet plot_embeddings.npy plot_embeddings_index.parquet
+  catalog_full/movies_catalog.parquet catalog_full/movie_details.parquet)
 if [[ -z "${PYTHON:-}" ]]; then
   if [[ -x "${SERVING_DIR}/.venv/bin/python" ]]; then PYTHON="${SERVING_DIR}/.venv/bin/python"; else PYTHON=python3; fi
 fi
@@ -224,7 +226,16 @@ DB_URL=""
 # ------------------------------------------------------------------ 6. deploy
 step "6/8 New revision of ${SERVICE} (image only)"
 DEPLOYED=1
-run gcloud run services update "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}" --quiet \
+# the public Firebase web config for GET /api/config (as deploy.sh does); without it the app runs guest-only
+FIREBASE_ENV=()
+firebase_web="$(PROJECT_ID="${PROJECT_ID}" bash "${DEPLOY_DIR}/firebase_web.sh")"
+if [[ -n "${firebase_web}" ]]; then
+  FIREBASE_ENV=(--update-env-vars "${firebase_web}")
+else
+  echo "    WARNING: no Firebase web config found: sign-in stays off on this revision"
+fi
+run gcloud run services update "${SERVICE}" --image "${IMAGE}" ${FIREBASE_ENV[@]+"${FIREBASE_ENV[@]}"} --region "${REGION}" \
+  --project "${PROJECT_ID}" --quiet \
   || DEPLOYED=0  # a revision that fails its startup probe never gets traffic: the previous one keeps serving
 URL="$(gcloud run services describe "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \
   --format='value(status.url)')"
