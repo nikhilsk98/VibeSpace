@@ -14,11 +14,13 @@
 #   --image-tag TAG               image tag (default <version>-<git sha>)
 #   --skip-build                  reuse an existing image (with --image-tag)
 #   --if-changed                  only deploy when the champion differs from the deployed version
+#   --no-canary                   after the smoke test move 100% at once (default: canary, configs/canary.yaml)
 #   --dry-run                     print the plan; no data pull, build, deploy or traffic change
 #
 # Steps: prerequisites -> pull champion (checksums verified) -> processed data (DVC) -> stage build context ->
 # build + push image -> deploy a new revision with NO traffic and a tag -> smoke test on the tagged URL ->
-# pass: 100% traffic to the new revision | fail: traffic stays on the previous revision, exit 1.
+# pass: canary 10% -> 50% -> 100% (deploy/canary.py) | smoke fail: traffic stays on the previous revision, exit 1
+# | canary breach: traffic back to the previous revision (100%), exit 3.
 # The result (version, revision, URL, smoke checks) is printed and written to Deployment/deploy/last_deploy.json
 # (a dry run writes deploy/last_deploy_dry_run.json, so the record of the real deployment is kept).
 set -euo pipefail
@@ -33,6 +35,7 @@ SERVICE="${SERVICE:-vibespace-api}"
 IMAGES_REPO="${IMAGES_REPO:-vibespace-images}"
 RUN_SA_NAME="${RUN_SA_NAME:-vibespace-run}"
 PYTHON="${PYTHON:-python3}"
+CANARY_PYTHON="${CANARY_PYTHON:-}"  # Python with PyYAML for deploy/canary.py (default: Deployment/.venv, else PYTHON)
 DVC_CONSTRAINTS_BASE="https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5"
 STATUS_FILE="${STATUS_FILE:-}"  # default: deploy/last_deploy.json (dry runs: last_deploy_dry_run.json)
 PROCESSED_FILES=(movies_clean.parquet movie_dna_labels.parquet plot_embeddings.npy plot_embeddings_index.parquet)
@@ -41,12 +44,13 @@ BUILDER="cloudbuild"
 DRY_RUN=0
 IF_CHANGED=0
 SKIP_BUILD=0
+CANARY=1
 VERSION=""
 TAG="candidate"
 IMAGE_TAG=""
 EXTRA_ENV=()
 
-usage() { sed -n '2,20p' "$0"; }
+usage() { sed -n '2,23p' "$0"; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --builder) BUILDER="$2"; shift 2 ;;
@@ -56,6 +60,7 @@ while [[ $# -gt 0 ]]; do
     --image-tag) IMAGE_TAG="$2"; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
     --if-changed) IF_CHANGED=1; shift ;;
+    --no-canary) CANARY=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -84,6 +89,13 @@ command -v curl >/dev/null || fail "curl is not installed"
 if ! gcloud auth print-access-token >/dev/null 2>&1; then
   fail "not logged in to Google Cloud: run 'gcloud auth login' (and 'gcloud auth application-default login')"
 fi
+if [[ -z "${CANARY_PYTHON}" ]]; then
+  if [[ -x "${SERVING_DIR}/.venv/bin/python" ]]; then CANARY_PYTHON="${SERVING_DIR}/.venv/bin/python"; else CANARY_PYTHON="${PYTHON}"; fi
+fi
+if (( CANARY )); then
+  "${CANARY_PYTHON}" -c 'import yaml' 2>/dev/null \
+    || fail "the canary needs PyYAML: pip install pyyaml (or set CANARY_PYTHON, or pass --no-canary)"
+fi
 case "${BUILDER}" in
   cloudbuild) ;;
   docker) command -v docker >/dev/null || fail "--builder docker needs Docker" ;;
@@ -109,7 +121,7 @@ echo "    service exists: $([[ ${SERVICE_EXISTS} == 1 ]] && echo yes || echo no)
   "| serving revision: ${PREVIOUS_REVISION:-none} | deployed model: ${DEPLOYED_VERSION:-none}"
 
 # ------------------------------------------------------------------ 2. champion
-step "2/8 Champion bundle from the model registry"
+step "2/8 Champion bundles from the model registry (Movie DNA, catalog DNA, two-tower, ranker)"
 if [[ -z "${VERSION}" ]]; then
   VERSION="$("${PYTHON}" "${SERVING_DIR}/scripts/pull_champion.py" --print-version)" \
     || fail "could not read the champion from the registry"
@@ -122,6 +134,8 @@ if (( IF_CHANGED )) && [[ "$(helpers champion-changed --champion "${VERSION}" --
   exit 0
 fi
 run "${PYTHON}" "${SERVING_DIR}/scripts/pull_champion.py" --version "${VERSION}"
+# C2 catalog DNA + C3 two-tower / ranker champions (missing ones fall back: RETRIEVER=dna, RANKER=score)
+run "${PYTHON}" "${SERVING_DIR}/scripts/pull_recsys.py"
 
 # ------------------------------------------------------------------ 3. data
 step "3/8 Processed catalog data (DVC, gs://vibespace-dvc-nsk)"
@@ -181,7 +195,9 @@ fi
 
 # ------------------------------------------------------------------ 6. new revision without traffic
 step "6/8 Deploy a new revision (tag ${TAG})"
+# production asks for the Part 3 plug-ins; the image falls back to dna / score when a bundle is missing
 env_vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},TORCH_THREADS=1"
+env_vars="${env_vars},RETRIEVER=${RETRIEVER:-two_tower},RANKER=${RANKER:-lightgbm}"
 for kv in "${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}"; do env_vars="${env_vars},${kv}"; done
 deploy_args=(
   run deploy "${SERVICE}" --image "${IMAGE}" --region "${REGION}" --project "${PROJECT_ID}"
@@ -221,13 +237,48 @@ fi
 
 # ------------------------------------------------------------------ 8. traffic
 step "8/8 Traffic"
+CANARY_RESULT="${SERVING_DIR}/build/canary_result.json"
 if (( DRY_RUN )); then
-  echo "    [dry-run] pass: gcloud run services update-traffic ${SERVICE} --to-revisions <new revision>=100"
+  if (( CANARY && SERVICE_EXISTS )); then
+    echo "    [dry-run] pass: ${CANARY_PYTHON} ${DEPLOY_DIR}/canary.py (steps from configs/canary.yaml) --candidate-revision <new revision> --stable-revision ${PREVIOUS_REVISION:-<previous>}"
+    echo "    [dry-run] canary breach: traffic back to ${PREVIOUS_REVISION:-the previous revision} (100%), exit 3"
+  else
+    echo "    [dry-run] pass: gcloud run services update-traffic ${SERVICE} --to-revisions <new revision>=100"
+  fi
   echo "    [dry-run] fail: traffic stays on ${PREVIOUS_REVISION:-the previous revision}, exit 1"
   record --status dry_run --version "${VERSION}" --image "${IMAGE}" --previous-revision "${PREVIOUS_REVISION}" \
     --url "${LIVE_URL}" --reason "dry run" >/dev/null
   echo "DRY RUN complete: would deploy ${VERSION} as ${IMAGE}"
   exit 0
+fi
+if (( smoke_ok )) && (( CANARY && SERVICE_EXISTS )) && [[ -n "${PREVIOUS_REVISION}" ]] \
+  && [[ "${PREVIOUS_REVISION}" != "${CANDIDATE_REVISION}" ]]; then
+  canary_code=0
+  "${CANARY_PYTHON}" "${DEPLOY_DIR}/canary.py" --service "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \
+    --candidate-revision "${CANDIDATE_REVISION}" --stable-revision "${PREVIOUS_REVISION}" \
+    --candidate-url "${CANDIDATE_URL}" --out "${CANARY_RESULT}" || canary_code=$?
+  if (( canary_code == 0 )); then
+    record --status deployed --version "${VERSION}" --revision "${CANDIDATE_REVISION}" \
+      --previous-revision "${PREVIOUS_REVISION}" --url "${LIVE_URL}" --candidate-url "${CANDIDATE_URL}" \
+      --image "${IMAGE}" --smoke "${SMOKE_RESULT}" --canary "${CANARY_RESULT}"
+    echo
+    echo "DEPLOYED ${VERSION}: canary passed, revision ${CANDIDATE_REVISION} now serves 100% of the traffic"
+    echo "Live URL: ${LIVE_URL}"
+    exit 0
+  fi
+  reason="$("${PYTHON}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["reason"])' "${CANARY_RESULT}" 2>/dev/null \
+    || echo "canary did not finish on ${CANDIDATE_REVISION}")"
+  if (( canary_code == 3 )); then status="canary_rolled_back"; else status="failed"; fi
+  record --status "${status}" --version "${VERSION}" --revision "${PREVIOUS_REVISION}" \
+    --previous-revision "${PREVIOUS_REVISION}" --url "${LIVE_URL}" --candidate-url "${CANDIDATE_URL}" \
+    --image "${IMAGE}" --reason "${reason}" --smoke "${SMOKE_RESULT}" --canary "${CANARY_RESULT}"
+  gcloud run services update-traffic "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \
+    --remove-tags "${TAG}" --quiet || echo "    could not remove tag ${TAG} (remove it by hand)"
+  echo
+  echo "CANARY ROLLED BACK: ${reason}"
+  echo "    traffic is back on ${PREVIOUS_REVISION} (100%); ${CANDIDATE_REVISION} keeps 0% for debugging"
+  if (( canary_code == 3 )); then exit 3; fi
+  exit 1
 fi
 if (( smoke_ok )); then
   gcloud run services update-traffic "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \

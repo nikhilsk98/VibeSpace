@@ -6,7 +6,9 @@
 # Copies only what the image needs, in the repository layout the Dockerfile expects:
 #   Dockerfile
 #   Deployment/{requirements.txt,alembic.ini,app,configs,scripts,monitoring,migrations,assets/model}
+#   Deployment/assets/{recsys/,recsys_manifest.json}  (C2/C3 champions from scripts/pull_recsys.py; may be empty)
 #   Model-Pipeline/{pyproject.toml,src,configs}
+#   Recsys-Pipeline/{pyproject.toml,src}
 #   Data-Pipeline/{dvc.lock,data/processed/<4 model inputs>}
 # Requires the champion bundle in Deployment/assets/model (scripts/pull_champion.py) and the processed data
 # (dvc pull). Prints the context folder and its size.
@@ -34,7 +36,7 @@ copy_tree() {  # source dest
 }
 
 rm -rf "${CONTEXT}"
-mkdir -p "${CONTEXT}/Deployment/assets" "${CONTEXT}/Model-Pipeline" "${CONTEXT}/Data-Pipeline/data/processed"
+mkdir -p "${CONTEXT}/Deployment/assets" "${CONTEXT}/Model-Pipeline" "${CONTEXT}/Recsys-Pipeline" "${CONTEXT}/Data-Pipeline/data/processed"
 
 cp "${DEPLOY_DIR}/Dockerfile" "${CONTEXT}/Dockerfile"
 cp "${DEPLOY_DIR}/requirements.txt" "${CONTEXT}/Deployment/requirements.txt"
@@ -43,10 +45,21 @@ for dir in app configs scripts monitoring migrations; do
   copy_tree "${DEPLOY_DIR}/${dir}" "${CONTEXT}/Deployment/${dir}"
 done
 copy_tree "${DEPLOY_DIR}/assets/model" "${CONTEXT}/Deployment/assets/model"
+# C2/C3 champions pulled by scripts/pull_recsys.py (optional: an empty folder means RETRIEVER/RANKER fall back)
+mkdir -p "${CONTEXT}/Deployment/assets/recsys"
+if [[ -d "${DEPLOY_DIR}/assets/recsys" ]]; then copy_tree "${DEPLOY_DIR}/assets/recsys" "${CONTEXT}/Deployment/assets/recsys"; fi
+if [[ -f "${DEPLOY_DIR}/assets/recsys_manifest.json" ]]; then
+  cp "${DEPLOY_DIR}/assets/recsys_manifest.json" "${CONTEXT}/Deployment/assets/recsys_manifest.json"
+else
+  echo '{"components": {}}' >"${CONTEXT}/Deployment/assets/recsys_manifest.json"
+fi
 
 cp "${REPO_DIR}/Model-Pipeline/pyproject.toml" "${CONTEXT}/Model-Pipeline/pyproject.toml"
 copy_tree "${REPO_DIR}/Model-Pipeline/src" "${CONTEXT}/Model-Pipeline/src"
 copy_tree "${REPO_DIR}/Model-Pipeline/configs" "${CONTEXT}/Model-Pipeline/configs"
+
+cp "${REPO_DIR}/Recsys-Pipeline/pyproject.toml" "${CONTEXT}/Recsys-Pipeline/pyproject.toml"
+copy_tree "${REPO_DIR}/Recsys-Pipeline/src" "${CONTEXT}/Recsys-Pipeline/src"
 
 cp "${REPO_DIR}/Data-Pipeline/dvc.lock" "${CONTEXT}/Data-Pipeline/dvc.lock"
 for name in "${PROCESSED_FILES[@]}"; do

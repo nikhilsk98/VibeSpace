@@ -10,6 +10,7 @@ The platform supports both **solo discovery** and **group movie rooms**, where m
 
 ## Table of Contents
 
+- [VibeSpace v2: What Is Built](#vibespace-v2-what-is-built)
 - [Why VibeSpace?](#why-vibespace)
 - [Core Product Experience](#core-product-experience)
 - [Key Features](#key-features)
@@ -38,6 +39,63 @@ The platform supports both **solo discovery** and **group movie rooms**, where m
 - [Success Criteria](#success-criteria)
 - [Team Workflow](#team-workflow)
 - [Future Extensions](#future-extensions)
+
+---
+
+# VibeSpace v2: What Is Built
+
+The rest of this README is the product and system design. This section is the map of what runs today.
+
+```mermaid
+flowchart LR
+    subgraph Data["Data (Data-Pipeline/)"]
+        SRC["TMDB, MovieLens,<br/>Tag Genome"] --> DAG["Airflow DAG:<br/>ingest, validate, clean,<br/>embed (all-MiniLM-L6-v2)"]
+        DAG --> DVC[("DVC remote<br/>gs://vibespace-dvc-nsk")]
+    end
+    subgraph Models["Models (Model-Pipeline/, Recsys-Pipeline/)"]
+        DVC --> M1["Model 1: Movie DNA<br/>(12 scores)"]
+        DVC --> M2["Model 2: two-tower<br/>retrieval"]
+        M1 --> M3["Model 3: LightGBM<br/>ranker"]
+        M2 --> M3
+    end
+    subgraph Registry["Registry"]
+        M1 --> REG[("Artifact Registry<br/>vibespace-models +<br/>champion pointers")]
+        M2 --> REG
+        M3 --> REG
+    end
+    subgraph Serving["Backend (Deployment/)"]
+        REG -->|"image build:<br/>pull champions"| API["Cloud Run vibespace-api<br/>v1 + /v2 (C4)<br/>RETRIEVER / RANKER flags"]
+        API --- DB[("PostgreSQL + pgvector<br/>catalog (load_catalog.py)")]
+    end
+    subgraph Frontend["Frontend (Frontend/)"]
+        WEB["React app on Firebase Hosting<br/>mood, swipe deck, profile, rooms"] -->|"Bearer Firebase ID token"| API
+    end
+    subgraph Monitoring["Monitoring loop"]
+        API -->|"request + swipe logs"| LOG["Cloud Logging"]
+        LOG --> CM["Cloud Monitoring:<br/>dashboard, 5xx / p95 / uptime /<br/>like-rate alerts"]
+        LOG --> MON["monitor.yml (daily):<br/>drift, decay, like-rate,<br/>online NDCG"]
+        MON -->|"model-train.yml /<br/>recsys-train.yml"| Models
+        CM -->|"team alert channel"| TEAM(["VibeSpace team"])
+    end
+    CD["deploy.yml: no-traffic revision,<br/>smoke test, canary 10% / 50% / 100%,<br/>automatic rollback"] -.-> API
+```
+
+| Area | Where | Status |
+|---|---|---|
+| Data pipeline (Airflow, DVC, validation, embeddings) | [`Data-Pipeline/`](Data-Pipeline/README.md) | built |
+| Model 1, Movie DNA (training, gates, registry, champion) | [`Model-Pipeline/`](Model-Pipeline/README.md) | built |
+| Models 2 and 3, two-tower retrieval + LightGBM ranker (contract C3) | `Recsys-Pipeline/` | Phase 4 Part 3 |
+| Backend v2: auth, sessions, swipes, rooms, Cloud SQL (contract C4) | `Deployment/` | Phase 4 Part 4 |
+| Serving v1, CI/CD with canary rollout and rollback, monitoring | [`Deployment/`](Deployment/README.md) | built |
+| React frontend (mood, swipe deck, taste radar, rooms, settings) | [`Frontend/`](Frontend/README.md) | built (runs on a mock API until v2 is live) |
+| Recommender monitoring: swipe metrics, like-rate alert, delayed-label quality | `Deployment/monitoring/recsys_quality.py`, `monitor.yml` | built |
+
+Quick start for each part: [`Data-Pipeline/README.md`](Data-Pipeline/README.md),
+[`Model-Pipeline/README.md`](Model-Pipeline/README.md), [`Deployment/README.md`](Deployment/README.md),
+[`Frontend/README.md`](Frontend/README.md). The demo walk-through is [`docs/demo_script_v2.md`](docs/demo_script_v2.md);
+the handoff notes are [`docs/context.md`](docs/context.md).
+
+Live: API <https://vibespace-api-jx7ktsdmqa-ue.a.run.app> (Cloud Run, `us-east1`).
 
 ---
 
@@ -843,9 +901,12 @@ Potential orchestration:
 > [`Deployment/`](Deployment/). The Movie DNA champion runs on Google Cloud Run (`vibespace-api`,
 > [live service](https://vibespace-api-jx7ktsdmqa-ue.a.run.app)) with `/predict`, mood-based `/recommend`
 > (10 moods, diversity re-ranking, explanations) and a web page. Releases go through a no-traffic revision,
-> a smoke test and automatic rollback (`deploy.yml`); Cloud Monitoring provides a dashboard, alerts and an
-> uptime check; a daily drift and decay monitor (`monitor.yml`, PSI + Evidently) opens an issue and starts
-> `model-train.yml` when the data moves. Setup, usage and results: [`Deployment/README.md`](Deployment/README.md).
+> a smoke test and a canary (10% → 50% → 100%, watched on probes and Cloud Monitoring, with automatic
+> rollback and a "Canary rolled back" issue) in `deploy.yml`; Cloud Monitoring provides a dashboard, alerts
+> (5xx, p95, uptime, like-rate) and an uptime check; a daily monitor (`monitor.yml`) checks input drift and
+> model decay (PSI + Evidently) and recommender quality from swipes (like-rate, online NDCG), and starts
+> `model-train.yml` / `recsys-train.yml` when needed. The React app lives in [`Frontend/`](Frontend/README.md).
+> Setup, usage and results: [`Deployment/README.md`](Deployment/README.md).
 
 ---
 

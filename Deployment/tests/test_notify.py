@@ -52,6 +52,41 @@ def test_rolled_back_and_failed_issues() -> None:
     assert title == "Deployment failed: see the workflow run"
 
 
+def test_canary_rolled_back_issue() -> None:
+    canary = {
+        "status": "rolled_back",
+        "monitoring": "unavailable",
+        "steps": [{"percent": 10, "probes": {"requests": 40, "errors": 12}, "breaches": ["probes: 5xx rate 30.0%"]}],
+    }
+    status = {**STATUS, "status": "canary_rolled_back", "reason": "10% step: probes: 5xx rate 30.0%", "canary": canary}
+    title, body = notify.build_issue("canary_rolled_back", {"status": status})
+    assert title == "Canary rolled back: 10% step: probes: 5xx rate 30.0%"
+    assert "`vibespace-api-00002` (100%)" in body and "- 10%: 12/40 probe 5xx, probes: 5xx rate 30.0%" in body
+    assert notify.build_issue("canary_rolled_back", {"status": {}})[0] == "Canary rolled back: canary breach"
+
+
+def test_recsys_issues() -> None:
+    decision = {
+        "decision": "quality_drop",
+        "reasons": ["like-rate 0.200 < 0.70 x baseline 0.450"],
+        "window_start": "2026-12-03",
+        "baseline_start": "2026-11-26",
+        "current": {
+            "swipes": 400,
+            "like_rate": 0.2,
+            "ndcg": 0.5,
+            "per_model": {"dna:none+score:none": {"swipes": 400, "like_rate": 0.2}},
+        },
+        "baseline": {"swipes": 2800, "like_rate": 0.45, "ndcg": 0.6},
+    }
+    title, body = notify.build_issue("recsys_retraining_triggered", {"decision": decision, "train_run": "run 5"})
+    assert title == "Recsys retraining triggered: like-rate 0.200 < 0.70 x baseline 0.450"
+    assert "| like-rate | 0.2 | 0.45 |" in body and "`dna:none+score:none`" in body and "recsys-train.yml" in body
+    assert "Training run: run 5" in body
+    title, body = notify.build_issue("recsys_quality_drop", {"decision": {**decision, "current": {}}})
+    assert title.startswith("Recsys quality drop:") and "recsys-train.yml` was dispatched" not in body
+
+
 def test_drift_and_retraining_issues() -> None:
     title, body = notify.build_issue("drift_detected", {"decision": DECISION})
     assert title.startswith("Drift/decay detected: PSI language_group")
@@ -87,6 +122,7 @@ def test_slack_posts_with_fake_opener() -> None:
     [
         ("deployed", "deployed"),
         ("rolled_back", "rolled_back"),
+        ("canary_rolled_back", "canary_rolled_back"),
         ("failed", "deploy_failed"),
         ("skipped", None),
         ("dry_run", None),

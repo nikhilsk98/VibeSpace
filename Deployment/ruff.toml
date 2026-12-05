@@ -14,5 +14,5 @@ ignore = [
 "tests/**" = ["S101", "S311", "S108", "S603", "S607"]
 
 [lint.isort]
-known-first-party = ["app", "monitoring", "scripts", "deploy", "tests"]
+known-first-party = ["app", "monitoring", "scripts", "deploy", "loadtest", "tests"]
 known-third-party = ["vibespace_model"]

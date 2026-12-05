@@ -1,0 +1,21 @@
+# Recommender quality (delayed labels = swipes) and drift monitor (monitoring/recsys_quality.py, monitor.yml).
+# Decision: quality_drop > drift > ok; insufficient_data when the current window has fewer than min_swipes.
+# quality_drop or drift -> GitHub issue "Recsys retraining triggered: <reasons>" + recsys-train.yml dispatch.
+service: vibespace-api
+window_days: 1              # current window: the last day of swipes
+baseline_days: 7            # baseline: the 7 days before the current window
+max_log_entries: 50000
+min_swipes: 300             # current-window swipes needed before quality is judged
+min_baseline_swipes: 1000
+exclude_simulations: [smoke, canary, load-test]
+
+quality:
+  like_rate_drop: 0.30      # like-rate < (1 - 0.30) x baseline like-rate (same alert as Cloud Monitoring)
+  ndcg_drop: 0.15           # online NDCG@10 < (1 - 0.15) x baseline
+  ndcg_k: 10
+
+drift:
+  psi: 0.20                 # any ranker-feature PSI above this is drift
+  drifted_share: 0.30       # Evidently share of drifted ranker features
+  bins: 10
+  min_feature_rows: 200

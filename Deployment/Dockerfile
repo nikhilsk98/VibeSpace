@@ -4,7 +4,9 @@
 #   Deployment/{requirements.txt,alembic.ini,app,configs,scripts,monitoring,migrations,assets/model}
 #                                                                                (champion bundle pulled from
 #                                                                                the registry before the build)
+#   Deployment/assets/{recsys/,recsys_manifest.json}                             C2/C3 champions (pull_recsys.py)
 #   Model-Pipeline/{pyproject.toml,src,configs}                                  model + feature code
+#   Recsys-Pipeline/{pyproject.toml,src}                                         C3 serving API (vibespace_recsys)
 #   Data-Pipeline/{dvc.lock,data/processed/*}                                    DVC-pulled catalog data
 #
 # Stages: base (dependencies + encoder) -> build (catalog DNA, reference, parity check) -> runtime.
@@ -33,6 +35,13 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
 COPY Model-Pipeline/pyproject.toml /opt/model-pipeline/pyproject.toml
 COPY Model-Pipeline/src /opt/model-pipeline/src
 RUN pip install --no-deps /opt/model-pipeline && rm -rf /opt/model-pipeline
+
+# recsys serving API (contract C3: two-tower encoder, LightGBM ranker) from Recsys-Pipeline; only its light
+# serving dependency (onnxruntime, pinned as in Recsys-Pipeline/requirements-serving.txt) is added
+COPY Recsys-Pipeline/pyproject.toml /opt/recsys-pipeline/pyproject.toml
+COPY Recsys-Pipeline/src /opt/recsys-pipeline/src
+RUN pip install "onnxruntime==1.32.0" \
+    && pip install --no-deps /opt/recsys-pipeline && rm -rf /opt/recsys-pipeline
 
 # sentence encoder, downloaded once at build time (the service never downloads anything at runtime)
 COPY Deployment/scripts/download_encoder.py ./scripts/download_encoder.py
@@ -82,6 +91,13 @@ COPY --from=build /app/assets/model /app/assets/model
 COPY --from=build /app/assets/catalog /app/assets/catalog
 COPY --from=build /app/assets/reference /app/assets/reference
 COPY --from=build /app/assets/build_info.json /app/assets/build_info.json
+# C2/C3 champions (catalog DNA, two-tower, ranker) and their versions; app/recsys_wiring.py picks the flags
+COPY Deployment/assets/recsys /app/assets/recsys
+COPY Deployment/assets/recsys_manifest.json /app/assets/recsys_manifest.json
+# API v2 plugins (app/v2/service.py build_plugins) read the bundles from these folders; an empty folder or a
+# missing vibespace_recsys package falls back to the DNA retriever and the score ranker
+ENV TWO_TOWER_BUNDLE_DIR=/app/assets/recsys/two_tower \
+    RANKER_BUNDLE_DIR=/app/assets/recsys/ranker
 
 RUN useradd --create-home --uid 10001 vibespace
 USER vibespace

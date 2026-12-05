@@ -1,0 +1,28 @@
+{
+  "name": "vibespace_session_length",
+  "description": "Swipes per finished session (session_end), by mood; the dashboard shows p50 / p95.",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND NOT jsonPayload.simulation:* AND jsonPayload.event=\"session_end\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "1",
+    "labels": [
+      {
+        "key": "mood",
+        "valueType": "STRING",
+        "description": "target mood"
+      }
+    ]
+  },
+  "labelExtractors": {
+    "mood": "EXTRACT(jsonPayload.mood)"
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.swipes)",
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 12,
+      "growthFactor": 1.6,
+      "scale": 1
+    }
+  }
+}
