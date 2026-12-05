@@ -38,6 +38,9 @@ class Settings:
     limits: dict[str, Any] = field(default_factory=dict)
     torch_threads: int = 2
     fail_health: bool = False
+    fault_rate: float = 0.0
+    fault_after_requests: int = 0
+    flags: dict[str, str] = field(default_factory=dict)
     build_time: str | None = None
     git_commit: str | None = None
 
@@ -50,6 +53,11 @@ class Settings:
     def catalog_file(self) -> Path:
         """Catalog DNA table built at image build time."""
         return self.assets_dir / "catalog" / "catalog_dna.parquet"
+
+    @property
+    def recsys_manifest_file(self) -> Path:
+        """Champion versions of catalog DNA, two-tower and ranker pulled at build time (C2, C3)."""
+        return self.assets_dir / "recsys_manifest.json"
 
     @property
     def build_info_file(self) -> Path:
@@ -74,6 +82,9 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         limits=dict(raw.get("limits", {})),
         torch_threads=int(env.get("TORCH_THREADS") or raw.get("torch_threads", 2)),
         fail_health=env.get("VIBESPACE_FAIL_HEALTH", "") == "1",
+        fault_rate=min(1.0, max(0.0, float(env.get("VIBESPACE_FAULT_RATE") or 0.0))),
+        fault_after_requests=max(0, int(env.get("VIBESPACE_FAULT_AFTER_REQUESTS") or 0)),
+        flags={key: env[key] for key in ("RETRIEVER", "RANKER") if env.get(key)},
         build_time=env.get("IMAGE_BUILD_TIME") or None,
         git_commit=env.get("IMAGE_GIT_COMMIT") or None,
     )

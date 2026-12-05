@@ -36,6 +36,7 @@ from app.logging_utils import (
 )
 from app.model import Predictor, load_bundle, load_encoder
 from app.recommend import Recommender, UnknownMoodError, load_mood_mapping
+from app.recsys_wiring import RecsysWiring, read_manifest, resolve
 from app.settings import Settings, load_settings
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -50,6 +51,7 @@ class Services:
     predictor: Predictor | None = None
     recommender: Recommender | None = None
     build_info: dict[str, Any] = field(default_factory=dict)
+    wiring: RecsysWiring | None = None
     startup_seconds: float | None = None
     loaded_at: str | None = None
 
@@ -98,9 +100,32 @@ def load_services(settings: Settings) -> Services:
         predictor=predictor,
         recommender=recommender,
         build_info=build_info,
+        wiring=resolve(settings.flags, read_manifest(settings.recsys_manifest_file), settings.assets_dir),
         startup_seconds=round(time.perf_counter() - started, 2),
         loaded_at=pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
     )
+
+
+class FaultInjector:
+    """Canary-drill fault injection, off unless ``VIBESPACE_FAULT_RATE`` is set on a TEST revision.
+
+    After ``fault_after_requests`` non-health requests, a deterministic ``fault_rate`` share of the
+    following requests answers 500, so the smoke test passes and the canary watch has to catch it.
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def should_fail(self, services: Services | None, path: str) -> bool:
+        """True when this request should get an injected 500."""
+        if services is None or services.settings.fault_rate <= 0.0 or path == "/health":
+            return False
+        self.count += 1
+        n = self.count - services.settings.fault_after_requests
+        if n <= 0:
+            return False
+        rate = services.settings.fault_rate
+        return int(n * rate) > int((n - 1) * rate)
 
 
 def create_app(
@@ -124,6 +149,7 @@ def create_app(
                 model_version=loaded.model_version,
                 startup_seconds=loaded.startup_seconds,
                 catalog_size=len(loaded.recommender.catalog) if loaded.recommender else 0,
+                recsys=loaded.wiring.to_dict() if loaded.wiring else None,
             )
         yield
 
@@ -142,6 +168,8 @@ def create_app(
             raise HTTPException(status_code=503, detail="model is still loading")
         return current
 
+    fault = FaultInjector()
+
     @app.middleware("http")
     async def request_logging(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
@@ -149,8 +177,13 @@ def create_app(
         request.state.request_id = request_id
         request.state.log_extra = {}
         started = time.perf_counter()
+        response: Response
         try:
-            response = await call_next(request)
+            if fault.should_fail(app.state.services, request.url.path):
+                request.state.log_extra["error"] = {"type": "injected_fault", "detail": "canary drill"}
+                response = JSONResponse({"detail": "injected fault", "request_id": request_id}, status_code=500)
+            else:
+                response = await call_next(request)
             status = response.status_code
         except Exception as exc:  # noqa: BLE001 - every unexpected error becomes a logged 500
             status = 500
@@ -213,6 +246,7 @@ def create_app(
             "build": current.build_info,
             "startup_seconds": current.startup_seconds,
             "loaded_at": current.loaded_at,
+            "recsys": current.wiring.to_dict() if current.wiring else None,
         }
 
     @app.get("/moods", response_model=schemas.MoodsResponse)

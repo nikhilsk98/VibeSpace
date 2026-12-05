@@ -42,6 +42,14 @@ for dir in app configs scripts monitoring; do
   copy_tree "${DEPLOY_DIR}/${dir}" "${CONTEXT}/Deployment/${dir}"
 done
 copy_tree "${DEPLOY_DIR}/assets/model" "${CONTEXT}/Deployment/assets/model"
+# C2/C3 champions pulled by scripts/pull_recsys.py (optional: an empty folder means RETRIEVER/RANKER fall back)
+mkdir -p "${CONTEXT}/Deployment/assets/recsys"
+if [[ -d "${DEPLOY_DIR}/assets/recsys" ]]; then copy_tree "${DEPLOY_DIR}/assets/recsys" "${CONTEXT}/Deployment/assets/recsys"; fi
+if [[ -f "${DEPLOY_DIR}/assets/recsys_manifest.json" ]]; then
+  cp "${DEPLOY_DIR}/assets/recsys_manifest.json" "${CONTEXT}/Deployment/assets/recsys_manifest.json"
+else
+  echo '{"components": {}}' >"${CONTEXT}/Deployment/assets/recsys_manifest.json"
+fi
 
 cp "${REPO_DIR}/Model-Pipeline/pyproject.toml" "${CONTEXT}/Model-Pipeline/pyproject.toml"
 copy_tree "${REPO_DIR}/Model-Pipeline/src" "${CONTEXT}/Model-Pipeline/src"

@@ -166,3 +166,6 @@ def test_settings_defaults_and_overrides(tmp_path: Path) -> None:
     )
     assert custom.catalog_file == tmp_path / "catalog" / "catalog_dna.parquet"
     assert custom.fail_health and custom.torch_threads == 3 and custom.encoder_path == "enc"
+    assert default.fault_rate == 0.0 and default.fault_after_requests == 0
+    drill = load_settings({"VIBESPACE_FAULT_RATE": "2", "VIBESPACE_FAULT_AFTER_REQUESTS": "-4"})
+    assert drill.fault_rate == 1.0 and drill.fault_after_requests == 0

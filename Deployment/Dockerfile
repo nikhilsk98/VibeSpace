@@ -1,8 +1,9 @@
 # VibeSpace serving API image (Cloud Run service vibespace-api). CPU only, runs as a non-root user.
 #
 # Build context: the folder staged by deploy/stage_context.sh (same layout as the repository):
-#   Deployment/{requirements.txt,app,configs,scripts,monitoring,assets/model}   champion bundle pulled from
+#   Deployment/{requirements.txt,app,configs,scripts,monitoring,assets/model}  champion bundle pulled from
 #                                                                                the registry before the build
+#   Deployment/assets/{recsys/,recsys_manifest.json}                             C2/C3 champions (pull_recsys.py)
 #   Model-Pipeline/{pyproject.toml,src,configs}                                  model + feature code
 #   Data-Pipeline/{dvc.lock,data/processed/*}                                    DVC-pulled catalog data
 #
@@ -78,6 +79,9 @@ COPY --from=build /app/assets/model /app/assets/model
 COPY --from=build /app/assets/catalog /app/assets/catalog
 COPY --from=build /app/assets/reference /app/assets/reference
 COPY --from=build /app/assets/build_info.json /app/assets/build_info.json
+# C2/C3 champions (catalog DNA, two-tower, ranker) and their versions; app/recsys_wiring.py picks the flags
+COPY Deployment/assets/recsys /app/assets/recsys
+COPY Deployment/assets/recsys_manifest.json /app/assets/recsys_manifest.json
 
 RUN useradd --create-home --uid 10001 vibespace
 USER vibespace
