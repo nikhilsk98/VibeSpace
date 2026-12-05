@@ -93,7 +93,7 @@ cd ../Model-Pipeline
 python3.11 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pip install -e . --no-deps       # makes `vibespace_model` importable (CLI and tests)
-.venv/bin/python -m pytest                 # 204 offline tests, no data needed
+.venv/bin/python -m pytest                 # 260 offline tests, no data needed
 ```
 
 Never install `dvc[gs]` without the constraints file: pip would upgrade shared packages and break Great
@@ -591,7 +591,7 @@ tuning, bias, registry and CI configs. No data or model files are committed.
 | `test_dry_run_champion.py` (v1.1) | dry run against a fake "real" registry: a better champion blocks promotion, a worse one allows it, the real registry stays byte-identical; read-only backend refuses every write |
 | `test_experiments.py` (v1.1) | every experiment runner and the results table on fixtures, CLI `experiment`, `ci-run` with calibration switched on, encoder info in the model card |
 
-Current status: **204 tests pass** (Parts 1–3: 148, Part 4: 33, Part 5: 23), coverage **98%** of
+Current status: **260 tests pass** (Parts 1–3: 148, Part 4: 33, Part 5: 23, v1.1: 56), coverage **98%** of
 `src/vibespace_model`, ruff clean, actionlint clean.
 
 ## 22. Configuration
