@@ -136,6 +136,8 @@ def test_evaluate_absolute_and_relative_breaches() -> None:
     assert evaluate(WindowStats(5, 5), None, thr, "m") == []  # too few requests to judge rates
     assert "3000 ms" in evaluate(WindowStats(100, 0, 3500.0), None, thr, "m")[0]
     assert "x stable" in evaluate(WindowStats(100, 0, 1000.0), WindowStats(100, 0, 500.0), thr, "m")[0]
+    # an idle stable revision (a few fast health checks) is no latency baseline
+    assert evaluate(WindowStats(300, 0, 150.0), WindowStats(5, 0, 9.5), thr, "m") == []
 
 
 def test_healthy_candidate_is_promoted_step_by_step() -> None:

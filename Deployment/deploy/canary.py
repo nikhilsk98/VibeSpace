@@ -144,7 +144,14 @@ def evaluate(candidate: WindowStats, stable: WindowStats | None, thresholds: Thr
     if candidate.p95_ms is not None:
         if candidate.p95_ms > thresholds.max_p95_ms:
             reasons.append(f"{source}: p95 {candidate.p95_ms:.0f} ms > {thresholds.max_p95_ms:.0f} ms")
-        elif stable is not None and stable.p95_ms and candidate.p95_ms > thresholds.max_p95_ratio * stable.p95_ms:
+        # the ratio needs a stable baseline with real traffic: an idle stable revision answers a few health checks
+        # in ~10 ms, while the candidate's p95 includes the canary's own /recommend probes
+        elif (
+            stable is not None
+            and stable.p95_ms
+            and stable.requests >= thresholds.min_requests
+            and candidate.p95_ms > thresholds.max_p95_ratio * stable.p95_ms
+        ):
             reasons.append(
                 f"{source}: p95 {candidate.p95_ms:.0f} ms > {thresholds.max_p95_ratio} x stable {stable.p95_ms:.0f} ms"
             )
