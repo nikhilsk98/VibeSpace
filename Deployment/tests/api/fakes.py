@@ -88,6 +88,11 @@ class MemoryAppRepository:
         }
         return cls(v2, rows)
 
+    def reset(self) -> None:
+        """Forget every account's saved data (E2E server between tests)."""
+        for store in (self.settings, self.saved, self.matches, self.seen, self.shares):
+            store.clear()
+
     def _now(self) -> datetime:
         self._t += 1
         return datetime(2026, 12, 5, 20, 0, tzinfo=UTC) + timedelta(seconds=self._t)

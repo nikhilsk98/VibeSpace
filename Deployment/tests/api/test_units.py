@@ -353,3 +353,11 @@ async def test_calibrate_match_collects_cold_and_warm_decks(svc: Any) -> None:
     await svc.start()
     scores = await cm.collect(svc, 3)
     assert len(scores) == len(cm.scenarios()) * 2 * 3 and all(isinstance(s, float) for s in scores)
+
+
+def test_csp_adds_the_local_auth_emulator_only_when_asked() -> None:
+    from app.api.frontend import build_csp
+
+    assert "127.0.0.1:9099" not in CSP
+    assert "connect-src 'self'" in build_csp(["http://127.0.0.1:9099"])
+    assert "http://127.0.0.1:9099" in build_csp(["http://127.0.0.1:9099"]).split("connect-src")[1].split(";")[0]

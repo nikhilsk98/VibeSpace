@@ -516,7 +516,8 @@ def create_app(
     app.include_router(build_router(limiter, v2_settings))
     app.include_router(build_api_router(limiter, api_settings))
     app.include_router(build_share_router(limiter, api_settings))
-    add_security_headers(app)
+    emulator = api_settings.auth_emulator_host
+    add_security_headers(app, [f"http://{emulator}"] if emulator else ())
     if frontend:
         mount_frontend(app, api_settings.frontend_dist)
     return app

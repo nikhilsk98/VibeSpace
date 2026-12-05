@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -32,23 +32,37 @@ API_PREFIXES = (
     "/metrics",
 )
 FIREBASE_FRAMES = "https://*.firebaseapp.com https://*.web.app https://accounts.google.com"
-CSP = "; ".join(
-    [
-        "default-src 'self'",
-        "script-src 'self' https://www.youtube.com https://s.ytimg.com https://apis.google.com https://www.gstatic.com",
-        f"frame-src https://www.youtube-nocookie.com https://www.youtube.com {FIREBASE_FRAMES}",
-        "img-src 'self' data: blob: https://image.tmdb.org https://i.ytimg.com https://lh3.googleusercontent.com",
-        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com "
-        "https://www.googleapis.com https://apis.google.com",
-        "style-src 'self' 'unsafe-inline'",
-        "font-src 'self' data:",
-        "media-src 'self' blob:",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-    ]
-)
+
+
+def build_csp(extra_connect: Sequence[str] = ()) -> str:
+    """The page's Content-Security-Policy; ``extra_connect`` adds origins (the local Auth emulator, never prod)."""
+    connect = " ".join(
+        [
+            "'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
+            "https://www.googleapis.com https://apis.google.com",
+            *extra_connect,
+        ]
+    )
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self' https://www.youtube.com https://s.ytimg.com https://apis.google.com "
+            "https://www.gstatic.com",
+            f"frame-src https://www.youtube-nocookie.com https://www.youtube.com {FIREBASE_FRAMES}",
+            "img-src 'self' data: blob: https://image.tmdb.org https://i.ytimg.com https://lh3.googleusercontent.com",
+            f"connect-src {connect}",
+            "style-src 'self' 'unsafe-inline'",
+            "font-src 'self' data:",
+            "media-src 'self' blob:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ]
+    )
+
+
+CSP = build_csp()
 COMMON_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -68,8 +82,9 @@ def is_api_path(path: str) -> bool:
     return False
 
 
-def add_security_headers(app: FastAPI) -> None:
+def add_security_headers(app: FastAPI, extra_connect: Sequence[str] = ()) -> None:
     """Common headers on every response; the CSP on HTML pages."""
+    csp = build_csp(extra_connect) if extra_connect else CSP
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -78,7 +93,7 @@ def add_security_headers(app: FastAPI) -> None:
             response.headers.setdefault(name, value)
         content_type = response.headers.get("content-type", "")
         if content_type.startswith("text/html") and not request.url.path.startswith(NO_CSP_PATHS):
-            response.headers.setdefault("Content-Security-Policy", CSP)
+            response.headers.setdefault("Content-Security-Policy", csp)
         return response
 
 

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.lighthouse/
+.env
+.env.*
+.firebase/
+firebase-debug.log
+ui-debug.log
+.openapi.json

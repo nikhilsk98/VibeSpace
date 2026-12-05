@@ -8,8 +8,18 @@
 #   Model-Pipeline/{pyproject.toml,src,configs}                                  model + feature code
 #   Recsys-Pipeline/{pyproject.toml,src}                                         C3 serving API (vibespace_recsys)
 #   Data-Pipeline/{dvc.lock,data/processed/*}                                    DVC-pulled catalog data
+#   frontend/{package.json,package-lock.json,index.html,src,public,...}           the web app (built here)
 #
-# Stages: base (dependencies + encoder) -> build (catalog DNA, reference, parity check) -> runtime.
+# Stages: frontend (npm ci + vite build) | base (dependencies + encoder) -> build (catalog DNA, reference,
+# parity check) -> runtime (serves the API and the built web app from frontend/dist).
+
+# ---------------------------------------------------------------------------- web app
+FROM node:24-slim AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund --ignore-scripts
+COPY frontend/ ./
+RUN npx tsc --noEmit && npx vite build && node scripts/check-bundle-size.mjs
 
 FROM python:3.11-slim AS base
 
@@ -94,6 +104,9 @@ COPY --from=build /app/assets/build_info.json /app/assets/build_info.json
 # C2/C3 champions (catalog DNA, two-tower, ranker) and their versions; app/recsys_wiring.py picks the flags
 COPY Deployment/assets/recsys /app/assets/recsys
 COPY Deployment/assets/recsys_manifest.json /app/assets/recsys_manifest.json
+# the web app (React build), served by FastAPI with the SPA fallback (app/api/frontend.py)
+COPY --from=frontend /frontend/dist /app/frontend/dist
+ENV FRONTEND_DIST=/app/frontend/dist
 # API v2 plugins (app/v2/service.py build_plugins) read the bundles from these folders; an empty folder or a
 # missing vibespace_recsys package falls back to the DNA retriever and the score ranker
 ENV TWO_TOWER_BUNDLE_DIR=/app/assets/recsys/two_tower \
