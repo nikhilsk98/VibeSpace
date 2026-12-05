@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { CardTrailer } from "@/components/CardTrailer";
 import { Deck } from "@/components/Deck";
+import { Tutorial } from "@/components/Tutorial";
 import { Icon } from "@/components/Icons";
 import { Frame, LaptopHeader, Who, Wordmark } from "@/components/Layout";
 import { MeterBar, MeterSheet } from "@/components/MeterSheet";
@@ -88,6 +89,8 @@ export default function Swipe() {
   const swipes = useSession((s) => s.swipes);
   const myServices = useSettings((s) => s.services);
   const [meterOpen, setMeterOpen] = useState(false);
+  const tutorialSeen = useSettings((s) => s.tutorialSeen);
+  const setTutorialSeen = useSettings((s) => s.setTutorialSeen);
   const services = useQuery({
     queryKey: ["services"],
     queryFn: () => getApi().services(),
@@ -114,9 +117,14 @@ export default function Swipe() {
       empty={<DeckEmpty />}
     />
   );
-  const sheet = meterOpen ? (
-    <MeterSheet percent={percent} onReveal={reveal} onClose={() => setMeterOpen(false)} />
-  ) : null;
+  const sheet = (
+    <>
+      {meterOpen ? (
+        <MeterSheet percent={percent} onReveal={reveal} onClose={() => setMeterOpen(false)} />
+      ) : null}
+      {tutorialSeen ? null : <Tutorial onDone={() => setTutorialSeen(true)} />}
+    </>
+  );
 
   if (laptop) {
     const mine = (services.data?.providers ?? []).filter((s) => myServices.includes(s.id));

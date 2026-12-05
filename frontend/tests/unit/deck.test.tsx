@@ -22,7 +22,7 @@ beforeEach(() => {
   resetSwipeSync();
   useSession.setState({ ...freshSession(), moods: ["hyped", "inspired"] });
   useAuth.setState({ user: null, available: true });
-  useSettings.setState({ services: [] });
+  useSettings.setState({ services: [], tutorialSeen: true });
 });
 
 describe("swipe helpers", () => {

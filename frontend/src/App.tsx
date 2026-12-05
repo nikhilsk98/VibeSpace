@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { SeenSheet } from "@/components/SeenSheet";
 import { SignInSheet } from "@/components/SignInSheet";
 import { Toast } from "@/components/Toast";
 import { useAccountSync, useAuthBridge, useTheme } from "@/hooks/useAppEffects";
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      <SeenSheet />
       <SignInSheet />
       <Toast />
     </>
