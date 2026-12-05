@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { castLine, dirOf } from "@/lib/swipe";
 import { flush, pendingSwipes, queueSwipe, resetSwipeSync, unqueueSwipe } from "@/lib/swipeSync";
+import * as preload from "@/pages/preload";
 import Swipe from "@/pages/Swipe";
 import { setServices } from "@/services";
 import { useAuth } from "@/store/auth";
@@ -126,6 +127,40 @@ describe("Swipe page", () => {
       api,
     );
   }
+
+  it("loads the match and details routes while the deck is open", async () => {
+    const spy = vi.spyOn(preload, "preloadDeckRoutes");
+    page();
+    await screen.findByTestId("top-card");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    spy.mockRestore();
+    const [match, details] = await Promise.all([import("@/pages/Match"), import("@/pages/Details")]);
+    await expect(preload.preloadDeckRoutes()).resolves.toEqual([match, details]);
+  });
+
+  it("waits for an idle browser before loading, and can be cancelled", () => {
+    vi.useFakeTimers();
+    const task = vi.fn();
+    const idle = window.requestIdleCallback;
+    try {
+      Object.assign(window, { requestIdleCallback: undefined });
+      preload.whenIdle(task)();
+      vi.runAllTimers();
+      expect(task).not.toHaveBeenCalled();
+      preload.whenIdle(task);
+      vi.runAllTimers();
+      expect(task).toHaveBeenCalledTimes(1);
+      const request = vi.fn(() => 7);
+      const cancel = vi.fn();
+      Object.assign(window, { requestIdleCallback: request, cancelIdleCallback: cancel });
+      preload.whenIdle(task)();
+      expect(request).toHaveBeenCalledWith(task, { timeout: 2000 });
+      expect(cancel).toHaveBeenCalledWith(7);
+    } finally {
+      Object.assign(window, { requestIdleCallback: idle });
+      vi.useRealTimers();
+    }
+  });
 
   it("goes back to the mood check without a mood", () => {
     useSession.setState({ moods: [] });

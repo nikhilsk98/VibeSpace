@@ -1,6 +1,6 @@
 /** Page 3: the swipe deck. Phone: top bar, mood pill, deck, actions, tabs. Laptop: mood + services | deck | liked + meter. */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { CardTrailer } from "@/components/CardTrailer";
 import { Deck } from "@/components/Deck";
@@ -14,6 +14,7 @@ import { YearAvailability } from "@/components/MovieRow";
 import { LAPTOP, useMedia } from "@/hooks/useMedia";
 import { useSwipeController } from "@/hooks/useSwipe";
 import { feelingLabel, moodLabel, moodsText } from "@/lib/moods";
+import { preloadDeckRoutes, whenIdle } from "@/pages/preload";
 import { getApi } from "@/services";
 import { retry, useDeck } from "@/store/deck";
 import { meterPercent, useSession, type SwipeRecord } from "@/store/session";
@@ -85,6 +86,7 @@ export default function Swipe() {
   const laptop = useMedia(LAPTOP);
   const navigate = useNavigate();
   const { onSwipe, onUndo, onOpen } = useSwipeController();
+  useEffect(() => whenIdle(() => void preloadDeckRoutes()), []);
   const cards = useDeck((s) => s.cards);
   const moods = useSession((s) => s.moods);
   const feeling = useSession((s) => s.feeling);
