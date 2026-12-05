@@ -196,6 +196,13 @@ def validate_catalog_full(**context: Any) -> dict[str, Any]:
     return _run("validate_catalog_full", context, run_validate_catalog_full)
 
 
+def enrich_catalog_details(**context: Any) -> dict[str, Any]:
+    """Enrich the full catalog with TMDB details, providers and playable trailers (only with ``catalog=full``)."""
+    from scripts.enrich_details import run_enrich_catalog_details
+
+    return _run("enrich_catalog_details", context, run_enrich_catalog_details)
+
+
 def dvc_version(**context: Any) -> dict[str, Any]:
     """Commit and push outputs with DVC."""
     from scripts.dvc_versioning import version_outputs
@@ -222,8 +229,10 @@ PIPELINE_STEPS = (
     ("build_catalog_full", build_catalog_full),
     ("encode_catalog_full", encode_catalog_full),
     ("validate_catalog_full", validate_catalog_full),
+    ("enrich_catalog_details", enrich_catalog_details),
     ("dvc_version", dvc_version),
 )
 
 # Steps that build the full catalog (run after the genome steps).
-CATALOG_STEPS = ("fetch_tmdb_catalog", "build_catalog_full", "encode_catalog_full", "validate_catalog_full")
+CATALOG_STEPS = ("fetch_tmdb_catalog", "build_catalog_full", "encode_catalog_full", "validate_catalog_full",
+                 "enrich_catalog_details")
