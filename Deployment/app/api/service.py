@@ -113,7 +113,7 @@ class AppService:
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
         """Load the details snapshot (the v2 catalog is loaded by the v2 services)."""
-        await self.details.load()
+        await self.details.start()
         self.started = True
 
     async def _fresh(self) -> Catalog:

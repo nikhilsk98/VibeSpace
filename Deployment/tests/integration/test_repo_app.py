@@ -68,6 +68,27 @@ def anyio_backend() -> str:
 pytestmark = pytest.mark.anyio
 
 
+async def set_timeout_then_sleep(url: str) -> None:
+    """``SET LOCAL statement_timeout`` cancels a slower statement, and the next transaction has the engine's limit."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from app.api.repo import _statement_timeout
+
+    engine = make_engine(url, pool_size=1, max_overflow=0)  # one connection: the next session reuses it
+    sm = make_sessionmaker(engine)
+    try:
+        async with sm() as s:
+            await _statement_timeout(s, 50)
+            with pytest.raises(DBAPIError, match="statement timeout"):
+                await s.execute(text("SELECT pg_sleep(0.5)"))
+        async with sm() as s:
+            await _statement_timeout(s, None)
+            assert (await s.scalar(text("SHOW statement_timeout"))) == "5s"
+    finally:
+        await engine.dispose()
+
+
 @pytest.fixture
 async def repos(migrated: str) -> AsyncIterator[tuple[SqlAppRepository, SqlRepository]]:
     engine = make_engine(migrated, pool_size=2, max_overflow=0)
@@ -96,6 +117,10 @@ async def test_load_details_then_read_them(
     assert await app.movie_by_slug(index[2]["slug"]) == 2 and await app.movie_by_slug("nope") is None
 
     version = await app.details_version()
+    # B39: the startup load may take longer than the per-request limit; the override lasts one transaction
+    assert len(await app.details_index(statement_timeout_ms=60_000)) == 40
+    assert await app.details_version(statement_timeout_ms=60_000) == version
+    await set_timeout_then_sleep(migrated)
     await app.set_trailer(3, "newkey", True)
     assert await app.details_version() == version  # runtime checks never force every instance to reload
     assert {r["movie_id"]: r for r in await app.details_index()}[3]["trailer_key"] == "newkey"
