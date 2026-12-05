@@ -39,6 +39,8 @@ NOT_FOUND_MARKER = "_vibespace_not_found"
 APPEND_TO_RESPONSE = "keywords,videos"
 SELECTION_FILE = "tmdb_selection.parquet"
 FETCH_SUMMARY_FILE = "fetch_tmdb_summary.json"
+# Summary fields that differ between otherwise identical runs: returned and logged, never written.
+RUN_ONLY_FIELDS = frozenset({"duration_seconds"})
 
 
 class RateLimiter:
@@ -319,28 +321,40 @@ def fetch_movies(client: TMDBClient, tmdb_ids: Iterable[int], cache_dir: Path, s
     return summary
 
 
-def run_fetch_tmdb(cfg: PipelineConfig, client: TMDBClient | None = None) -> dict[str, Any]:
-    """Select the movies for ``cfg.tmdb_stage``, fetch them and record the selection."""
+def run_fetch_tmdb(cfg: PipelineConfig, client: TMDBClient | None = None, *, stage: str | None = None,
+                   cache_dir: Path | None = None, out_dir: Path | None = None) -> dict[str, Any]:
+    """Select the movies for a TMDB stage, fetch them and record the selection.
+
+    By default the stage is ``cfg.tmdb_stage``, responses go to ``cfg.tmdb_cache_dir`` and the
+    selection + summary to ``cfg.interim_dir`` (the genome-stage outputs). The full-catalog step
+    passes its own stage, cache folder and output folder so it never touches those outputs.
+
+    The summary file holds counts only; the fetch duration is returned (and so recorded in the run
+    log) but not written, so a repeated run from cache writes an identical file.
+    """
+    stage = stage or cfg.tmdb_stage
+    cache_dir = cache_dir or cfg.tmdb_cache_dir
+    out_dir = out_dir or cfg.interim_dir
     csv_dir = cfg.movielens_csv_dir
     links = read_csv_checked(csv_dir / "links.csv", ["movieId", "imdbId", "tmdbId"])
     genome_ids = load_genome_movie_ids(csv_dir / "genome-scores.csv")
-    selection = select_movies(links, genome_ids, cfg.tmdb_stage, cfg.sample_size, cfg.random_seed)
+    selection = select_movies(links, genome_ids, stage, cfg.sample_size, cfg.random_seed)
     if selection.empty:
-        raise DataAcquisitionError(f"No MovieLens movies selected for TMDB stage {cfg.tmdb_stage!r}")
-    selection["stage"] = cfg.tmdb_stage
-    write_parquet(cfg.interim_dir / SELECTION_FILE, selection)
+        raise DataAcquisitionError(f"No MovieLens movies selected for TMDB stage {stage!r}")
+    selection["stage"] = stage
+    write_parquet(out_dir / SELECTION_FILE, selection)
 
     if client is None:
         limiter = RateLimiter(cfg.tmdb_rate_limit)
         client = TMDBClient(cfg.tmdb_api_key, cfg.tmdb_base_url, rate_limiter=limiter, timeout=cfg.tmdb_timeout,
                             max_retries=cfg.tmdb_max_retries, backoff_base=cfg.tmdb_backoff_base)
     tmdb_ids = selection["tmdbId"].dropna().astype(int).tolist()
-    summary = fetch_movies(client, tmdb_ids, cfg.tmdb_cache_dir, stage=cfg.tmdb_stage,
+    summary = fetch_movies(client, tmdb_ids, cache_dir, stage=stage,
                            max_workers=cfg.tmdb_max_workers, use_cache=cfg.use_cache,
                            max_failure_rate=cfg.tmdb_max_failure_rate)
     result = summary.to_dict()
     result.update({"selected_movies": int(len(selection)),
                    "movies_without_tmdb_id": int(selection["tmdbId"].isna().sum()),
                    "sample_size": cfg.sample_size})
-    write_json(cfg.interim_dir / FETCH_SUMMARY_FILE, result)
+    write_json(out_dir / FETCH_SUMMARY_FILE, {k: v for k, v in result.items() if k not in RUN_ONLY_FIELDS})
     return result

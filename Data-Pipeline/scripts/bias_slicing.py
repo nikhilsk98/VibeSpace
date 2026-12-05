@@ -16,7 +16,6 @@ built from movie attributes that could lead to unequal treatment of content:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -250,7 +249,6 @@ def metrics_payload(result: dict[str, Any]) -> dict[str, Any]:
     """JSON-friendly version of the analysis results."""
     runs = result["runs"]
     return {
-        "generated_at": datetime.now(UTC).isoformat(),
         "n_movies": result["n_movies"],
         "split": result["split"],
         "resample_column": result["resample_column"],
@@ -273,7 +271,7 @@ def render_report(result: dict[str, Any]) -> str:
     lines = [
         "# Bias report: data slicing, Fairlearn analysis and mitigation",
         "",
-        f"Generated {datetime.now(UTC):%Y-%m-%d %H:%M UTC} from {result['n_movies']:,} movies that have "
+        f"Built from {result['n_movies']:,} movies that have "
         "a clean catalog entry, Movie DNA labels and a plot embedding.",
         "",
         "## Why slices are movie attributes",

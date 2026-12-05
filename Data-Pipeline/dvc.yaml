@@ -141,8 +141,6 @@ stages:
       - data/metrics/stats_current.json
     outs:
       - data/metrics/anomalies_current.json
-      - data/metrics/anomalies:
-          persist: true
 
   bias_slicing:
     cmd: python -m scripts.run_pipeline bias_slicing

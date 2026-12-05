@@ -13,7 +13,6 @@ The flags are hints for the team review, not proof that a mapping is wrong.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -92,7 +91,7 @@ def render_report(labels: pd.DataFrame, movies: pd.DataFrame, mapping: DnaMappin
         "# Movie DNA sanity report",
         "",
         f"Mapping version: **{mapping.version}** ({mapping.status or 'reviewed by the team'}).  ",
-        f"Movies labelled: **{len(labels):,}**. Generated: {datetime.now(UTC):%Y-%m-%d %H:%M UTC}.",
+        f"Movies labelled: **{len(labels):,}**.",
         "",
         "Scores are percentiles (0 = lowest, 1 = highest) of the raw tag-relevance score.",
         "The Tag Genome is used only to build these labels; it is never a model input.",

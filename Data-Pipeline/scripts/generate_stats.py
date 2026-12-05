@@ -1,20 +1,24 @@
 """Per-run schema and statistics, compared with the previous comparable run.
 
-Each run writes ``data/metrics/stats/<profile>/stats_<run_id>.json`` with the
-schema, row counts, per-column statistics (null rates, numeric distributions,
-top categories) and slice counts, then compares it with the previous run of the
-same profile (TMDB stage + sample size) to record drift:
+Each run writes ``data/metrics/stats/<profile>/latest.json`` (and
+``data/metrics/stats_current.json``) with the schema, row counts, per-column
+statistics (null rates, numeric distributions, top categories) and slice
+counts, after comparing it with the previous run of the same profile (TMDB
+stage + sample size) to record drift:
 
 * schema changes (added / removed columns, dtype changes)
 * null-rate jumps per column
 * row-count changes
 * distribution shift of slice columns, measured with PSI
+
+The documents hold no run id or timestamp, so a repeated run from cache writes identical files (they
+are DVC outputs). The run id, start time and drift summary of every run are recorded in
+``logs/runs/<run_id>.json`` by the task layer instead of a per-run history folder.
 """
 
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -107,8 +111,8 @@ def psi(expected: dict[str, float], actual: dict[str, float], eps: float = PSI_E
 def compare_runs(previous: dict[str, Any] | None, current: dict[str, Any]) -> dict[str, Any]:
     """Drift report between two stats documents (empty when there is no previous run)."""
     if not previous:
-        return {"previous_run_id": None, "note": "no previous run for this profile"}
-    drift: dict[str, Any] = {"previous_run_id": previous.get("run_id"), "datasets": {}, "psi": {}}
+        return {"has_previous": False, "note": "no previous run for this profile"}
+    drift: dict[str, Any] = {"has_previous": True, "datasets": {}, "psi": {}}
     for name, cur in current["datasets"].items():
         prev = previous.get("datasets", {}).get(name)
         if prev is None:
@@ -138,15 +142,13 @@ def compare_runs(previous: dict[str, Any] | None, current: dict[str, Any]) -> di
     return drift
 
 
-def build_stats(catalog: pd.DataFrame, labels: pd.DataFrame, emb_index: pd.DataFrame, run_id: str,
-                profile: str) -> dict[str, Any]:
-    """Assemble the statistics document for one run."""
+def build_stats(catalog: pd.DataFrame, labels: pd.DataFrame, emb_index: pd.DataFrame, profile: str
+                ) -> dict[str, Any]:
+    """Assemble the statistics document for one run (no run id or timestamp: see the module doc)."""
     labelled = catalog["movieId"].isin(set(labels["movieId"]))
     embedded = catalog["movieId"].isin(set(emb_index["movieId"]))
     return {
-        "run_id": run_id,
         "profile": profile,
-        "generated_at": datetime.now(UTC).isoformat(),
         "datasets": {
             "catalog": dataset_stats(catalog),
             "dna_labels": dataset_stats(labels[["movieId", *DNA_DIMENSIONS]]),
@@ -177,22 +179,23 @@ def load_previous(cfg: PipelineConfig, profile: str) -> dict[str, Any] | None:
 
 
 def run_generate_stats(cfg: PipelineConfig, run_id: str | None = None) -> dict[str, Any]:
-    """Compute stats for the current outputs, record drift and update ``latest.json``."""
-    run_id = run_id or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    safe_run_id = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in run_id)
+    """Compute stats for the current outputs, record drift and update ``latest.json``.
+
+    ``run_id`` is only echoed in the returned summary (which the task layer writes to the run log).
+    """
     profile = run_profile(cfg.tmdb_stage, cfg.sample_size)
     catalog = read_parquet(cfg.processed_dir / CLEAN_FILE)
     labels = read_parquet(cfg.processed_dir / DNA_LABELS_FILE)
     emb_index = read_parquet(cfg.processed_dir / EMBEDDINGS_INDEX_FILE)
 
-    stats = build_stats(catalog, labels, emb_index, safe_run_id, profile)
+    stats = build_stats(catalog, labels, emb_index, profile)
     previous = load_previous(cfg, profile)
     stats["drift"] = compare_runs(previous, stats)
     out_dir = ensure_dir(stats_dir(cfg, profile))
-    write_json(out_dir / f"stats_{safe_run_id}.json", stats)
     write_json(out_dir / LATEST_FILE, stats)
     write_json(cfg.metrics_dir / "stats_current.json", stats)
-    logger.info("Stats for %s (%s): catalog rows=%d, coverage=%s, psi=%s", safe_run_id, profile,
+    logger.info("Stats (%s): catalog rows=%d, coverage=%s, psi=%s", profile,
                 stats["datasets"]["catalog"]["rows"], stats["coverage"], stats["drift"].get("psi"))
-    return {"run_id": safe_run_id, "profile": profile, "coverage": stats["coverage"],
-            "psi": stats["drift"].get("psi", {}), "previous_run_id": stats["drift"].get("previous_run_id")}
+    return {"run_id": run_id, "profile": profile, "coverage": stats["coverage"],
+            "psi": stats["drift"].get("psi", {}), "has_previous": stats["drift"].get("has_previous", False),
+            "drift": stats["drift"]}

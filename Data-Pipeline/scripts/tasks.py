@@ -10,10 +10,13 @@ Airflow.
 from __future__ import annotations
 
 import os
+import time
+from datetime import UTC, datetime
 from typing import Any
 
 from scripts.config import PIPELINE_ROOT, PipelineConfig, load_config
 from scripts.logging_utils import get_logger, log_step, setup_logging
+from scripts.run_log import record_step
 
 logger = get_logger(__name__)
 
@@ -54,12 +57,29 @@ def build_config(context: dict[str, Any] | None = None) -> PipelineConfig:
 
 
 def _run(step: str, context: dict[str, Any], fn: Any, *args: Any) -> dict[str, Any]:
-    """Build the config, log the step and run ``fn(cfg, *args)``."""
+    """Build the config, log the step, run ``fn(cfg, *args)`` and record it in the run log.
+
+    Start time, duration, status and the returned summary go to ``logs/runs/<run_id>.json``
+    (untracked), so versioned outputs never carry run-specific values.
+    """
     cfg = build_config(context)
+    run_id = context.get("run_id")
     logger.info("Step %s | stage=%s sample_size=%s use_cache=%s run_id=%s", step, cfg.tmdb_stage,
-                cfg.sample_size, cfg.use_cache, context.get("run_id"))
-    with log_step(logger, step):
-        return fn(cfg, *args)
+                cfg.sample_size, cfg.use_cache, run_id)
+    started_at, start = datetime.now(UTC), time.perf_counter()
+    status, result = "failed", None
+    try:
+        with log_step(logger, step):
+            result = fn(cfg, *args)
+        status = "success"
+        return result
+    finally:
+        try:
+            record_step(cfg.logs_dir, run_id, step, started_at=started_at,
+                        duration_seconds=time.perf_counter() - start, status=status,
+                        details={"sample_size": cfg.sample_size, "tmdb_stage": cfg.tmdb_stage, "result": result})
+        except (OSError, TypeError, ValueError) as exc:  # the run log must never fail a step
+            logger.warning("Could not write the run log for %s: %s", step, exc)
 
 
 def download_movielens(**context: Any) -> dict[str, Any]:

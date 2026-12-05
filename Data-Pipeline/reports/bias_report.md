@@ -1,6 +1,6 @@
 # Bias report: data slicing, Fairlearn analysis and mitigation
 
-Generated 2026-12-05 03:01 UTC from 13,666 movies that have a clean catalog entry, Movie DNA labels and a plot embedding.
+Built from 13,666 movies that have a clean catalog entry, Movie DNA labels and a plot embedding.
 
 ## Why slices are movie attributes
 

@@ -180,7 +180,7 @@ def check_validation(reports: dict[str, dict[str, Any] | None]) -> list[Anomaly]
 def check_drift(drift: dict[str, Any], cfg: PipelineConfig) -> list[Anomaly]:
     """PSI shifts, null-rate jumps and row drops versus the previous run."""
     out: list[Anomaly] = []
-    if not drift or drift.get("previous_run_id") is None:
+    if not drift or not drift.get("has_previous", drift.get("previous_run_id") is not None):
         return out
     for col, value in drift.get("psi", {}).items():
         sev = "critical" if value >= cfg.psi_critical else "warning" if value >= cfg.psi_warning else None
@@ -255,10 +255,10 @@ def run_detect_anomalies(cfg: PipelineConfig, run_id: str | None = None) -> dict
     join_stats = _maybe_read(cfg.interim_dir / JOIN_STATS_FILE)
     anomalies = detect_anomalies(catalog, cfg, (latest or {}).get("drift"), reports, join_stats)
     counts = summarise(anomalies)
-    payload = {"run_id": run_id, "counts": counts, "anomalies": [a.to_dict() for a in anomalies]}
+    # No run id in the versioned file (DVC output); each run's anomalies are kept in the returned
+    # summary, which the task layer writes to logs/runs/<run_id>.json.
+    payload = {"counts": counts, "anomalies": [a.to_dict() for a in anomalies]}
     write_json(cfg.metrics_dir / ANOMALIES_FILE, payload)
-    safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in (run_id or "manual"))
-    write_json(cfg.metrics_dir / "anomalies" / f"anomalies_{safe}.json", payload)
     for a in anomalies:
         log = logger.warning if SEVERITY_ORDER[a.severity] >= 1 else logger.info
         log("Anomaly [%s] %s/%s: %s", a.severity, a.check, a.dataset, a.message)
@@ -272,4 +272,4 @@ def run_detect_anomalies(cfg: PipelineConfig, run_id: str | None = None) -> dict
     blocking = [a for a in anomalies if a.severity == "critical" and a.blocking]
     if blocking and cfg.fail_on_critical_anomaly:
         raise AnomalyError("Blocking anomalies found: " + "; ".join(a.message for a in blocking))
-    return {"counts": counts, "alert_sent": bool(alertable)}
+    return {"run_id": run_id, "counts": counts, "alert_sent": bool(alertable), "anomalies": payload["anomalies"]}

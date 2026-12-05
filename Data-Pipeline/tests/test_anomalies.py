@@ -108,9 +108,11 @@ def test_run_detect_anomalies_alerts_and_saves(cfg):
     write_json(cfg.interim_dir / JOIN_STATS_FILE, {"match_rate": 0.99, "matched": 100, "year_mismatches": 0})
     out = an.run_detect_anomalies(cfg, run_id="run/1")
     assert out["alert_sent"] and out["counts"]["critical"] == 1
+    assert out["run_id"] == "run/1" and out["anomalies"][0]["severity"] == "critical"
     saved = json.loads((cfg.metrics_dir / an.ANOMALIES_FILE).read_text())
     assert saved["counts"]["critical"] == 1
-    assert (cfg.metrics_dir / "anomalies" / "anomalies_run_1.json").is_file()
+    assert "run_id" not in saved  # versioned output carries no run-specific values
+    assert not (cfg.metrics_dir / "anomalies").exists()  # per-run history lives in logs/runs/
     alerts = (cfg.logs_dir / "alerts.log").read_text()
     assert "VibeSpace data anomalies" in alerts
 
@@ -125,5 +127,6 @@ def test_blocking_anomaly_fails_task(cfg):
 
 def test_no_alert_when_clean(cfg):
     write_parquet(cfg.processed_dir / CLEAN_FILE, catalog())
-    assert an.run_detect_anomalies(cfg) == {"counts": {"info": 0, "warning": 0, "critical": 0}, "alert_sent": False}
+    assert an.run_detect_anomalies(cfg) == {"run_id": None, "counts": {"info": 0, "warning": 0, "critical": 0},
+                                            "alert_sent": False, "anomalies": []}
     assert not (cfg.logs_dir / "alerts.log").exists()

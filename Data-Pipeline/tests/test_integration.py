@@ -78,7 +78,7 @@ def test_full_pipeline_on_fixtures(offline, tmp_path, capsys):
     assert emb.shape == (len(index), 384) and 11 not in set(index["movieId"])  # no overview -> skipped
 
     assert results["validate_raw"]["success"] and results["validate_processed"]["success"]
-    assert results["generate_stats"]["previous_run_id"] is None
+    assert results["generate_stats"]["has_previous"] is False
     assert "baseline" in results["bias_slicing"]["overall_mae"]
     assert (tmp_path / "reports" / "bias_report.md").is_file()
     assert (tmp_path / "reports" / "dna_sanity_report.md").is_file()
@@ -91,7 +91,19 @@ def test_full_pipeline_on_fixtures(offline, tmp_path, capsys):
     assert second["download_movielens"]["skipped"] is True
     assert second["fetch_tmdb"]["attempted"] == 0
     assert second["encode_plots"]["newly_encoded"] == 0
-    assert second["generate_stats"]["previous_run_id"] == "it1"
+    assert second["generate_stats"]["has_previous"] is True
+    run_log = json.loads((tmp_path / "logs" / "runs" / "it2.json").read_text())
+    assert run_log["run_id"] == "it2" and run_log["steps"]["fetch_tmdb"]["status"] == "success"
+    assert "duration_seconds" in run_log["steps"]["fetch_tmdb"]["details"]["result"]
+
+    # A third run from cache leaves every versioned output and report byte-identical (no timestamps,
+    # run ids or durations inside them); only logs/ changes.
+    versioned_before = _tree_hashes(data) | {f"reports/{k}": v for k, v in _tree_hashes(tmp_path / "reports").items()}
+    code = run_pipeline.main(["all", "--skip", "dvc_version", "--run-id", "it3"])
+    capsys.readouterr()
+    assert code == 0
+    versioned_after = _tree_hashes(data) | {f"reports/{k}": v for k, v in _tree_hashes(tmp_path / "reports").items()}
+    assert versioned_after == versioned_before
 
 
 def test_pipeline_stops_on_bad_tmdb_key(offline, capsys, tmp_path):
