@@ -5,10 +5,13 @@ Used by ``deploy/setup_monitoring.sh``. Talks to the Cloud Monitoring REST API w
 so no gcloud alpha/beta components are needed. Every resource is found by its display name (the channel by
 its email address) and updated in place when it exists, so re-running is safe:
 
-1. email notification channel   (``deploy/monitoring/channel_email.json``)
-2. uptime check on ``/health``    (``uptime_check.json``)
-3. three alert policies          (``alert_5xx_rate.json``, ``alert_p95_latency.json``, ``alert_uptime.json``)
-4. the dashboard                 (``dashboard.json``)
+1. email notification channel   (``deploy/monitoring/channel_email.json``; the team address, or an existing
+   channel given by name)
+2. log-based metrics             (``metrics/*.json``: swipes, likes, session length, room completions)
+3. uptime check on ``/health``    (``uptime_check.json``)
+4. four alert policies           (``alert_5xx_rate.json``, ``alert_p95_latency.json``, ``alert_uptime.json``,
+                                  ``alert_like_rate.json``)
+5. the dashboard                 (``dashboard.json``)
 
 Templates use ``${NAME}`` placeholders (``PROJECT_ID``, ``SERVICE``, ``REGION``, ``HOST``, ``ALERT_EMAIL``,
 ``CHANNEL``, ``CHECK_ID``). The resource names are written to ``deploy/monitoring/resources.json``.
@@ -30,7 +33,8 @@ from typing import Any
 TEMPLATES = Path(__file__).resolve().parent / "monitoring"
 API_V3 = "https://monitoring.googleapis.com/v3"
 API_V1 = "https://monitoring.googleapis.com/v1"
-ALERTS = ("alert_5xx_rate.json", "alert_p95_latency.json", "alert_uptime.json")
+LOGGING_V2 = "https://logging.googleapis.com/v2"
+ALERTS = ("alert_5xx_rate.json", "alert_p95_latency.json", "alert_uptime.json", "alert_like_rate.json")
 Http = Callable[[str, str, dict[str, Any] | None], dict[str, Any]]
 
 
@@ -104,17 +108,33 @@ def apply(values: dict[str, str], http: Http, templates: Path = TEMPLATES) -> di
     base = f"{API_V3}/projects/{project}"
     done: dict[str, Any] = {"project": project}
 
-    channel = render(templates / "channel_email.json", values)
-    email = channel["labels"]["email_address"]
-    name, action = upsert(
-        http,
-        f"{base}/notificationChannels",
-        "notificationChannels",
-        channel,
-        lambda c: c.get("type") == "email" and c.get("labels", {}).get("email_address") == email,
-    )
-    done["channel"] = {"name": name, "action": action, "email": email}
-    values = {**values, "CHANNEL": name}
+    if values.get("CHANNEL"):
+        done["channel"] = {"name": values["CHANNEL"], "action": "reused"}
+    else:
+        channel = render(templates / "channel_email.json", values)
+        email = channel["labels"]["email_address"]
+        name, action = upsert(
+            http,
+            f"{base}/notificationChannels",
+            "notificationChannels",
+            channel,
+            lambda c: c.get("type") == "email" and c.get("labels", {}).get("email_address") == email,
+        )
+        done["channel"] = {"name": name, "action": action, "email": email}
+        values = {**values, "CHANNEL": name}
+
+    done["log_metrics"] = []
+    metrics_url = f"{LOGGING_V2}/projects/{project}/metrics"
+    existing_metrics = {m.get("name") for m in list_all(http, metrics_url, "metrics")}
+    for path in sorted((templates / "metrics").glob("*.json")):
+        metric = render(path, values)
+        if metric["name"] in existing_metrics:
+            http("PUT", f"{metrics_url}/{metric['name']}", metric)
+            action = "updated"
+        else:
+            http("POST", metrics_url, metric)
+            action = "created"
+        done["log_metrics"].append({"name": metric["name"], "action": action})
 
     check = render(templates / "uptime_check.json", values)
     name, action = upsert(
@@ -169,7 +189,9 @@ def main(argv: list[str] | None = None, http: Http | None = None) -> int:
     parser.add_argument("--service", default="vibespace-api")
     parser.add_argument("--region", default="us-east1")
     parser.add_argument("--host", required=True, help="service host name (no scheme)")
-    parser.add_argument("--email", required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--email", help="team alert address (a channel is created or reused)")
+    target.add_argument("--channel", help="existing notification channel name (projects/<p>/notificationChannels/<id>)")
     parser.add_argument("--out", default=str(TEMPLATES / "resources.json"))
     parser.add_argument("--templates", default=str(TEMPLATES))
     args = parser.parse_args(argv)
@@ -183,7 +205,8 @@ def main(argv: list[str] | None = None, http: Http | None = None) -> int:
         "SERVICE": args.service,
         "REGION": args.region,
         "HOST": args.host.removeprefix("https://").rstrip("/"),
-        "ALERT_EMAIL": args.email,
+        "ALERT_EMAIL": args.email or "",
+        **({"CHANNEL": args.channel} if args.channel else {}),
     }
     try:
         result = apply(values, http, Path(args.templates))

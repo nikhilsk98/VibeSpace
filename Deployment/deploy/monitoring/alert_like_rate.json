@@ -1,0 +1,28 @@
+{
+  "displayName": "vibespace-api: like-rate down more than 30% vs baseline",
+  "documentation": {
+    "content": "The share of like/love swipes over the last hour on **${SERVICE}** is more than 30% below the like-rate of the previous 24 hours (only judged with more than 50 swipes in the hour). Cloud Monitoring limits PromQL alerts on log-based metrics to a 1d1h lookback, so the 7-day baseline rule (like-rate of the last day more than 30% below the previous 7 days) is applied daily by `monitor.yml` (`monitoring/recsys_quality.py`), which opens an issue and starts `recsys-train.yml`.\n\nRunbook: compare like-rate per retriever/ranker version on the \"VibeSpace API\" dashboard; if a new model version is the cause, roll back its champion pointer or set `RETRIEVER=dna` / `RANKER=score` on the service. See Deployment/README.md, Monitoring.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "like-rate (1 h) < 0.7 x like-rate (previous 24 h), > 50 swipes",
+      "conditionPrometheusQueryLanguage": {
+        "query": "(sum(increase(logging_googleapis_com:user_vibespace_likes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h])) / sum(increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h]))) < 0.7 * (sum(increase(logging_googleapis_com:user_vibespace_likes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1d] offset 1h)) / sum(increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1d] offset 1h))) and on() sum(increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h])) > 50",
+        "duration": "900s",
+        "evaluationInterval": "300s"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "86400s"
+  },
+  "notificationChannels": [
+    "${CHANNEL}"
+  ],
+  "userLabels": {
+    "app": "vibespace"
+  },
+  "severity": "WARNING"
+}

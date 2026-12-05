@@ -42,9 +42,14 @@ class FakeApi:
         if method == "POST":
             key = path.rsplit("/", 1)[-1]
             self.counter += 1
-            item = {**(body or {}), "name": f"{path}/{key[:4]}{self.counter}", "etag": "e1"}
+            name = (body or {})["name"] if key == "metrics" else f"{path}/{key[:4]}{self.counter}"
+            item = {**(body or {}), "name": name, "etag": "e1"}
             self.items.setdefault(key, []).append(item)
             return item
+        if method == "PUT":
+            key = path.split("/")[-2]
+            self.items[key] = [i for i in self.items[key] if not path.endswith("/" + i["name"])] + [dict(body or {})]
+            return {}
         if method == "PATCH":
             key = path.split("/")[-2]
             for i, item in enumerate(self.items[key]):
@@ -86,9 +91,16 @@ def test_render_unknown_placeholder(tmp_path: Path) -> None:
 
 def test_apply_creates_then_updates(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     fake = FakeApi()
-    first = api.apply(dict(VALUES), fake)
+    first = api.apply({k: v for k, v in VALUES.items() if k != "CHANNEL"}, fake)
     assert first["channel"]["action"] == "created" and first["uptime_check"]["action"] == "created"
-    assert [p["action"] for p in first["alert_policies"]] == ["created"] * 3
+    assert [p["action"] for p in first["alert_policies"]] == ["created"] * 4
+    assert [m["action"] for m in first["log_metrics"]] == ["created"] * 4
+    assert {m["name"] for m in fake.items["metrics"]} == {
+        "vibespace_likes",
+        "vibespace_room_completions",
+        "vibespace_session_length",
+        "vibespace_swipes",
+    }
     policy = fake.items["alertPolicies"][0]
     assert policy["notificationChannels"] == [first["channel"]["name"]]
     uptime_policy = fake.items["alertPolicies"][2]
@@ -100,9 +112,44 @@ def test_apply_creates_then_updates(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert api.main([*args, "--out", str(out)], http=fake) == 0
     second = json.loads(out.read_text())
     assert second["channel"]["action"] == "updated" and second["dashboard"]["action"] == "updated"
-    assert len(fake.items["alertPolicies"]) == 3 and len(fake.items["dashboards"]) == 1
+    assert len(fake.items["alertPolicies"]) == 4 and len(fake.items["dashboards"]) == 1
+    assert [m["action"] for m in second["log_metrics"]] == ["updated"] * 4 and len(fake.items["metrics"]) == 4
     assert any(m == "PATCH" and "updateMask=" in u for m, u in fake.calls)
     assert fake.items["dashboards"][0]["etag"] == "e1"
+
+
+def test_existing_channel_is_reused(tmp_path: Path) -> None:
+    fake = FakeApi()
+    out = tmp_path / "r.json"
+    channel = "projects/p1/notificationChannels/77"
+    assert api.main(["--project", "p1", "--host", "h", "--channel", channel, "--out", str(out)], http=fake) == 0
+    result = json.loads(out.read_text())
+    assert result["channel"] == {"name": channel, "action": "reused"} and "notificationChannels" not in fake.items
+    assert all(p["notificationChannels"] == [channel] for p in fake.items["alertPolicies"])
+
+
+def test_like_rate_alert_and_metrics_templates() -> None:
+    alert = api.render(api.TEMPLATES / "alert_like_rate.json", VALUES)
+    query = alert["conditions"][0]["conditionPrometheusQueryLanguage"]["query"]
+    assert "< 0.7 *" in query and "[1d] offset 1h" in query and "> 50" in query
+    for path in sorted((api.TEMPLATES / "metrics").glob("*.json")):
+        metric = api.render(path, VALUES)
+        assert metric["name"] == path.stem and 'service_name="vibespace-api"' in metric["filter"]
+        assert "NOT jsonPayload.simulation:*" in metric["filter"]
+        labels = {label["key"] for label in metric["metricDescriptor"].get("labels", [])}
+        assert labels == set(metric.get("labelExtractors", {}))
+    swipes = api.render(api.TEMPLATES / "metrics" / "vibespace_swipes.json", VALUES)
+    assert {"mood", "retriever_version", "ranker_version"} <= set(swipes["labelExtractors"])
+    dash = api.render(api.TEMPLATES / "dashboard.json", VALUES)
+    titles = " ".join(t["widget"]["title"] for t in dash["mosaicLayout"]["tiles"])
+    for word in (
+        "Swipes per hour by mood",
+        "Like-rate by mood",
+        "retriever / ranker version",
+        "Session length",
+        "Room",
+    ):
+        assert word in titles
 
 
 def test_main_errors(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

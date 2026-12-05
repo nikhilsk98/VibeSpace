@@ -1,0 +1,50 @@
+{
+  "name": "vibespace_swipes",
+  "description": "Swipes on recommended cards (app/events.py swipe), by mood, action and model versions.",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND NOT jsonPayload.simulation:* AND jsonPayload.event=\"swipe\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "unit": "1",
+    "labels": [
+      {
+        "key": "mood",
+        "valueType": "STRING",
+        "description": "target mood"
+      },
+      {
+        "key": "action",
+        "valueType": "STRING",
+        "description": "like, love or skip"
+      },
+      {
+        "key": "retriever",
+        "valueType": "STRING",
+        "description": "two_tower or dna"
+      },
+      {
+        "key": "retriever_version",
+        "valueType": "STRING",
+        "description": "two-tower champion version"
+      },
+      {
+        "key": "ranker",
+        "valueType": "STRING",
+        "description": "lightgbm or score"
+      },
+      {
+        "key": "ranker_version",
+        "valueType": "STRING",
+        "description": "ranker champion version"
+      }
+    ]
+  },
+  "labelExtractors": {
+    "mood": "EXTRACT(jsonPayload.mood)",
+    "action": "EXTRACT(jsonPayload.action)",
+    "retriever": "EXTRACT(jsonPayload.retriever)",
+    "retriever_version": "EXTRACT(jsonPayload.retriever_version)",
+    "ranker": "EXTRACT(jsonPayload.ranker)",
+    "ranker_version": "EXTRACT(jsonPayload.ranker_version)"
+  }
+}

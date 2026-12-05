@@ -223,13 +223,173 @@
       {
         "xPos": 0,
         "yPos": 48,
+        "width": 24,
+        "height": 16,
+        "widget": {
+          "title": "Swipes per hour by mood",
+          "xyChart": {
+            "dataSets": [
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "sum by (mood) (increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h]))"
+                },
+                "plotType": "STACKED_BAR",
+                "targetAxis": "Y1",
+                "legendTemplate": "{{mood}}"
+              }
+            ],
+            "yAxis": {
+              "scale": "LINEAR"
+            }
+          }
+        }
+      },
+      {
+        "xPos": 24,
+        "yPos": 48,
+        "width": 24,
+        "height": 16,
+        "widget": {
+          "title": "Like-rate by mood (1 h)",
+          "xyChart": {
+            "dataSets": [
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "sum by (mood) (increase(logging_googleapis_com:user_vibespace_likes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h])) / sum by (mood) (increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h]))"
+                },
+                "plotType": "LINE",
+                "targetAxis": "Y1",
+                "legendTemplate": "{{mood}}"
+              }
+            ],
+            "yAxis": {
+              "scale": "LINEAR"
+            }
+          }
+        }
+      },
+      {
+        "xPos": 0,
+        "yPos": 64,
+        "width": 24,
+        "height": 16,
+        "widget": {
+          "title": "Like-rate by retriever / ranker version (1 h)",
+          "xyChart": {
+            "dataSets": [
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "sum by (retriever,retriever_version,ranker,ranker_version) (increase(logging_googleapis_com:user_vibespace_likes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h])) / sum by (retriever,retriever_version,ranker,ranker_version) (increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h]))"
+                },
+                "plotType": "LINE",
+                "targetAxis": "Y1",
+                "legendTemplate": "{{retriever}} {{retriever_version}} + {{ranker}} {{ranker_version}}"
+              }
+            ],
+            "yAxis": {
+              "scale": "LINEAR"
+            }
+          }
+        }
+      },
+      {
+        "xPos": 24,
+        "yPos": 64,
+        "width": 24,
+        "height": 16,
+        "widget": {
+          "title": "Like-rate: last hour vs 7-day baseline",
+          "xyChart": {
+            "dataSets": [
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "sum(increase(logging_googleapis_com:user_vibespace_likes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h])) / sum(increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h]))"
+                },
+                "plotType": "LINE",
+                "targetAxis": "Y1",
+                "legendTemplate": "last hour"
+              },
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "sum(increase(logging_googleapis_com:user_vibespace_likes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[7d] offset 1h)) / sum(increase(logging_googleapis_com:user_vibespace_swipes{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[7d] offset 1h))"
+                },
+                "plotType": "LINE",
+                "targetAxis": "Y1",
+                "legendTemplate": "7-day baseline"
+              }
+            ],
+            "yAxis": {
+              "scale": "LINEAR"
+            }
+          }
+        }
+      },
+      {
+        "xPos": 0,
+        "yPos": 80,
+        "width": 24,
+        "height": 16,
+        "widget": {
+          "title": "Session length p50 / p95 (swipes per session)",
+          "xyChart": {
+            "dataSets": [
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "histogram_quantile(0.5, sum by (le) (increase(logging_googleapis_com:user_vibespace_session_length_bucket{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h])))"
+                },
+                "plotType": "LINE",
+                "targetAxis": "Y1",
+                "legendTemplate": "p50"
+              },
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "histogram_quantile(0.95, sum by (le) (increase(logging_googleapis_com:user_vibespace_session_length_bucket{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h])))"
+                },
+                "plotType": "LINE",
+                "targetAxis": "Y1",
+                "legendTemplate": "p95"
+              }
+            ],
+            "yAxis": {
+              "scale": "LINEAR"
+            }
+          }
+        }
+      },
+      {
+        "xPos": 24,
+        "yPos": 80,
+        "width": 24,
+        "height": 16,
+        "widget": {
+          "title": "Room completions per hour",
+          "xyChart": {
+            "dataSets": [
+              {
+                "timeSeriesQuery": {
+                  "prometheusQuery": "sum(increase(logging_googleapis_com:user_vibespace_room_completions{monitored_resource=\"cloud_run_revision\",service_name=\"${SERVICE}\"}[1h]))"
+                },
+                "plotType": "STACKED_BAR",
+                "targetAxis": "Y1",
+                "legendTemplate": "rooms"
+              }
+            ],
+            "yAxis": {
+              "scale": "LINEAR"
+            }
+          }
+        }
+      },
+      {
+        "xPos": 0,
+        "yPos": 96,
         "width": 48,
         "height": 8,
         "widget": {
           "title": "About",
           "text": {
             "format": "MARKDOWN",
-            "content": "VibeSpace serving API (`${SERVICE}`, ${REGION}). Alerts: 5xx rate > 5% (5 min), p95 latency > 3 s (10 min), /health uptime check. Drift and decay are checked daily by the monitor workflow (see Deployment/README.md)."
+            "content": "VibeSpace serving API (`${SERVICE}`, ${REGION}). Alerts: 5xx rate > 5% (5 min), p95 latency > 3 s (10 min), /health uptime check, like-rate down > 30% vs the 7-day baseline. Swipe panels use the log-based metrics vibespace_swipes, vibespace_likes, vibespace_session_length and vibespace_room_completions (app/events.py). Drift, decay and recommender quality are checked daily by the monitor workflow (see Deployment/README.md)."
           }
         }
       }

@@ -9,6 +9,9 @@
 #    (workflow_dispatch); a manual run with trigger_retraining: false opens "Drift/decay detected: <reasons>".
 #    model-train promotes a new champion only if it passes its gates, and deploy.yml
 #    then rolls it out when the champion changed.
+# 5. Job recsys (delayed labels): like-rate, online NDCG@10 and ranker-feature drift from the swipe logs of the
+#    last day vs the 7 days before (monitoring/recsys_quality.py, configs/recsys_monitoring.yaml). quality_drop or
+#    drift -> issue "Recsys retraining triggered: <reasons>" and recsys-train.yml (when that workflow exists).
 # Google Cloud access is keyless (Workload Identity Federation): repository variables
 # GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT. Optional secret SLACK_WEBHOOK_URL.
 # Under `act` (local runs) every Google Cloud step is skipped: the monitor runs on synthetic skewed inputs
@@ -64,23 +67,23 @@ jobs:
       OUT: monitoring-out
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
         if: ${{ !env.ACT }}
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Set up gcloud
         if: ${{ !env.ACT }}
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       - name: Model and reference of the serving revision (from its image)
         if: ${{ !env.ACT }}
@@ -172,8 +175,8 @@ jobs:
           EOF
 
       - name: Upload the monitor report
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        if: ${{ always() && !env.ACT }} # act's artifact server does not speak the v7 protocol
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: monitor-report
           path: |
@@ -228,3 +231,122 @@ jobs:
         run: |
           echo "the monitor failed (see the Drift monitor step)"
           exit 1
+
+  recsys:
+    name: recommender quality (delayed labels) and drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: Deployment
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      OUT: recsys-out
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: ${{ !env.ACT }}
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        if: ${{ !env.ACT }}
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Install the monitor environment (Evidently)
+        run: |
+          set -euo pipefail
+          python -m venv .venv-monitor
+          .venv-monitor/bin/pip install --quiet -r requirements-monitor.txt
+
+      - name: Recommender quality and drift
+        id: recsys
+        run: |
+          set -euo pipefail
+          args=(--out "${OUT}")
+          if [[ -n "${ACT:-}" ]]; then
+            echo "act: Cloud Logging skipped; synthetic swipes with a like-rate drop (expected: quality_drop)"
+            .venv-monitor/bin/python - <<'EOF'
+          import json
+          from datetime import UTC, datetime
+          from monitoring.recsys_quality import synthetic_events
+          now = datetime(2026, 12, 4, tzinfo=UTC)
+          with open("swipes.jsonl", "w") as fh:
+              fh.writelines(json.dumps(e) + "\n" for e in synthetic_events(now, current_like_rate=0.2))
+          EOF
+            args+=(--events swipes.jsonl --now 2026-12-04T00:00:00Z)
+          else
+            args+=(--project "${PROJECT_ID}")
+          fi
+          .venv-monitor/bin/python -m monitoring.recsys_quality "${args[@]}"
+          decision="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["decision"])' "${OUT}/recsys_decision.json")"
+          echo "decision=${decision}" >> "$GITHUB_OUTPUT"
+
+      - name: Job summary
+        if: ${{ always() }}
+        run: |
+          python3 - "${OUT}/recsys_decision.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          try:
+              d = json.load(open(sys.argv[1]))
+          except OSError:
+              print("## VibeSpace recommender monitor\n\nNo decision was written (see the logs)."); raise SystemExit
+          c, b = d["current"], d["baseline"]
+          print(f"## VibeSpace recommender monitor: {d['decision']}\n")
+          print("\n".join(f"- {r}" for r in d["reasons"]))
+          print("\n| metric | last day | previous 7 days |\n|---|---|---|")
+          for key in ("swipes", "sessions", "like_rate", "ndcg"):
+              print(f"| {key} | {c[key]} | {b[key]} |")
+          if c["per_mood"]:
+              print("\n| mood | swipes | like-rate |\n|---|---|---|")
+              print("\n".join(f"| {k} | {v['swipes']} | {v['like_rate']} |" for k, v in c["per_mood"].items()))
+          EOF
+
+      - name: Upload the recommender report
+        if: ${{ always() && !env.ACT }} # act's artifact server does not speak the v7 protocol
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recsys-monitor-report
+          path: Deployment/recsys-out/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Issue and recsys-train dispatch (quality drop or drift)
+        if: ${{ steps.recsys.outputs.decision == 'quality_drop' || steps.recsys.outputs.decision == 'drift' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: main
+          ALLOW_RETRAINING: ${{ github.event_name == 'schedule' || inputs.trigger_retraining }}
+        run: |
+          set -euo pipefail
+          event=recsys_quality_drop
+          train_run="not started: retraining disabled for this run"
+          dispatch=()
+          if [[ "${ALLOW_RETRAINING}" == "true" ]]; then
+            if [[ -n "${ACT:-}" ]] || gh workflow view recsys-train.yml --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+              event=recsys_retraining_triggered
+              dispatch=(gh workflow run recsys-train.yml --ref "${DEFAULT_BRANCH}")
+              train_run="recsys-train.yml on ${DEFAULT_BRANCH} (workflow_dispatch from ${RUN_URL})"
+            else
+              train_run="not started: recsys-train.yml does not exist on this repository yet"
+            fi
+          fi
+          python3 monitoring/notify.py --event "${event}" --decision "${OUT}/recsys_decision.json" \
+            --run-url "${RUN_URL}" --train-run "${train_run}" --out notify-out
+          if [[ -n "${ACT:-}" ]]; then
+            echo "act: would run: ${dispatch[*]:-<no dispatch>}"
+            echo "act: would run: gh issue create --title \"$(cat notify-out/title.txt)\" --body-file notify-out/body.md"
+            exit 0
+          fi
+          if (( ${#dispatch[@]} )); then "${dispatch[@]}"; fi
+          gh issue create --repo "${GITHUB_REPOSITORY}" --title "$(cat notify-out/title.txt)" --body-file notify-out/body.md
