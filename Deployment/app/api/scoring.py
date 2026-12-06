@@ -389,6 +389,7 @@ class MeterSettings:
     ready_at: int = 75
     fit_per_like: float = 4.0  # each like adds fit_per_like x (its match % / fit_ref_percent)
     fit_ref_percent: float = 80.0
+    keyword_fit_points: float = 25.0  # keyword moods: a like's fit % also counts the deck's keyword boost (x points)
     superlike_factor: float = 2.0
     consistency_max: float = 15.0  # liked Movie DNA clusters (mean absolute deviation from the centroid)
     spread_full: float = 0.08  # spread at or below this earns the full consistency (tight sessions about 0.06)
@@ -440,7 +441,7 @@ def meter_reason(ready: bool, n_likes: int, consistency: float, lead: float, top
 
 
 def smart_meter(
-    likes: Sequence[tuple[int, str]],
+    likes: Sequence[tuple[float, str]],
     liked_dna: np.ndarray,
     candidate_scores: Sequence[float],
     settings: MeterSettings,

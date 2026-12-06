@@ -138,6 +138,7 @@ class ProviderCatalog:
         """
         out: dict[str, list[dict[str, Any]]] = {"stream": [], "rent": [], "buy": []}
         seen: dict[str, set[int]] = {k: set() for k in out}
+        names: dict[str, set[str]] = {k: set() for k in out}  # long-tail channels can share a brand name
         lists = [("stream", k) for k in STREAM_KINDS] + [("rent", "rent"), ("buy", "buy")]
         for target, kind in lists:
             for p in sorted(raw.get(kind) or [], key=lambda p: int(p.get("display_priority") or 999)):
@@ -146,9 +147,10 @@ class ProviderCatalog:
                 service = self.canonical(
                     int(p["provider_id"]), str(p.get("provider_name") or ""), p.get("logo_path"), kind
                 )
-                if service.id in seen[target]:
+                if service.id in seen[target] or service.name.lower() in names[target]:
                     continue
                 seen[target].add(service.id)
+                names[target].add(service.name.lower())
                 out[target].append(
                     {
                         "id": service.id,

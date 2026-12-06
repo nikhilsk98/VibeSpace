@@ -61,6 +61,7 @@ meter:
   ready_at: 75
   fit_per_like: 4.0         # each like adds 4 x (its match % / 80); super likes x2
   fit_ref_percent: 80.0
+  keyword_fit_points: 25.0  # keyword moods: fit % + 25 x the deck's keyword boost of that like (capped at 100)
   superlike_factor: 2.0
   consistency_max: 15.0     # liked DNA spread (mean |x - centroid|): <= 0.08 full, >= 0.20 none (random likes ~0.22)
   spread_full: 0.08

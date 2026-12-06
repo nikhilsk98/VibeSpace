@@ -395,8 +395,25 @@ class AppService:
         top_title = None
         if ranked:
             top_title = str(ctx.catalog.record(ctx.catalog.row(ranked[0][0]))["title"])  # type: ignore[arg-type]
+        kb = self.settings.keyword_boost
+        adjust = (
+            keyword_adjustment(
+                ctx.target.moods,
+                ctx.session.feeling,
+                [self.signal(ctx.catalog, m).score for m, _ in likes],
+                kb.moods,
+                kb.feelings,
+            )
+            if self._keyword_moods(ctx)
+            else [0.0] * len(likes)
+        )
+        # a Mind-blown like is picked partly for its keywords, so its fit counts them as the deck does
+        fits = [
+            min(100.0, max(0.0, pct(self.match_score(ctx, m)) + s.keyword_fit_points * a))
+            for (m, _), a in zip(likes, adjust, strict=True)
+        ]
         return scoring.smart_meter(
-            [(pct(self.match_score(ctx, m)), k) for m, k in likes],
+            [(f, k) for f, (_, k) in zip(fits, likes, strict=True)],
             dna,
             [sc for _, sc in ranked],
             s,

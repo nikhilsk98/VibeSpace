@@ -86,3 +86,10 @@ def test_no_services_prefers_movies_on_majors(client: TestClient, svc: Any) -> N
         )
     finally:
         svc.settings.major_boost = 0.04
+
+
+def test_channels_of_one_unknown_brand_are_listed_once(catalog: ProviderCatalog) -> None:
+    """Regression: two TMDB channel ids of a long-tail brand ("Cinemax Amazon Channel", "Cinemax Apple TV Channel")
+    both became "Cinemax" in the stream list."""
+    lists = raw(("flatrate", 70001, "Cinemax Amazon Channel"), ("flatrate", 70002, "Cinemax Apple TV Channel"))
+    assert [p["name"] for p in catalog.providers(lists, set())["stream"]] == ["Cinemax"]

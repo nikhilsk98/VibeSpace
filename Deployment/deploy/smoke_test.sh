@@ -12,7 +12,7 @@ set -euo pipefail
 URL="${1:?usage: smoke_test.sh <base-url> <expected-model-version> [result.json]}"
 EXPECTED="${2:?expected model version required}"
 RESULT_FILE="${3:-}"
-HEALTH_TIMEOUT="${SMOKE_HEALTH_TIMEOUT:-180}"
+HEALTH_TIMEOUT="${SMOKE_HEALTH_TIMEOUT:-300}"  # a lazy v1 load can take ~3 min under CPU throttling
 HEALTH_INTERVAL="${SMOKE_HEALTH_INTERVAL:-5}"
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON="${PYTHON:-python3}"

@@ -91,3 +91,27 @@ def test_api_returns_the_meter_on_deck_and_match(client: TestClient) -> None:
         and 0 <= c["consistency"] <= 15
         and 0 <= c["lead"] <= 20
     )
+
+
+def test_keyword_mood_likes_count_their_keyword_signal_in_fit(client: TestClient, svc: Any) -> None:
+    """Mind-blown likes are picked partly for their keywords: their fit counts the deck's keyword boost."""
+    import numpy as np
+
+    ids = [
+        c["id"]
+        for c in client.post("/api/recommendations", json=session(moods=["mind_blown"], count=6)).json()["cards"]
+    ]
+    body = session(moods=["mind_blown"], liked=ids[:5], count=1)
+    catalog = svc.v2.catalog
+    catalog.kw_score = np.zeros(len(catalog))
+    svc._kw_cache.clear()
+    plain = client.post("/api/recommendations", json=body).json()["meter"]["components"]["fit"]
+    catalog.kw_score = np.ones(len(catalog))
+    svc._kw_cache.clear()
+    boosted = client.post("/api/recommendations", json=body).json()["meter"]["components"]["fit"]
+    assert boosted > plain and boosted <= 5 * 4 * 100 / 80
+    cozy = session(moods=["cozy"], liked=ids[:5], count=1)
+    a = client.post("/api/recommendations", json=cozy).json()["meter"]["components"]["fit"]
+    catalog.kw_score = np.zeros(len(catalog))
+    svc._kw_cache.clear()
+    assert client.post("/api/recommendations", json=cozy).json()["meter"]["components"]["fit"] == a  # no keyword mood
