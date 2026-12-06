@@ -1463,6 +1463,11 @@ export interface components {
       seen?: components["schemas"]["SeenAnswer"][];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
+      /**
+       * Exclude
+       * @description ids from earlier evenings never to suggest again (seen, passed, liked, past matches)
+       */
+      exclude?: number[];
     };
     /**
      * PostersOut
@@ -1685,6 +1690,11 @@ export interface components {
       seen?: components["schemas"]["SeenAnswer"][];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
+      /**
+       * Exclude
+       * @description ids from earlier evenings never to suggest again (seen, passed, liked, past matches)
+       */
+      exclude?: number[];
       /**
        * Count
        * @default 10
@@ -1975,6 +1985,11 @@ export interface components {
       seen?: components["schemas"]["SeenAnswer"][];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
+      /**
+       * Exclude
+       * @description ids from earlier evenings never to suggest again (seen, passed, liked, past matches)
+       */
+      exclude?: number[];
     };
     /**
      * ShareIn
