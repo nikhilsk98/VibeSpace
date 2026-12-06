@@ -110,7 +110,8 @@ Authorised domains already include both Cloud Run hosts of production
 (`vibespace-api-staging-jx7ktsdmqa-ue.a.run.app`, `vibespace-api-staging-218127030715.us-east1.run.app`); email
 link (passwordless) sign-in is on: an `EMAIL_SIGNIN` link is issued for both hosts and refused for an unlisted
 domain. The Google provider was **not** configured (`createAuthUri` for `google.com` answered
-`OPERATION_NOT_ALLOWED`); it is enabled with the console click above. To re-check:
+`OPERATION_NOT_ALLOWED`); it was enabled in the console the same day, and `createAuthUri` now returns a Google
+OAuth URL for both hosts. To re-check:
 
 ```bash
 T=$(gcloud auth print-access-token)
