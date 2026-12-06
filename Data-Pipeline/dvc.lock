@@ -560,8 +560,8 @@ stages:
       size: 15658
     - path: scripts/enrich_details.py
       hash: md5
-      md5: 780b4d226616e0c7f35c347bf4544723
-      size: 27945
+      md5: e2bd6063cef56974f9190777418c454c
+      size: 38410
     - path: scripts/gx_details.py
       hash: md5
       md5: 72608c35ce5f0610414e8a0a90315e7a
@@ -569,24 +569,107 @@ stages:
     outs:
     - path: data/interim/catalog_full/enrich_details_summary.json
       hash: md5
-      md5: 8666dce53fc8c792ae3b07cbe6463df9
-      size: 743
+      md5: f6988d101b14706fb471e3c8e1891d7e
+      size: 1369
     - path: data/metrics/catalog_details
       hash: md5
-      md5: c05c2be6f749663817102e4490cf0b05.dir
-      size: 9776
+      md5: 033b13a9276487ac5eac610e7006c954.dir
+      size: 9777
       nfiles: 1
     - path: data/processed/catalog_full/movie_details.parquet
       hash: md5
-      md5: 86bedb24aff3561b11aae319aaea847b
-      size: 52415490
+      md5: ab1814172d6be5032069ed557eb0666c
+      size: 52598533
     - path: data/raw/tmdb_details
       hash: md5
       md5: a4fd144e43107d42f4cc23fe009c4468.dir
       size: 206077820
       nfiles: 61404
+    - path: data/raw/tmdb_videos
+      hash: md5
+      md5: 26c1fb6fbade2e79fcffdd0397b1f5d1.dir
+      size: 4945453
+      nfiles: 32628
     - path: data/raw/trailer_checks
       hash: md5
-      md5: bf6cd88b6b64468d31afa0fc7556b216.dir
-      size: 2945911
-      nfiles: 29452
+      md5: 9b4729c7757dcac6ac9c9adc445b6e3e.dir
+      size: 4130879
+      nfiles: 41297
+    - path: reports/trailer_coverage_report.md
+      hash: md5
+      md5: 83b09e77456a82eb479f31d40936afe2
+      size: 851
+  build_movie_signals:
+    cmd: python -m scripts.run_pipeline build_movie_signals --catalog full
+    deps:
+    - path: configs/complexity_keywords.yaml
+      hash: md5
+      md5: 2ce0462614d6d053a2d484082dce5825
+      size: 7684
+    - path: data/processed/catalog_full/movies_catalog.parquet
+      hash: md5
+      md5: 6d697775e6b65e5d882ec0651ff59ab8
+      size: 22289283
+    - path: data/processed/movie_dna_labels.parquet
+      hash: md5
+      md5: ac419d82fd6f60128b46da2580dbfaf5
+      size: 2060806
+    - path: scripts/gx_suites.py
+      hash: md5
+      md5: e9db009cc649e41cb42a60953c2b8c48
+      size: 8785
+    - path: scripts/movie_signals.py
+      hash: md5
+      md5: 74c2116e81c7549ba9ee6a74abe0906b
+      size: 35131
+    - path: scripts/validate.py
+      hash: md5
+      md5: 702b12ed5a551b160ab0222cadcde414
+      size: 9954
+    outs:
+    - path: data/metrics/movie_signals
+      hash: md5
+      md5: d4cee83c1e7a5ed380126894131f0e5f.dir
+      size: 6454
+      nfiles: 2
+    - path: data/processed/catalog_full/movie_signals.parquet
+      hash: md5
+      md5: e95a537654849fa2bb4cb52ac947340e
+      size: 428154
+    - path: reports/movie_signals_report.md
+      hash: md5
+      md5: 9b28e98ad005e93aabb61903c9b2f25d
+      size: 7527
+  build_provider_tiers:
+    cmd: python -m scripts.run_pipeline build_provider_tiers --catalog full
+    deps:
+    - path: ../Deployment/app/api/providers.py
+      hash: md5
+      md5: b7ef4f42e8294ef5ef166b330dd157d1
+      size: 7851
+    - path: ../Deployment/configs/providers_us.yaml
+      hash: md5
+      md5: 29daf0833787c3ff124b7b5a657bb929
+      size: 6823
+    - path: configs/provider_tiers.yaml
+      hash: md5
+      md5: f08b7fc0f26372cfb737dc2c7aa4b275
+      size: 11465
+    - path: data/processed/catalog_full/movie_details.parquet
+      hash: md5
+      md5: ab1814172d6be5032069ed557eb0666c
+      size: 52598533
+    - path: scripts/provider_tiers.py
+      hash: md5
+      md5: 18e8cfdab84c941540bf82a3d7d96d0b
+      size: 13693
+    outs:
+    - path: data/metrics/provider_tiers
+      hash: md5
+      md5: c896d3a1dfcea0197a0c83ec4e00e79f.dir
+      size: 32344
+      nfiles: 1
+    - path: reports/provider_tiers_report.md
+      hash: md5
+      md5: 85b2e9bf289514758e00bf46b47b3373
+      size: 2609

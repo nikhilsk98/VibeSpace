@@ -8,6 +8,11 @@
 #
 # The whole repository is mounted at /opt/vibespace so DVC (repo root) and the
 # pipeline (Data-Pipeline/) are both visible inside the containers.
+#
+# dvc push from Airflow without keys: the host's gcloud directory (GCLOUD_CONFIG_DIR, default ~/.config/gcloud;
+# on Windows %APPDATA%/gcloud) is mounted read-only at /opt/gcloud, and the containers use its
+# application_default_credentials.json (from `gcloud auth application-default login` on the host). DVC_PUSH is
+# false by default here, so sample runs never push; set DVC_PUSH=true in .env to push from the dvc_version task.
 
 x-airflow-common: &airflow-common
   build: .
@@ -32,8 +37,11 @@ x-airflow-common: &airflow-common
     PYTHONPATH: /opt/vibespace/Data-Pipeline
     HF_HOME: /opt/vibespace/Data-Pipeline/.cache/huggingface
     GX_ANALYTICS_ENABLED: "false"
+    DVC_PUSH: ${DVC_PUSH:-false}
+    GOOGLE_APPLICATION_CREDENTIALS: /opt/gcloud/application_default_credentials.json
   volumes:
     - ..:/opt/vibespace
+    - ${GCLOUD_CONFIG_DIR:-~/.config/gcloud}:/opt/gcloud:ro
   working_dir: /opt/vibespace/Data-Pipeline
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
