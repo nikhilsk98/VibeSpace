@@ -249,3 +249,20 @@ stages:
           persist: true
       - data/interim/catalog_full/enrich_details_summary.json
       - data/metrics/catalog_details
+
+  # ---- Movie signals (v2.1, contract D1) -------------------------------------------------------
+  # Keyword complexity signal for every catalog movie; reads the catalog and the DNA labels (never writes them).
+  build_movie_signals:
+    cmd: python -m scripts.run_pipeline build_movie_signals --catalog full
+    deps:
+      - scripts/movie_signals.py
+      - scripts/gx_suites.py
+      - scripts/validate.py
+      - configs/complexity_keywords.yaml
+      - data/processed/catalog_full/movies_catalog.parquet
+      - data/processed/movie_dna_labels.parquet
+    outs:
+      - data/processed/catalog_full/movie_signals.parquet
+      - data/metrics/movie_signals
+      - reports/movie_signals_report.md:
+          cache: false

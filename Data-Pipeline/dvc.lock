@@ -590,3 +590,44 @@ stages:
       md5: bf6cd88b6b64468d31afa0fc7556b216.dir
       size: 2945911
       nfiles: 29452
+  build_movie_signals:
+    cmd: python -m scripts.run_pipeline build_movie_signals --catalog full
+    deps:
+    - path: configs/complexity_keywords.yaml
+      hash: md5
+      md5: 2ce0462614d6d053a2d484082dce5825
+      size: 7684
+    - path: data/processed/catalog_full/movies_catalog.parquet
+      hash: md5
+      md5: 6d697775e6b65e5d882ec0651ff59ab8
+      size: 22289283
+    - path: data/processed/movie_dna_labels.parquet
+      hash: md5
+      md5: ac419d82fd6f60128b46da2580dbfaf5
+      size: 2060806
+    - path: scripts/gx_suites.py
+      hash: md5
+      md5: e9db009cc649e41cb42a60953c2b8c48
+      size: 8785
+    - path: scripts/movie_signals.py
+      hash: md5
+      md5: 74c2116e81c7549ba9ee6a74abe0906b
+      size: 35131
+    - path: scripts/validate.py
+      hash: md5
+      md5: 702b12ed5a551b160ab0222cadcde414
+      size: 9954
+    outs:
+    - path: data/metrics/movie_signals
+      hash: md5
+      md5: d4cee83c1e7a5ed380126894131f0e5f.dir
+      size: 6454
+      nfiles: 2
+    - path: data/processed/catalog_full/movie_signals.parquet
+      hash: md5
+      md5: e95a537654849fa2bb4cb52ac947340e
+      size: 428154
+    - path: reports/movie_signals_report.md
+      hash: md5
+      md5: 9b28e98ad005e93aabb61903c9b2f25d
+      size: 7527

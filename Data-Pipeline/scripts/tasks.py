@@ -203,6 +203,13 @@ def enrich_catalog_details(**context: Any) -> dict[str, Any]:
     return _run("enrich_catalog_details", context, run_enrich_catalog_details)
 
 
+def build_movie_signals(**context: Any) -> dict[str, Any]:
+    """Full catalog: keyword complexity signal (contract D1)."""
+    from scripts.movie_signals import run_build_movie_signals
+
+    return _run("build_movie_signals", context, run_build_movie_signals)
+
+
 def dvc_version(**context: Any) -> dict[str, Any]:
     """Commit and push outputs with DVC."""
     from scripts.dvc_versioning import version_outputs
@@ -230,9 +237,10 @@ PIPELINE_STEPS = (
     ("encode_catalog_full", encode_catalog_full),
     ("validate_catalog_full", validate_catalog_full),
     ("enrich_catalog_details", enrich_catalog_details),
+    ("build_movie_signals", build_movie_signals),
     ("dvc_version", dvc_version),
 )
 
 # Steps that build the full catalog (run after the genome steps).
 CATALOG_STEPS = ("fetch_tmdb_catalog", "build_catalog_full", "encode_catalog_full", "validate_catalog_full",
-                 "enrich_catalog_details")
+                 "enrich_catalog_details", "build_movie_signals")
