@@ -2539,6 +2539,234 @@ a {
   background: var(--main);
   width: 18px;
 }
+.tdots i.done {
+  background: color-mix(in srgb, var(--main) 60%, transparent);
+}
+
+/* hands-on tutorial: drag the demo card; a ghost hand (cursor + key on laptops) shows the move first */
+.tcard {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition: transform 0.32s ease-in;
+}
+.tcard.held {
+  transition: none;
+  cursor: grabbing;
+}
+.tcard.demo {
+  animation: tdemo-r 2.4s ease-in-out 0.4s infinite;
+}
+.tcard.demo.l {
+  animation-name: tdemo-l;
+}
+.tcard.demo.u {
+  animation-name: tdemo-u;
+}
+.tcard.demo.d {
+  animation-name: tdemo-d;
+}
+@keyframes tdemo-r {
+  0%,
+  14% {
+    transform: none;
+  }
+  50%,
+  62% {
+    transform: translate(46px, 4px) rotate(8deg);
+  }
+  86%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes tdemo-l {
+  0%,
+  14% {
+    transform: none;
+  }
+  50%,
+  62% {
+    transform: translate(-46px, 4px) rotate(-8deg);
+  }
+  86%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes tdemo-u {
+  0%,
+  14% {
+    transform: none;
+  }
+  50%,
+  62% {
+    transform: translateY(-34px);
+  }
+  86%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes tdemo-d {
+  0%,
+  14% {
+    transform: none;
+  }
+  50%,
+  62% {
+    transform: translateY(34px);
+  }
+  86%,
+  100% {
+    transform: none;
+  }
+}
+/* the ghost rides on the card: it appears, presses, is carried along, lifts off */
+.tghost {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -7px 0 0 -17px;
+  pointer-events: none;
+  opacity: 0;
+  animation: tghost 2.4s ease-in-out 0.4s infinite;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+.tghost svg {
+  position: relative;
+  fill: #fff;
+  stroke: #0b0f1d;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.tghost.cursor svg {
+  stroke-width: 1.5;
+}
+.tghost .ring {
+  position: absolute;
+  left: 7px;
+  top: -5px;
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  animation: tring 2.4s ease-out 0.4s infinite;
+}
+@keyframes tghost {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(1.08);
+  }
+  9% {
+    opacity: 1;
+    transform: none;
+  }
+  14% {
+    transform: scale(0.9);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  72%,
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes tring {
+  0%,
+  12% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+  30%,
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+.tlab.done {
+  color: var(--tc2);
+  opacity: 0.75;
+}
+.tlab.pulse kbd {
+  border-color: var(--tc2);
+  color: var(--tc2);
+  animation: tkey 1.2s ease-in-out infinite;
+}
+@keyframes tkey {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tc2) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+    transform: translateY(1px);
+  }
+}
+.tarrow {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 36px;
+  font-weight: 800;
+}
+.tcard.tdone {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: default;
+  border-color: var(--main);
+}
+.tcard.tdone b {
+  font-size: 44px;
+  color: var(--main);
+}
+.ttry {
+  margin: 8px 0 0 !important;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--main);
+}
+.ttry.miss {
+  color: var(--pass);
+  animation: tshake 0.4s;
+}
+@keyframes tshake {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcard {
+    transition: none;
+  }
+  .tcard.demo,
+  .tghost,
+  .tghost .ring,
+  .tlab.pulse kbd,
+  .ttry.miss {
+    animation: none;
+  }
+}
 
 /* ------------------------------------------------------------------ states */
 .skel {
