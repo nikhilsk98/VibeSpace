@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AvailabilityLine } from "@/components/AvailabilityLine";
 import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
@@ -114,6 +114,37 @@ describe("Match", () => {
       }),
     );
     expect(api.share).toHaveBeenCalledWith({ movie_id: 1, moods: ["hyped", "inspired"], match_percent: 92 });
+  });
+
+  it("on a laptop, highlights where to watch and leaves out Replay the reveal", async () => {
+    media.add(LAPTOP);
+    media.delete(REDUCED_MOTION);
+    page();
+    const card6 = await screen.findByRole("region", { name: "Where to watch" });
+    expect(
+      within(card6)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Netflix (your service)", "Max"]);
+    expect(card6).toHaveTextContent("On Netflix ✓ and Max");
+    expect(screen.queryByRole("button", { name: "Replay the reveal" })).toBeNull();
+  });
+
+  it("on a laptop, shows the rental services when it isn't streaming", async () => {
+    media.add(LAPTOP);
+    const api = fakeApi();
+    const rentOnly = matchResult();
+    rentOnly.movie = { ...rentOnly.movie, providers: { ...rentOnly.movie.providers, stream: [] } };
+    rentOnly.availability_text = "Rent it on Apple TV";
+    vi.mocked(api.match).mockResolvedValue(rentOnly);
+    page(api);
+    const card6 = await screen.findByRole("region", { name: "Where to watch" });
+    expect(
+      within(card6)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Apple TV"]);
+    expect(card6).toHaveTextContent("Rent it on Apple TV");
   });
 
   it("copies the link on a laptop, and says so", async () => {

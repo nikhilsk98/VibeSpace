@@ -1,12 +1,14 @@
 /**
  * Page 6: "It's a movie match". The mood bubble and the movie bubble slide together, the score counts up below them,
  * then one line on why, where it streams, the full trailer and "Keep swiping". Share sits top right; "Replay the reveal"
- * plays the moment again (hidden with reduced motion, where nothing moves).
+ * plays the moment again (phones only, and hidden with reduced motion, where nothing moves). On laptops where to
+ * watch is a highlighted card with the services' logos: going there and pressing play is the next step.
  */
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import type { MatchResponse, Provider } from "@/api/types";
 import { AvailabilityLine } from "@/components/AvailabilityLine";
 import { Icon, PlayIcon } from "@/components/Icons";
 import { LaptopHeader, Wordmark } from "@/components/Layout";
@@ -46,6 +48,36 @@ function CountUp({ to, delay, reduce }: { to: number; delay: number; reduce: boo
     };
   }, [to, delay, reduce]);
   return <>{reduce ? to : value}%</>;
+}
+
+/** The services to show: streaming first (the person's own services first), else rent, else buy. */
+function watchOptions(result: MatchResponse): Provider[] {
+  const { stream, rent, buy } = result.movie.providers;
+  const list = stream.length ? stream : rent.length ? rent : buy;
+  return [...list].sort((a, b) => Number(b.is_user_service) - Number(a.is_user_service)).slice(0, 4);
+}
+
+function WatchCard({ result }: { result: MatchResponse }) {
+  const options = watchOptions(result);
+  return (
+    <section className="w6" aria-labelledby="w6-title">
+      <h2 id="w6-title">Where to watch</h2>
+      {options.length ? (
+        <ul className="lgs" aria-label="Services">
+          {options.map((p) => (
+            <li key={p.id} className={`lgt${p.is_user_service ? " mine" : ""}`}>
+              <b>{p.logo_url ? <img src={p.logo_url} alt="" loading="lazy" /> : p.short_name}</b>
+              {p.name}
+              {p.is_user_service ? <span className="sr-only"> (your service)</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p>
+        <AvailabilityLine result={result} />
+      </p>
+    </section>
+  );
 }
 
 export default function Match() {
@@ -179,10 +211,14 @@ export default function Match() {
         <p className="why6" style={{ fontSize: laptop ? 16 : 13.5, maxWidth: laptop ? "46ch" : undefined }}>
           {result.why.text}
         </p>
-        <p className="av6" style={{ fontSize: laptop ? 13 : 12 }}>
-          <AvailabilityLine result={result} />
-        </p>
-        {reduce ? null : (
+        {laptop ? (
+          <WatchCard result={result} />
+        ) : (
+          <p className="av6" style={{ fontSize: 12 }}>
+            <AvailabilityLine result={result} />
+          </p>
+        )}
+        {reduce || laptop ? null : (
           <button type="button" className="replay" onClick={() => setRound((r) => r + 1)}>
             Replay the reveal
           </button>

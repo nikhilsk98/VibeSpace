@@ -2562,6 +2562,53 @@ a {
     margin-top: -10px;
   }
 }
+/* laptop: where to watch, highlighted (the next step after the match) */
+.w6 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 340px;
+  max-width: 460px;
+  padding: 16px 24px 18px;
+  border: 1px solid color-mix(in srgb, var(--main) 45%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--main) 9%, transparent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--main) 14%, transparent);
+}
+.w6 h2 {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--main);
+}
+.w6 .lgs {
+  justify-content: center;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.w6 .lgt {
+  width: 72px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+.w6 .lgt b {
+  width: 52px;
+  height: 52px;
+  border-radius: 13px;
+  margin-bottom: 5px;
+}
+.w6 p {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--title);
+}
 .coll a.contents {
   display: contents;
   color: inherit;
