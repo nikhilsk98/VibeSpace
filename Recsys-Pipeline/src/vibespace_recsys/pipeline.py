@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -85,6 +85,7 @@ class Context:
     movie_inputs: np.ndarray
     popularity: np.ndarray
     data_version: dict[str, Any]
+    cache: dict[str, Any] = field(default_factory=dict)
 
     @property
     def movies(self) -> pd.DataFrame:
@@ -130,6 +131,101 @@ def eval_queries(ctx: Context, period: str, users: np.ndarray | None = None) -> 
 
 
 # ---------------------------------------------------------------------------- two-tower
+
+
+def training_frame(ctx: Context, params: dict[str, Any]) -> pd.DataFrame:
+    """Prepared training interactions plus those of ``extra_train_users`` (cached per context).
+
+    ``extra_train_focus: underserved`` draws the extra users only from the groups the fairness gate protects
+    (international users and heavy-history users, as defined in :func:`user_group_labels`).
+    """
+    from vibespace_recsys.data import extra_training_interactions
+
+    p = ctx.prepared
+    n_extra = int(params.get("extra_train_users", 0) or 0)
+    if not n_extra:
+        return p.train
+    focus = str(params.get("extra_train_focus") or "all")
+    if focus not in ("all", "underserved"):
+        raise ValueError(f"extra_train_focus must be 'all' or 'underserved', got '{focus}'")
+    key = f"train_with_extra_{n_extra}_{focus}"
+    if key not in ctx.cache:
+        movie_ids, users = ctx.movies["movieId"].to_numpy(), p.users["userId"].to_numpy()
+        if focus == "all":
+            extra = extra_training_interactions(ctx.cfg, movie_ids, users, n_extra)
+        else:
+            pool = extra_training_interactions(ctx.cfg, movie_ids, users, 10**9)
+            ids = np.unique(pool["userId"].to_numpy())
+            language, history = user_group_labels(ctx, pool, ids)
+            keep = ids[(language == "international") | (history == "heavy")]
+            rng = np.random.default_rng(ctx.cfg.random_seed + 2)
+            keep = rng.choice(keep, size=min(n_extra, len(keep)), replace=False)
+            extra = pool[pool["userId"].isin(keep)]
+        ctx.cache[key] = pd.concat([p.train, extra], ignore_index=True)
+    return ctx.cache[key]
+
+
+def user_group_labels(ctx: Context, train: pd.DataFrame, users: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Language group and history group of ``users`` from their training interactions (thresholds as in
+    ``prepare_data``: non-English like share, terciles of the prepared users' training interactions)."""
+    threshold = float(ctx.cfg.bias.get("non_english_share_threshold", 0.2))
+    lang = ctx.movies.set_index("movieId")["language"].astype(str)
+    likes = train[train["label"] == 1]
+    non_en = (lang.reindex(likes["movieId"]).to_numpy() != "en").astype(float)
+    share = pd.Series(non_en).groupby(likes["userId"].to_numpy()).mean()
+    q1, q2 = ctx.prepared.train.groupby("userId").size().quantile([1 / 3, 2 / 3]).to_numpy()
+    index = pd.Index(users)
+    language = np.where(share.reindex(index).fillna(0.0).to_numpy() >= threshold, "international", "english")
+    hist_n = train.groupby("userId").size().reindex(index).fillna(0).to_numpy()
+    history = np.where(hist_n <= q1, "light", np.where(hist_n <= q2, "medium", "heavy"))
+    return language, history
+
+
+def group_weights(
+    ctx: Context, train: pd.DataFrame, example_users: np.ndarray, alpha: float
+) -> np.ndarray | None:
+    """Per-example loss weights ``prod_g share(group)^-alpha`` (normalised to mean 1) over the two fairness
+    groupings (language group, history group; :func:`user_group_labels`). ``alpha`` 0 = no weights.
+
+    Groups are recomputed from the training interactions so the extra training users get them too.
+    """
+    if not alpha:
+        return None
+    users = np.unique(example_users)
+    language, history = user_group_labels(ctx, train, users)
+    pos = pd.Index(users).get_indexer(example_users)
+    weights = np.ones(len(example_users))
+    for labels in (language, history):
+        per_example = labels[pos]
+        values, counts = np.unique(per_example, return_counts=True)
+        freq = dict(zip(values, counts / counts.sum(), strict=True))
+        weights *= np.array([freq[v] for v in per_example]) ** (-float(alpha))
+    return (weights / weights.mean()).astype(np.float32)
+
+
+def two_tower_training_data(
+    ctx: Context, params: dict[str, Any], rng: np.random.Generator
+) -> tuple[QuerySet, np.ndarray, int]:
+    """Training examples (prepared users + ``extra_train_users`` training-only users) and the
+    (userId, catalog row) pairs of every training-period interaction (hard-negative exclusion).
+
+    The extra users' interactions are loaded once per context (they need the raw ratings file).
+    """
+    train = training_frame(ctx, params)
+    n_extra = int(train["userId"].nunique() - ctx.prepared.train["userId"].nunique())
+    examples = training_examples(
+        train,
+        ctx.rows,
+        ctx.dna,
+        int(params["history_len"]),
+        int(params["min_history"]),
+        int(params["examples_per_user"]),
+        rng,
+    )
+    pairs = np.column_stack(
+        [train["userId"].to_numpy(np.int64), ctx.rows.reindex(train["movieId"]).to_numpy(np.int64)]
+    )
+    return examples, pairs, n_extra
 
 
 def two_tower_gates(
@@ -222,6 +318,27 @@ def two_tower_bias(
     }
 
 
+def serving_input_parity(
+    ctx: Context, encoder: TwoTowerEncoder, queries: QuerySet, inputs: np.ndarray
+) -> float:
+    """Max |serving user input - training user input| for a few users rebuilt through :class:`UserState`.
+
+    Guards the recency weighting (and the plain mean) against drifting apart between training and serving.
+    """
+    from vibespace_recsys.serving import UserState
+
+    movie_ids = ctx.movies["movieId"].to_numpy()
+    worst = 0.0
+    for i in range(min(20, len(queries))):
+        if queries.profile is None:
+            break
+        pos = movie_ids[queries.pos[i][queries.pos[i] >= 0]].tolist()
+        neg = movie_ids[queries.neg[i][queries.neg[i] >= 0]].tolist()
+        state = UserState(liked_ids=pos, skipped_ids=neg, profile_dna=queries.profile[i])
+        worst = max(worst, float(np.abs(encoder.user_input(state) - inputs[i]).max()))
+    return worst
+
+
 def train_two_tower_step(
     ctx: Context, out_dir: Path, reports_dir: Path, use_tuned: bool = True
 ) -> dict[str, Any]:
@@ -239,15 +356,11 @@ def train_two_tower_step(
     rng = np.random.default_rng(cfg.random_seed)
     p = ctx.prepared
     t0 = time.monotonic()
-    examples = training_examples(
-        p.train,
-        ctx.rows,
-        ctx.dna,
-        int(params["history_len"]),
-        int(params["min_history"]),
-        int(params["examples_per_user"]),
-        rng,
+    examples, train_pairs, n_extra = two_tower_training_data(ctx, params, rng)
+    weights = group_weights(
+        ctx, training_frame(ctx, params), examples.user_ids, params.get("group_reweight", 0)
     )
+    half_life = params.get("recency_half_life")
     all_users = p.users["userId"].to_numpy()
     n_eval = min(int(params["eval_users"]), len(all_users))
     es_users = np.sort(rng.choice(all_users, size=n_eval, replace=False))
@@ -264,10 +377,23 @@ def train_two_tower_step(
         "val": evaluate_baselines(val_q, ctx.popularity, ctx.dna, p.plot),
         "test": evaluate_baselines(test_q, ctx.popularity, ctx.dna, p.plot),
     }
-    result = train_two_tower(ctx.movie_inputs, examples, es_queries, ctx.popularity, params, cfg.random_seed)
+    result = train_two_tower(
+        ctx.movie_inputs,
+        examples,
+        es_queries,
+        ctx.popularity,
+        params,
+        cfg.random_seed,
+        train_pairs=train_pairs,
+        example_weights=weights,
+    )
     model = result.model
-    val_metrics, _, val_users = evaluate_model(model, ctx.movie_inputs, val_q, ctx.popularity)
-    test_metrics, _, _ = evaluate_model(model, ctx.movie_inputs, test_q, ctx.popularity)
+    val_metrics, _, val_users = evaluate_model(
+        model, ctx.movie_inputs, val_q, ctx.popularity, recency_half_life=half_life
+    )
+    test_metrics, _, _ = evaluate_model(
+        model, ctx.movie_inputs, test_q, ctx.popularity, recency_half_life=half_life
+    )
     gates = two_tower_gates(cfg, val_metrics, baselines["val"])
 
     model_dir = out_dir / "model"
@@ -280,7 +406,9 @@ def train_two_tower_step(
         params,
         int(params["history_len"]),
     )
-    parity_inputs = user_inputs(ctx.movie_inputs, val_q.subset(np.arange(min(1000, len(val_q)))))
+    parity_inputs = user_inputs(
+        ctx.movie_inputs, val_q.subset(np.arange(min(1000, len(val_q)))), recency_half_life=half_life
+    )
     parity = onnx_parity(model, files["user_tower.onnx"], parity_inputs)
     if parity > 1e-5:
         raise RuntimeError(f"ONNX parity {parity:.2e} > 1e-5")
@@ -288,10 +416,15 @@ def train_two_tower_step(
     encoder = TwoTowerEncoder.load(model_dir)
     serving_vecs = encoder.encode_inputs(parity_inputs[:50])
     serving_diff = float(np.abs(serving_vecs - val_users[:50]).max())
+    serving_diff = max(serving_diff, serving_input_parity(ctx, encoder, val_q, parity_inputs))
 
     items = encoder.movie_vectors
     bias = two_tower_bias(
-        ctx, user_vectors(model, user_inputs(ctx.movie_inputs, val_q)), items, val_q, val_metrics
+        ctx,
+        user_vectors(model, user_inputs(ctx.movie_inputs, val_q, recency_half_life=half_life)),
+        items,
+        val_q,
+        val_metrics,
     )
     all_passed = bool(gates["passed"] and bias["passed"])
     metrics = {
@@ -317,6 +450,11 @@ def train_two_tower_step(
             "seconds": round(result.seconds, 1),
             "device": result.device,
             "early_stopping_users": n_eval,
+            "extra_train_users": n_extra,
+            "hard_negatives": int(params.get("hard_negatives", 0) or 0),
+            "recency_half_life": half_life,
+            "group_reweight": params.get("group_reweight", 0) or 0,
+            "extra_train_focus": params.get("extra_train_focus") or "all",
             "final_temperature": float(model.temperature.detach()),
         },
         "onnx_parity_max_abs_diff": parity,
@@ -334,7 +472,8 @@ def train_two_tower_step(
         {
             "movie_input_layout": ctx.spec.layout(),
             "movie_input_spec": ctx.spec.to_dict(),
-            "user_input": "[mean movie input of last 50 likes | mean movie input of last 50 dislikes | profile DNA (12)]",
+            "user_input": "[mean movie input of last 50 likes | mean movie input of last 50 dislikes | profile DNA (12)]"
+            + (f"; means weighted 0.5 ** (age / {half_life}) towards recent swipes" if half_life else ""),
             "embedding_dim": int(params["embedding_dim"]),
         },
     )

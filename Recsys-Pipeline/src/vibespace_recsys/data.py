@@ -447,6 +447,44 @@ def prepare_data(cfg: RecsysConfig, ratings: pd.DataFrame | None = None) -> dict
     return summary
 
 
+# ---------------------------------------------------------------------------- extra training users (v2.1)
+
+
+def extra_training_interactions(
+    cfg: RecsysConfig,
+    movie_ids: np.ndarray,
+    exclude_users: np.ndarray,
+    n_users: int,
+    ratings: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Training-period interactions of ``n_users`` more eligible MovieLens users (two-tower training only).
+
+    The users are drawn (seeded) from the eligible users **not** in the prepared sample, so the prepared
+    split, the evaluation users and the DVC-tracked datasets stay exactly the same. Each extra user is split
+    by time like everyone else and only the training part is returned: their later interactions are never
+    used, and they are never evaluated.
+    """
+    if n_users <= 0:
+        return pd.DataFrame(columns=INTERACTION_COLUMNS)
+    ratings = load_ratings(cfg.paths.ratings_file) if ratings is None else ratings
+    pool = ratings[ratings["movieId"].isin(movie_ids) & ~ratings["userId"].isin(exclude_users)].copy()
+    pool = pool[pool["userId"] < APP_USER_OFFSET]  # app users are already always in the prepared sample
+    pool["label"] = label_ratings(
+        pool["rating"], float(cfg.data["like_threshold"]), float(cfg.data["dislike_threshold"])
+    )
+    chosen = select_users(pool, int(cfg.data["min_likes"]), n_users, cfg.random_seed + 1)
+    extra = pool[pool["userId"].isin(chosen)].drop_duplicates(["userId", "movieId"]).reset_index(drop=True)
+    extra["split"] = temporal_split(
+        extra, float(cfg.data["test_fraction"]), float(cfg.data["val_fraction"]), int(cfg.data["min_holdout"])
+    )
+    out = extra.loc[extra["split"] == "train", INTERACTION_COLUMNS].reset_index(drop=True)
+    out["userId"] = out["userId"].astype(np.int64)
+    if set(out["userId"].unique()) & set(np.asarray(exclude_users).tolist()):
+        raise DataError("extra training users overlap the prepared (evaluated) users")
+    LOGGER.info("Extra training users: %d users, %d training interactions", out["userId"].nunique(), len(out))
+    return out
+
+
 # ---------------------------------------------------------------------------- loading prepared data
 
 
