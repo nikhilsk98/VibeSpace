@@ -1,0 +1,1338 @@
+{
+  "experiment": "encoder-v2",
+  "recipe": "champion recipe (ci.params: tuned MLP + genre dropout)",
+  "encoder": {
+    "name": "sentence-transformers/all-MiniLM-L6-v2-vibespace-ft-v2",
+    "base": "sentence-transformers/all-MiniLM-L6-v2",
+    "finetuned": true,
+    "recipe": "v2",
+    "params": {
+      "max_epochs": 10,
+      "batch_size": 32,
+      "learning_rate": 7.533097985376392e-05,
+      "head_learning_rate": 0.004474459391097871,
+      "warmup_ratio": 0.1,
+      "max_seq_length": 256,
+      "head_hidden": 0,
+      "amp": "bf16",
+      "time_cap_minutes": 60,
+      "eval_every_steps": 150,
+      "patience_evals": 6,
+      "embedding_dim": 384
+    },
+    "result": {
+      "best_val_mae": 0.19943991776365544,
+      "best_step": 900,
+      "steps_run": 1800,
+      "epochs_run": 6.0200668896321075,
+      "seconds": 68.8120481850001,
+      "stopped_by": "early stopping",
+      "device": "cuda",
+      "history": [
+        {
+          "step": 0,
+          "val_mae": 0.2509611617206741,
+          "train_loss": NaN
+        },
+        {
+          "step": 150,
+          "val_mae": 0.2239470252551501,
+          "train_loss": 0.019332929303248723
+        },
+        {
+          "step": 300,
+          "val_mae": 0.2099676683112505,
+          "train_loss": 0.01691776989027858
+        },
+        {
+          "step": 450,
+          "val_mae": 0.20823125707690215,
+          "train_loss": 0.015551774427294732
+        },
+        {
+          "step": 600,
+          "val_mae": 0.1999933092341079,
+          "train_loss": 0.015130869715164105
+        },
+        {
+          "step": 750,
+          "val_mae": 0.20110386928117455,
+          "train_loss": 0.013282643587638934
+        },
+        {
+          "step": 900,
+          "val_mae": 0.19943991776365544,
+          "train_loss": 0.012989925593137741
+        },
+        {
+          "step": 1050,
+          "val_mae": 0.2013361602975639,
+          "train_loss": 0.011367530263960361
+        },
+        {
+          "step": 1200,
+          "val_mae": 0.20375163471037872,
+          "train_loss": 0.011402390891065201
+        },
+        {
+          "step": 1350,
+          "val_mae": 0.2060024750831723,
+          "train_loss": 0.010011400983979304
+        },
+        {
+          "step": 1500,
+          "val_mae": 0.20395944750218456,
+          "train_loss": 0.010046768467873335
+        },
+        {
+          "step": 1650,
+          "val_mae": 0.20814190790187675,
+          "train_loss": 0.008973971788461009
+        },
+        {
+          "step": 1800,
+          "val_mae": 0.20591912259424408,
+          "train_loss": 0.008904490747178594
+        }
+      ],
+      "n_train": 9565,
+      "n_val": 2050,
+      "amp": "bfloat16"
+    },
+    "mlflow_run_id": "2d2bb7750f8647b789c54f411291790d",
+    "split_hash": "30100836287cbcfcd63c5b10a6569d6cd2cfe2a2c9705b70a91fc48f3211526a",
+    "train_movies": 9565,
+    "leakage_guard": "every training batch asserted to contain training-split movies only; train and validation frames asserted to contain no test movies; validation used only for checkpoint selection and the learning-rate search (no gradients); test never loaded",
+    "embeddings_sha256": "f0160650567b657844e6103778a6e9bbce1a6956fe4558f243e93e4027424f39"
+  },
+  "search": {
+    "best_params": {
+      "learning_rate": 7.533097985376392e-05,
+      "head_learning_rate": 0.004474459391097871
+    },
+    "best_val_mae": 0.19822467035537983,
+    "trials": [
+      {
+        "number": 0,
+        "state": "COMPLETE",
+        "value": 0.2008085413995156,
+        "learning_rate": 2.368863950364079e-05,
+        "head_learning_rate": 0.004352615870509425,
+        "best_step": 897,
+        "seconds": 33.89400851300002
+      },
+      {
+        "number": 1,
+        "state": "COMPLETE",
+        "value": 0.20017874940098626,
+        "learning_rate": 5.395030966670228e-05,
+        "head_learning_rate": 0.0016165583124257586,
+        "best_step": 897,
+        "seconds": 32.91990510099981
+      },
+      {
+        "number": 2,
+        "state": "COMPLETE",
+        "value": 0.2108408941303252,
+        "learning_rate": 1.4322493718230246e-05,
+        "head_learning_rate": 0.00046528919170687577,
+        "best_step": 897,
+        "seconds": 32.547096322000016
+      },
+      {
+        "number": 3,
+        "state": "COMPLETE",
+        "value": 0.20327990092888681,
+        "learning_rate": 1.1430983876313214e-05,
+        "head_learning_rate": 0.0034312905594108627,
+        "best_step": 897,
+        "seconds": 33.45450595499983
+      },
+      {
+        "number": 4,
+        "state": "COMPLETE",
+        "value": 0.20038321267916276,
+        "learning_rate": 3.9913058785616805e-05,
+        "head_learning_rate": 0.0021992715112745254,
+        "best_step": 897,
+        "seconds": 33.85074851000013
+      },
+      {
+        "number": 5,
+        "state": "COMPLETE",
+        "value": 0.20312152562551217,
+        "learning_rate": 1.0485387725194621e-05,
+        "head_learning_rate": 0.004594141790351388,
+        "best_step": 897,
+        "seconds": 33.94307886799993
+      },
+      {
+        "number": 6,
+        "state": "PRUNED",
+        "value": 0.22741528326849753,
+        "learning_rate": 9.27221251808548e-05,
+        "head_learning_rate": 0.0005380220522723125
+      },
+      {
+        "number": 7,
+        "state": "PRUNED",
+        "value": 0.2229528105824434,
+        "learning_rate": 2.2764157132192116e-05,
+        "head_learning_rate": 0.0014662106728784371
+      },
+      {
+        "number": 8,
+        "state": "PRUNED",
+        "value": 0.22890043579096894,
+        "learning_rate": 1.3012287728934049e-05,
+        "head_learning_rate": 0.0009959968564422327
+      },
+      {
+        "number": 9,
+        "state": "COMPLETE",
+        "value": 0.19822467035537983,
+        "learning_rate": 7.533097985376392e-05,
+        "head_learning_rate": 0.004474459391097871,
+        "best_step": 897,
+        "seconds": 36.16584305200013
+      },
+      {
+        "number": 10,
+        "state": "PRUNED",
+        "value": 0.2332928281142415,
+        "learning_rate": 4.2227261911586177e-05,
+        "head_learning_rate": 0.00035138450109977495
+      },
+      {
+        "number": 11,
+        "state": "COMPLETE",
+        "value": 0.19844331683255376,
+        "learning_rate": 9.029629972917218e-05,
+        "head_learning_rate": 0.003461861852550999,
+        "best_step": 897,
+        "seconds": 34.73343109000007
+      },
+      {
+        "number": 12,
+        "state": "COMPLETE",
+        "value": 0.19845585306274122,
+        "learning_rate": 9.885584659189814e-05,
+        "head_learning_rate": 0.004950720037127136,
+        "best_step": 897,
+        "seconds": 36.46821537699998
+      },
+      {
+        "number": 13,
+        "state": "PRUNED",
+        "value": 0.21745868235955068,
+        "learning_rate": 8.92440248152216e-05,
+        "head_learning_rate": 0.0027102741735403877
+      },
+      {
+        "number": 14,
+        "state": "COMPLETE",
+        "value": 0.19857977126264278,
+        "learning_rate": 5.735503549320018e-05,
+        "head_learning_rate": 0.004488941889595872,
+        "best_step": 897,
+        "seconds": 35.57390996999993
+      },
+      {
+        "number": 15,
+        "state": "PRUNED",
+        "value": 0.21994595345561557,
+        "learning_rate": 9.916528122965418e-05,
+        "head_learning_rate": 0.0018212034661080683
+      },
+      {
+        "number": 16,
+        "state": "PRUNED",
+        "value": 0.22509922417980116,
+        "learning_rate": 6.274231622791337e-05,
+        "head_learning_rate": 0.0008583278011291648
+      },
+      {
+        "number": 17,
+        "state": "COMPLETE",
+        "value": 0.19932325629647746,
+        "learning_rate": 4.5882126637744106e-05,
+        "head_learning_rate": 0.0035601614252655724,
+        "best_step": 897,
+        "seconds": 35.50264937400016
+      },
+      {
+        "number": 18,
+        "state": "COMPLETE",
+        "value": 0.19839238001527312,
+        "learning_rate": 8.224462732928702e-05,
+        "head_learning_rate": 0.003267971840064529,
+        "best_step": 897,
+        "seconds": 35.87474367999994
+      },
+      {
+        "number": 19,
+        "state": "COMPLETE",
+        "value": 0.1985408450069461,
+        "learning_rate": 6.574762839699033e-05,
+        "head_learning_rate": 0.002894830368530611,
+        "best_step": 897,
+        "seconds": 35.56353201899992
+      }
+    ],
+    "seconds": 505.46917011000005
+  },
+  "registry_champion": {
+    "version": "v20261206-162846-404246b",
+    "set_at": "2026-12-06T16:29:00+00:00",
+    "event": "promote",
+    "reason": "validation MAE 0.15485 vs 0.15479: within tolerance: 0.00007 worse than champion v20261205-175732-d85759e (<= 0.002)",
+    "previous_version": "v20261205-175732-d85759e",
+    "val_mae": 0.15485494891611454,
+    "test_mae": 0.15600618479785766,
+    "local_registry_version": "1"
+  },
+  "frozen_encoder": {
+    "val": {
+      "overall": {
+        "mae": 0.15487941569427327,
+        "rmse": 0.20090784900882241,
+        "r2": 0.5129585523477486,
+        "spearman": 0.7155318986589098,
+        "n": 2050
+      },
+      "per_dimension": {
+        "energy": {
+          "mae": 0.14293402088572874,
+          "rmse": 0.18980041157885308,
+          "r2": 0.5592614769708364,
+          "spearman": 0.7481761380210149
+        },
+        "intensity": {
+          "mae": 0.16375052940114607,
+          "rmse": 0.2079372416611442,
+          "r2": 0.4951089266650458,
+          "spearman": 0.7062868027379796
+        },
+        "pace": {
+          "mae": 0.15390650262228453,
+          "rmse": 0.2014370252942423,
+          "r2": 0.49995549603174616,
+          "spearman": 0.7094576144369564
+        },
+        "humor": {
+          "mae": 0.13887399326648886,
+          "rmse": 0.17906727666746527,
+          "r2": 0.6175671974670258,
+          "spearman": 0.783403503085236
+        },
+        "darkness": {
+          "mae": 0.14906829708802433,
+          "rmse": 0.19214006092288136,
+          "r2": 0.5686397433313604,
+          "spearman": 0.7552705949877703
+        },
+        "hopefulness": {
+          "mae": 0.16516690654470323,
+          "rmse": 0.2166465007556723,
+          "r2": 0.45761052752658515,
+          "spearman": 0.6786707755276629
+        },
+        "emotional_intensity": {
+          "mae": 0.15569787344480518,
+          "rmse": 0.20009667007098525,
+          "r2": 0.5086134772890745,
+          "spearman": 0.7168223201828334
+        },
+        "romance": {
+          "mae": 0.16704172215189678,
+          "rmse": 0.21441265883993937,
+          "r2": 0.44822240058493734,
+          "spearman": 0.662611634483721
+        },
+        "suspense": {
+          "mae": 0.13303699107722064,
+          "rmse": 0.17533468990221365,
+          "r2": 0.6436833338957941,
+          "spearman": 0.8022346058829971
+        },
+        "complexity": {
+          "mae": 0.1640840538199208,
+          "rmse": 0.20880798963874836,
+          "r2": 0.478136358106256,
+          "spearman": 0.6937466322909664
+        },
+        "realism": {
+          "mae": 0.14478737454966698,
+          "rmse": 0.19438440165814014,
+          "r2": 0.5401325621182362,
+          "spearman": 0.7401347410653141
+        },
+        "inspiration": {
+          "mae": 0.1802047234793929,
+          "rmse": 0.23082926111558366,
+          "r2": 0.3385711281860859,
+          "spearman": 0.5895674212044636
+        }
+      },
+      "calibration": {
+        "per_dimension": {
+          "energy": {
+            "range_compression": 0.8575341241482747,
+            "calibration_error": 0.03185970248920499,
+            "precision_at_k": 0.98
+          },
+          "intensity": {
+            "range_compression": 0.786927494246712,
+            "calibration_error": 0.025150796418003694,
+            "precision_at_k": 0.96
+          },
+          "pace": {
+            "range_compression": 0.8282245936745363,
+            "calibration_error": 0.03401194486696157,
+            "precision_at_k": 1.0
+          },
+          "humor": {
+            "range_compression": 0.8586213940999098,
+            "calibration_error": 0.019753489920854492,
+            "precision_at_k": 0.92
+          },
+          "darkness": {
+            "range_compression": 0.827769680841016,
+            "calibration_error": 0.019593841438856445,
+            "precision_at_k": 0.9
+          },
+          "hopefulness": {
+            "range_compression": 0.7821565393943543,
+            "calibration_error": 0.02754105861750249,
+            "precision_at_k": 0.94
+          },
+          "emotional_intensity": {
+            "range_compression": 0.8113504304800939,
+            "calibration_error": 0.03302300844841611,
+            "precision_at_k": 0.92
+          },
+          "romance": {
+            "range_compression": 0.8028363478371199,
+            "calibration_error": 0.039016319736679475,
+            "precision_at_k": 0.98
+          },
+          "suspense": {
+            "range_compression": 0.8497842876200014,
+            "calibration_error": 0.016430648273540526,
+            "precision_at_k": 0.96
+          },
+          "complexity": {
+            "range_compression": 0.7769983077835997,
+            "calibration_error": 0.02327803189905091,
+            "precision_at_k": 0.9
+          },
+          "realism": {
+            "range_compression": 0.8519473910945226,
+            "calibration_error": 0.03213093768342149,
+            "precision_at_k": 1.0
+          },
+          "inspiration": {
+            "range_compression": 0.756961146161472,
+            "calibration_error": 0.03686617205597949,
+            "precision_at_k": 0.9
+          }
+        },
+        "mean": {
+          "range_compression": 0.8159259781151343,
+          "calibration_error": 0.028221329320705976,
+          "precision_at_k": 0.9466666666666667
+        },
+        "bins": 10,
+        "k": 50,
+        "top_share": 0.2
+      },
+      "genre_auc": {
+        "per_dimension": {
+          "energy": {
+            "genre": "action",
+            "n_genre": 380,
+            "label_auc": 0.8609060825716988,
+            "pred_auc": 0.948101166088875,
+            "gap": 0.0871950835171762
+          },
+          "intensity": {
+            "genre": "thriller",
+            "n_genre": 543,
+            "label_auc": 0.7310757288577187,
+            "pred_auc": 0.8138692241607918,
+            "gap": 0.08279349530307312
+          },
+          "pace": {
+            "genre": "action",
+            "n_genre": 380,
+            "label_auc": 0.7958855972265995,
+            "pred_auc": 0.910950204853451,
+            "gap": 0.11506460762685156
+          },
+          "humor": {
+            "genre": "comedy",
+            "n_genre": 855,
+            "label_auc": 0.8951327411974845,
+            "pred_auc": 0.9749081210697594,
+            "gap": 0.0797753798722749
+          },
+          "darkness": {
+            "genre": "horror",
+            "n_genre": 263,
+            "label_auc": 0.7409299524874411,
+            "pred_auc": 0.7666756741229964,
+            "gap": 0.02574572163555533
+          },
+          "hopefulness": {
+            "genre": "family",
+            "n_genre": 191,
+            "label_auc": 0.7408250227420585,
+            "pred_auc": 0.8688902720316334,
+            "gap": 0.12806524928957486
+          },
+          "emotional_intensity": {
+            "genre": "drama",
+            "n_genre": 1174,
+            "label_auc": 0.7248240997876363,
+            "pred_auc": 0.8063405754824858,
+            "gap": 0.08151647569484954
+          },
+          "romance": {
+            "genre": "romance",
+            "n_genre": 506,
+            "label_auc": 0.8829416176862112,
+            "pred_auc": 0.9797443629810154,
+            "gap": 0.09680274529480426
+          },
+          "suspense": {
+            "genre": "thriller",
+            "n_genre": 543,
+            "label_auc": 0.7810072332796856,
+            "pred_auc": 0.8289174765764676,
+            "gap": 0.04791024329678206
+          },
+          "complexity": {
+            "genre": "mystery",
+            "n_genre": 200,
+            "label_auc": 0.6793743243243243,
+            "pred_auc": 0.7189972972972972,
+            "gap": 0.0396229729729729
+          },
+          "realism": {
+            "genre": "documentary",
+            "n_genre": 84,
+            "label_auc": 0.7407595795184808,
+            "pred_auc": 0.8214527927142373,
+            "gap": 0.08069321319575651
+          },
+          "inspiration": {
+            "genre": "history",
+            "n_genre": 86,
+            "label_auc": 0.7577174016009094,
+            "pred_auc": 0.8491805996305594,
+            "gap": 0.09146319802964997
+          }
+        },
+        "mean_abs_gap": 0.07972069881077677,
+        "mean_gap": 0.07972069881077677,
+        "mean_label_auc": 0.7776149484400209,
+        "mean_pred_auc": 0.8573356472507975
+      }
+    },
+    "test": {
+      "overall": {
+        "mae": 0.15602559328793722,
+        "rmse": 0.20239384745741795,
+        "r2": 0.5028631807056888,
+        "spearman": 0.7088751992618466,
+        "n": 2051
+      },
+      "per_dimension": {
+        "energy": {
+          "mae": 0.13544301241312542,
+          "rmse": 0.18439185316635923,
+          "r2": 0.5988114338562163,
+          "spearman": 0.7741029638032902
+        },
+        "intensity": {
+          "mae": 0.16688343069126793,
+          "rmse": 0.21307913362904607,
+          "r2": 0.44002686792385215,
+          "spearman": 0.6705564923536285
+        },
+        "pace": {
+          "mae": 0.14922074583362616,
+          "rmse": 0.19774434613709735,
+          "r2": 0.5356731087357975,
+          "spearman": 0.7358537147094805
+        },
+        "humor": {
+          "mae": 0.14137784518790494,
+          "rmse": 0.18117390003513634,
+          "r2": 0.5994386904083875,
+          "spearman": 0.7709346923397749
+        },
+        "darkness": {
+          "mae": 0.15001742717542416,
+          "rmse": 0.1964018830209132,
+          "r2": 0.5342932080822359,
+          "spearman": 0.733336232773011
+        },
+        "hopefulness": {
+          "mae": 0.16685058880836134,
+          "rmse": 0.21864143124292862,
+          "r2": 0.41882429093324325,
+          "spearman": 0.6420752969013881
+        },
+        "emotional_intensity": {
+          "mae": 0.15612409632481694,
+          "rmse": 0.2014342680936853,
+          "r2": 0.508819718273072,
+          "spearman": 0.7246365713917161
+        },
+        "romance": {
+          "mae": 0.17662582274430097,
+          "rmse": 0.22129060507278878,
+          "r2": 0.4136734712715955,
+          "spearman": 0.6436669559979662
+        },
+        "suspense": {
+          "mae": 0.1355175857725006,
+          "rmse": 0.17785686963098363,
+          "r2": 0.6226209054426318,
+          "spearman": 0.7879936982939777
+        },
+        "complexity": {
+          "mae": 0.17027302403923286,
+          "rmse": 0.21380083683093748,
+          "r2": 0.44270093860437154,
+          "spearman": 0.671186900292234
+        },
+        "realism": {
+          "mae": 0.143346282136223,
+          "rmse": 0.19100761616789413,
+          "r2": 0.5685879752558634,
+          "spearman": 0.7594423366266709
+        },
+        "inspiration": {
+          "mae": 0.1806272583284623,
+          "rmse": 0.23190342646124554,
+          "r2": 0.3508875596809993,
+          "spearman": 0.5927165356590222
+        }
+      },
+      "calibration": {
+        "per_dimension": {
+          "energy": {
+            "range_compression": 0.8699707907072327,
+            "calibration_error": 0.02945179328768341,
+            "precision_at_k": 0.94
+          },
+          "intensity": {
+            "range_compression": 0.7992123802604097,
+            "calibration_error": 0.03541029662807552,
+            "precision_at_k": 0.92
+          },
+          "pace": {
+            "range_compression": 0.8382619945158344,
+            "calibration_error": 0.02720231198247104,
+            "precision_at_k": 0.94
+          },
+          "humor": {
+            "range_compression": 0.844938364801795,
+            "calibration_error": 0.020649336655278044,
+            "precision_at_k": 0.96
+          },
+          "darkness": {
+            "range_compression": 0.8320604246996278,
+            "calibration_error": 0.0289761118164121,
+            "precision_at_k": 0.9
+          },
+          "hopefulness": {
+            "range_compression": 0.7751844044703299,
+            "calibration_error": 0.03145110563301693,
+            "precision_at_k": 0.9
+          },
+          "emotional_intensity": {
+            "range_compression": 0.8025337955680918,
+            "calibration_error": 0.03804018299476553,
+            "precision_at_k": 0.94
+          },
+          "romance": {
+            "range_compression": 0.7604027966541669,
+            "calibration_error": 0.035127857209590135,
+            "precision_at_k": 0.9
+          },
+          "suspense": {
+            "range_compression": 0.8473437582754919,
+            "calibration_error": 0.01567547445762,
+            "precision_at_k": 1.0
+          },
+          "complexity": {
+            "range_compression": 0.7883646081355552,
+            "calibration_error": 0.032389270364635604,
+            "precision_at_k": 0.84
+          },
+          "realism": {
+            "range_compression": 0.8479418030328026,
+            "calibration_error": 0.03252875853716708,
+            "precision_at_k": 0.94
+          },
+          "inspiration": {
+            "range_compression": 0.733905199829365,
+            "calibration_error": 0.03701614109226994,
+            "precision_at_k": 0.96
+          }
+        },
+        "mean": {
+          "range_compression": 0.8116766934125587,
+          "calibration_error": 0.030326553388248776,
+          "precision_at_k": 0.9283333333333331
+        },
+        "bins": 10,
+        "k": 50,
+        "top_share": 0.2
+      },
+      "genre_auc": {
+        "per_dimension": {
+          "energy": {
+            "genre": "action",
+            "n_genre": 435,
+            "label_auc": 0.8829677364288153,
+            "pred_auc": 0.9652441106179583,
+            "gap": 0.08227637418914302
+          },
+          "intensity": {
+            "genre": "thriller",
+            "n_genre": 537,
+            "label_auc": 0.7182436305223254,
+            "pred_auc": 0.8074501425552693,
+            "gap": 0.08920651203294383
+          },
+          "pace": {
+            "genre": "action",
+            "n_genre": 435,
+            "label_auc": 0.8273322806418573,
+            "pred_auc": 0.9321241606919313,
+            "gap": 0.104791880050074
+          },
+          "humor": {
+            "genre": "comedy",
+            "n_genre": 818,
+            "label_auc": 0.8920536905831287,
+            "pred_auc": 0.9730268076153537,
+            "gap": 0.08097311703222498
+          },
+          "darkness": {
+            "genre": "horror",
+            "n_genre": 260,
+            "label_auc": 0.7120978825752695,
+            "pred_auc": 0.7461237812996607,
+            "gap": 0.03402589872439121
+          },
+          "hopefulness": {
+            "genre": "family",
+            "n_genre": 202,
+            "label_auc": 0.7531941268761814,
+            "pred_auc": 0.8650996792486171,
+            "gap": 0.11190555237243571
+          },
+          "emotional_intensity": {
+            "genre": "drama",
+            "n_genre": 1187,
+            "label_auc": 0.7222290477081967,
+            "pred_auc": 0.8106239664264097,
+            "gap": 0.08839491871821292
+          },
+          "romance": {
+            "genre": "romance",
+            "n_genre": 477,
+            "label_auc": 0.8479824133788316,
+            "pred_auc": 0.9635973990340945,
+            "gap": 0.11561498565526285
+          },
+          "suspense": {
+            "genre": "thriller",
+            "n_genre": 537,
+            "label_auc": 0.7515288714395008,
+            "pred_auc": 0.811287080974837,
+            "gap": 0.05975820953533628
+          },
+          "complexity": {
+            "genre": "mystery",
+            "n_genre": 189,
+            "label_auc": 0.664721611284447,
+            "pred_auc": 0.7255894839138664,
+            "gap": 0.060867872629419395
+          },
+          "realism": {
+            "genre": "documentary",
+            "n_genre": 88,
+            "label_auc": 0.728387093039411,
+            "pred_auc": 0.8297596443291807,
+            "gap": 0.10137255128976974
+          },
+          "inspiration": {
+            "genre": "history",
+            "n_genre": 99,
+            "label_auc": 0.718191132637854,
+            "pred_auc": 0.7937882927637026,
+            "gap": 0.0755971601258486
+          }
+        },
+        "mean_abs_gap": 0.08373208602958855,
+        "mean_gap": 0.08373208602958855,
+        "mean_label_auc": 0.7682441264263181,
+        "mean_pred_auc": 0.8519762124559067
+      }
+    },
+    "train_seconds": 8.453646028000094
+  },
+  "fine_tuned_encoder": {
+    "val": {
+      "overall": {
+        "mae": 0.16604713457054965,
+        "rmse": 0.21595087398991133,
+        "r2": 0.437341607553992,
+        "spearman": 0.6710736243106439,
+        "n": 2050
+      },
+      "per_dimension": {
+        "energy": {
+          "mae": 0.15320849825072055,
+          "rmse": 0.2019153648342165,
+          "r2": 0.5012011445258742,
+          "spearman": 0.7119360583944074
+        },
+        "intensity": {
+          "mae": 0.176561340909386,
+          "rmse": 0.22709247306663316,
+          "r2": 0.3978029624878022,
+          "spearman": 0.64906255272647
+        },
+        "pace": {
+          "mae": 0.166992196204004,
+          "rmse": 0.2181180615312953,
+          "r2": 0.41370887758912334,
+          "spearman": 0.660354432914614
+        },
+        "humor": {
+          "mae": 0.14655703957313135,
+          "rmse": 0.18929641881284065,
+          "r2": 0.5726266132834785,
+          "spearman": 0.7581127333910275
+        },
+        "darkness": {
+          "mae": 0.16597718718196247,
+          "rmse": 0.21806910675784624,
+          "r2": 0.4443611931115451,
+          "spearman": 0.6861383552582077
+        },
+        "hopefulness": {
+          "mae": 0.18744607904901145,
+          "rmse": 0.24579806973286203,
+          "r2": 0.30182413781926243,
+          "spearman": 0.5829925143471326
+        },
+        "emotional_intensity": {
+          "mae": 0.16218703922622568,
+          "rmse": 0.20868176352319456,
+          "r2": 0.46554331379525005,
+          "spearman": 0.6869456133429493
+        },
+        "romance": {
+          "mae": 0.17380869934506432,
+          "rmse": 0.22418075676509486,
+          "r2": 0.396802014523725,
+          "spearman": 0.6341941517386177
+        },
+        "suspense": {
+          "mae": 0.1440108206557964,
+          "rmse": 0.19164348294268793,
+          "r2": 0.5743148037056669,
+          "spearman": 0.7629911947563331
+        },
+        "complexity": {
+          "mae": 0.17673413392244616,
+          "rmse": 0.2250538298966656,
+          "r2": 0.39377250081085413,
+          "spearman": 0.6471610311809879
+        },
+        "realism": {
+          "mae": 0.15020193549148936,
+          "rmse": 0.1977421468243688,
+          "r2": 0.5241080869531511,
+          "spearman": 0.7274484671295615
+        },
+        "inspiration": {
+          "mae": 0.18888064503735782,
+          "rmse": 0.2438190131912299,
+          "r2": 0.2620336420421705,
+          "spearman": 0.5455463865474186
+        }
+      },
+      "calibration": {
+        "per_dimension": {
+          "energy": {
+            "range_compression": 0.8466101037691215,
+            "calibration_error": 0.035069579767949895,
+            "precision_at_k": 1.0
+          },
+          "intensity": {
+            "range_compression": 0.815876590000913,
+            "calibration_error": 0.048371832571941026,
+            "precision_at_k": 0.96
+          },
+          "pace": {
+            "range_compression": 0.8394327473280813,
+            "calibration_error": 0.04971814798688039,
+            "precision_at_k": 0.98
+          },
+          "humor": {
+            "range_compression": 0.8493427086191931,
+            "calibration_error": 0.02683979834653426,
+            "precision_at_k": 0.88
+          },
+          "darkness": {
+            "range_compression": 0.8522617669231469,
+            "calibration_error": 0.05049294307601184,
+            "precision_at_k": 0.82
+          },
+          "hopefulness": {
+            "range_compression": 0.8013159551227688,
+            "calibration_error": 0.06174136762173575,
+            "precision_at_k": 0.84
+          },
+          "emotional_intensity": {
+            "range_compression": 0.8143001378712805,
+            "calibration_error": 0.03628325714288253,
+            "precision_at_k": 0.92
+          },
+          "romance": {
+            "range_compression": 0.81634844110281,
+            "calibration_error": 0.050073116589501664,
+            "precision_at_k": 0.94
+          },
+          "suspense": {
+            "range_compression": 0.8483660743762187,
+            "calibration_error": 0.031005790711624664,
+            "precision_at_k": 0.94
+          },
+          "complexity": {
+            "range_compression": 0.8124734401353608,
+            "calibration_error": 0.046010097328494454,
+            "precision_at_k": 0.86
+          },
+          "realism": {
+            "range_compression": 0.8473986176610607,
+            "calibration_error": 0.02997037292539194,
+            "precision_at_k": 1.0
+          },
+          "inspiration": {
+            "range_compression": 0.7714235681132217,
+            "calibration_error": 0.05580117719125072,
+            "precision_at_k": 0.86
+          }
+        },
+        "mean": {
+          "range_compression": 0.8262625125852647,
+          "calibration_error": 0.04344812343834994,
+          "precision_at_k": 0.9166666666666665
+        },
+        "bins": 10,
+        "k": 50,
+        "top_share": 0.2
+      },
+      "genre_auc": {
+        "per_dimension": {
+          "energy": {
+            "genre": "action",
+            "n_genre": 380,
+            "label_auc": 0.8609060825716988,
+            "pred_auc": 0.9085329341317365,
+            "gap": 0.047626851560037764
+          },
+          "intensity": {
+            "genre": "thriller",
+            "n_genre": 543,
+            "label_auc": 0.7310757288577187,
+            "pred_auc": 0.7752379625590095,
+            "gap": 0.0441622337012908
+          },
+          "pace": {
+            "genre": "action",
+            "n_genre": 380,
+            "label_auc": 0.7958855972265995,
+            "pred_auc": 0.8666404034037187,
+            "gap": 0.07075480617711927
+          },
+          "humor": {
+            "genre": "comedy",
+            "n_genre": 855,
+            "label_auc": 0.8951327411974845,
+            "pred_auc": 0.9525136411461008,
+            "gap": 0.05738089994861628
+          },
+          "darkness": {
+            "genre": "horror",
+            "n_genre": 263,
+            "label_auc": 0.7409299524874411,
+            "pred_auc": 0.7202269878995108,
+            "gap": -0.020702964587930306
+          },
+          "hopefulness": {
+            "genre": "family",
+            "n_genre": 191,
+            "label_auc": 0.7408250227420585,
+            "pred_auc": 0.8178241412232552,
+            "gap": 0.07699911848119667
+          },
+          "emotional_intensity": {
+            "genre": "drama",
+            "n_genre": 1174,
+            "label_auc": 0.7248240997876363,
+            "pred_auc": 0.7952507915023377,
+            "gap": 0.0704266917147014
+          },
+          "romance": {
+            "genre": "romance",
+            "n_genre": 506,
+            "label_auc": 0.8829416176862112,
+            "pred_auc": 0.937506399885314,
+            "gap": 0.05456478219910288
+          },
+          "suspense": {
+            "genre": "thriller",
+            "n_genre": 543,
+            "label_auc": 0.7810072332796856,
+            "pred_auc": 0.7975928173129448,
+            "gap": 0.01658558403325927
+          },
+          "complexity": {
+            "genre": "mystery",
+            "n_genre": 200,
+            "label_auc": 0.6793743243243243,
+            "pred_auc": 0.7165432432432433,
+            "gap": 0.037168918918918936
+          },
+          "realism": {
+            "genre": "documentary",
+            "n_genre": 84,
+            "label_auc": 0.7407595795184808,
+            "pred_auc": 0.8024633047522163,
+            "gap": 0.06170372523373546
+          },
+          "inspiration": {
+            "genre": "history",
+            "n_genre": 86,
+            "label_auc": 0.7577174016009094,
+            "pred_auc": 0.7919824278880311,
+            "gap": 0.03426502628712169
+          }
+        },
+        "mean_abs_gap": 0.049361800236919225,
+        "mean_gap": 0.045911306138930845,
+        "mean_label_auc": 0.7776149484400209,
+        "mean_pred_auc": 0.8235262545789516
+      }
+    },
+    "test": {
+      "overall": {
+        "mae": 0.16539585488981817,
+        "rmse": 0.2160513041086846,
+        "r2": 0.4330937447642315,
+        "spearman": 0.6677753400692054,
+        "n": 2051
+      },
+      "per_dimension": {
+        "energy": {
+          "mae": 0.1433297378723811,
+          "rmse": 0.19223646891974924,
+          "r2": 0.5639496392219082,
+          "spearman": 0.7519297469905276
+        },
+        "intensity": {
+          "mae": 0.17983689029664768,
+          "rmse": 0.23173211505535712,
+          "r2": 0.3376953622203306,
+          "spearman": 0.6137816048400709
+        },
+        "pace": {
+          "mae": 0.15912344852022225,
+          "rmse": 0.2116787826338447,
+          "r2": 0.46792807402050796,
+          "spearman": 0.696711284161443
+        },
+        "humor": {
+          "mae": 0.14601057151499486,
+          "rmse": 0.188038155804238,
+          "r2": 0.5685110303824256,
+          "spearman": 0.7601438858210647
+        },
+        "darkness": {
+          "mae": 0.16738016267974368,
+          "rmse": 0.2201189815291204,
+          "r2": 0.4150264001977473,
+          "spearman": 0.6633163587654463
+        },
+        "hopefulness": {
+          "mae": 0.18015000327524705,
+          "rmse": 0.23984827643918538,
+          "r2": 0.3006159320312015,
+          "spearman": 0.5818809377534617
+        },
+        "emotional_intensity": {
+          "mae": 0.16366364102285955,
+          "rmse": 0.21043543319466,
+          "r2": 0.4639417914018563,
+          "spearman": 0.6905863800295112
+        },
+        "romance": {
+          "mae": 0.17892087233054818,
+          "rmse": 0.22834875074558494,
+          "r2": 0.37567478986092984,
+          "spearman": 0.619048147310699
+        },
+        "suspense": {
+          "mae": 0.14922399751735677,
+          "rmse": 0.19780219165811902,
+          "r2": 0.533234500381879,
+          "spearman": 0.7328331503428033
+        },
+        "complexity": {
+          "mae": 0.18138439236940895,
+          "rmse": 0.2329791107538777,
+          "r2": 0.3382354835641379,
+          "spearman": 0.6077474954090861
+        },
+        "realism": {
+          "mae": 0.14972669322234367,
+          "rmse": 0.19734249557060768,
+          "r2": 0.539497376304251,
+          "spearman": 0.7359736848911644
+        },
+        "inspiration": {
+          "mae": 0.18599984805606407,
+          "rmse": 0.24205488699987102,
+          "r2": 0.2928145575836024,
+          "spearman": 0.5593514045151847
+        }
+      },
+      "calibration": {
+        "per_dimension": {
+          "energy": {
+            "range_compression": 0.855299277709539,
+            "calibration_error": 0.03294226394277451,
+            "precision_at_k": 0.94
+          },
+          "intensity": {
+            "range_compression": 0.8311568843904016,
+            "calibration_error": 0.05446233333638646,
+            "precision_at_k": 0.9
+          },
+          "pace": {
+            "range_compression": 0.8437328845804287,
+            "calibration_error": 0.04257778804775298,
+            "precision_at_k": 0.92
+          },
+          "humor": {
+            "range_compression": 0.8444879354149697,
+            "calibration_error": 0.030233742573762944,
+            "precision_at_k": 0.96
+          },
+          "darkness": {
+            "range_compression": 0.840728611604435,
+            "calibration_error": 0.05050024200347082,
+            "precision_at_k": 0.88
+          },
+          "hopefulness": {
+            "range_compression": 0.8108874704167984,
+            "calibration_error": 0.059608684548790446,
+            "precision_at_k": 0.86
+          },
+          "emotional_intensity": {
+            "range_compression": 0.8084622587708951,
+            "calibration_error": 0.03787765763908747,
+            "precision_at_k": 0.86
+          },
+          "romance": {
+            "range_compression": 0.7874608831478307,
+            "calibration_error": 0.04516906371817101,
+            "precision_at_k": 0.82
+          },
+          "suspense": {
+            "range_compression": 0.8422827595466668,
+            "calibration_error": 0.03129124035008357,
+            "precision_at_k": 0.96
+          },
+          "complexity": {
+            "range_compression": 0.8028877906122812,
+            "calibration_error": 0.05655054842415148,
+            "precision_at_k": 0.88
+          },
+          "realism": {
+            "range_compression": 0.8480236370824943,
+            "calibration_error": 0.032915054655251706,
+            "precision_at_k": 0.96
+          },
+          "inspiration": {
+            "range_compression": 0.7620601974933534,
+            "calibration_error": 0.05814022912574081,
+            "precision_at_k": 0.96
+          }
+        },
+        "mean": {
+          "range_compression": 0.8231225492308413,
+          "calibration_error": 0.04435573736378535,
+          "precision_at_k": 0.9083333333333335
+        },
+        "bins": 10,
+        "k": 50,
+        "top_share": 0.2
+      },
+      "genre_auc": {
+        "per_dimension": {
+          "energy": {
+            "genre": "action",
+            "n_genre": 435,
+            "label_auc": 0.8829677364288153,
+            "pred_auc": 0.9252034255149653,
+            "gap": 0.04223568908614994
+          },
+          "intensity": {
+            "genre": "thriller",
+            "n_genre": 537,
+            "label_auc": 0.7182436305223254,
+            "pred_auc": 0.7644271098548864,
+            "gap": 0.04618347933256095
+          },
+          "pace": {
+            "genre": "action",
+            "n_genre": 435,
+            "label_auc": 0.8273322806418573,
+            "pred_auc": 0.8835580971890292,
+            "gap": 0.05622581654717196
+          },
+          "humor": {
+            "genre": "comedy",
+            "n_genre": 818,
+            "label_auc": 0.8920536905831287,
+            "pred_auc": 0.9473901292294026,
+            "gap": 0.05533643864627391
+          },
+          "darkness": {
+            "genre": "horror",
+            "n_genre": 260,
+            "label_auc": 0.7120978825752695,
+            "pred_auc": 0.6896061504101705,
+            "gap": -0.022491732165099032
+          },
+          "hopefulness": {
+            "genre": "family",
+            "n_genre": 202,
+            "label_auc": 0.7531941268761814,
+            "pred_auc": 0.7896668790729804,
+            "gap": 0.03647275219679902
+          },
+          "emotional_intensity": {
+            "genre": "drama",
+            "n_genre": 1187,
+            "label_auc": 0.7222290477081967,
+            "pred_auc": 0.7953670551343257,
+            "gap": 0.07313800742612897
+          },
+          "romance": {
+            "genre": "romance",
+            "n_genre": 477,
+            "label_auc": 0.8479824133788316,
+            "pred_auc": 0.9233562156532116,
+            "gap": 0.07537380227437995
+          },
+          "suspense": {
+            "genre": "thriller",
+            "n_genre": 537,
+            "label_auc": 0.7515288714395008,
+            "pred_auc": 0.7792435099837888,
+            "gap": 0.027714638544288017
+          },
+          "complexity": {
+            "genre": "mystery",
+            "n_genre": 189,
+            "label_auc": 0.664721611284447,
+            "pred_auc": 0.7081933859592291,
+            "gap": 0.04347177467478214
+          },
+          "realism": {
+            "genre": "documentary",
+            "n_genre": 88,
+            "label_auc": 0.728387093039411,
+            "pred_auc": 0.7897235215116011,
+            "gap": 0.06133642847219012
+          },
+          "inspiration": {
+            "genre": "history",
+            "n_genre": 99,
+            "label_auc": 0.718191132637854,
+            "pred_auc": 0.7774724706077166,
+            "gap": 0.05928133796986268
+          }
+        },
+        "mean_abs_gap": 0.049938491444640555,
+        "mean_gap": 0.04618986941712405,
+        "mean_label_auc": 0.7682441264263181,
+        "mean_pred_auc": 0.8144339958434421
+      }
+    },
+    "train_seconds": 9.384500304000085
+  },
+  "validation_gate": {
+    "name": "validation",
+    "passed": true,
+    "reasons": [
+      "MAE improvement 33.8% >= 15.0% and R\u00b2 0.437 >= 0.300"
+    ],
+    "checks": {
+      "val_mae": 0.16604713457054965,
+      "baseline_val_mae": 0.25080082381594965,
+      "mae_improvement": 0.33793226017310274,
+      "min_mae_improvement": 0.15,
+      "val_r2": 0.437341607553992,
+      "min_r2": 0.3
+    }
+  },
+  "bias_gate": {
+    "name": "bias",
+    "passed": true,
+    "reasons": [
+      "all 22 gated slices have MAE <= 1.25 x overall (worst primary_genre=romance: 1.128)"
+    ],
+    "checks": {
+      "overall_mae": 0.16604713457054962,
+      "max_mae_ratio": 1.25,
+      "min_gated_slice_size": 30,
+      "n_gated_slices": 22,
+      "n_small_slices": 9,
+      "worst_slice": "primary_genre=romance",
+      "worst_ratio": 1.1279961347008933,
+      "failing_slices": []
+    }
+  },
+  "decision": {
+    "adopt": false,
+    "val_mae_gain": -0.011167718876276378,
+    "min_val_mae_gain": 0.002,
+    "reasons": [
+      "validation gate passed",
+      "bias gate passed",
+      "validation MAE gain -0.01117 (required >= 0.002)"
+    ]
+  },
+  "split_hash": "30100836287cbcfcd63c5b10a6569d6cd2cfe2a2c9705b70a91fc48f3211526a",
+  "leakage_checks": [
+    "train/val/test movie IDs disjoint",
+    "encoder fine-tuned on this split (split hash checked); only training movies in gradient steps",
+    "feature builder fitted on training rows only; validation only for early stopping",
+    "test used only for reporting"
+  ],
+  "mlflow_run_id": "96aa04b2431644419936192c3c43a8bc"
+}
