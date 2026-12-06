@@ -10,6 +10,11 @@ The two-tower model never trained on validation or test interactions, so its sco
 Candidates = top-100 two-tower movies (history excluded). Graded labels from the held-out ratings:
 >= 4.5 -> 2, >= 4.0 -> 1, otherwise 0; unrated candidates -> 0.
 Features come from :func:`vibespace_recsys.serving.build_ranker_features` (the serving code path).
+
+v2.1: with an :class:`~vibespace_recsys.app_sessions.AppSessionSampler`, every query is an app-like session
+(UI mood target + weights, optional feeling, session vector, the last 5-20 likes / 0-5 dislikes; candidates
+from that session), so the ranker trains on the inputs the app sends. A ranker uses either all
+:data:`FEATURE_COLUMNS` or the pre-v2.1 :data:`LEGACY_FEATURE_COLUMNS` (``feature_columns`` argument).
 """
 
 from __future__ import annotations
@@ -25,9 +30,31 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from vibespace_recsys.app_sessions import AppSessionSampler, SessionSpec, truncate_history
 from vibespace_recsys.evaluate import average_precision_at_k, nanmean, ndcg_at_k
 from vibespace_recsys.features import QuerySet, history_queries, user_inputs
-from vibespace_recsys.serving import FEATURE_COLUMNS, RankerCatalog, UserState, build_ranker_features
+from vibespace_recsys.serving import (
+    FEATURE_COLUMNS,
+    LEGACY_FEATURE_COLUMNS,
+    RankerCatalog,
+    UserState,
+    build_ranker_features,
+)
+
+FEATURE_SETS: dict[str, tuple[str, ...]] = {"full": FEATURE_COLUMNS, "legacy": LEGACY_FEATURE_COLUMNS}
+
+
+def feature_set(name: str) -> tuple[str, ...]:
+    """Columns of a named feature set (``full`` = v2.1, ``legacy`` = v2)."""
+    if name not in FEATURE_SETS:
+        raise ValueError(f"unknown ranker feature_set {name!r}; use one of {sorted(FEATURE_SETS)}")
+    return FEATURE_SETS[name]
+
+
+def booster_columns(booster: Any) -> list[str]:
+    """Feature columns a trained booster expects."""
+    return list(booster.feature_name())
+
 
 LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +75,7 @@ class RankingData:
     user_ids: np.ndarray
     movie_rows: np.ndarray
     n_relevant_total: np.ndarray
+    sessions: list[SessionSpec] | None = None
 
     def query_slices(self) -> list[slice]:
         """Row slice of every query."""
@@ -70,6 +98,7 @@ class RankingData:
             user_ids=self.user_ids[keep],
             movie_rows=self.movie_rows[rows],
             n_relevant_total=self.n_relevant_total[keep],
+            sessions=[s for s, k in zip(self.sessions, keep, strict=True) if k] if self.sessions else None,
         )
 
 
@@ -111,32 +140,53 @@ def build_ranking_data(
     dna: np.ndarray,
     history_len: int,
     n_candidates: int,
+    sessions: AppSessionSampler | None = None,
 ) -> RankingData:
     """Candidates + features + graded labels for each user in ``users``.
 
-    ``user_tower(inputs) -> vectors`` is the trained user tower (PyTorch or ONNX)."""
+    ``user_tower(inputs) -> vectors`` is the trained user tower (PyTorch or ONNX). With ``sessions`` the
+    queries are app-like sessions (see the module docstring); labels are the same held-out ratings."""
     t0 = time.monotonic()
     users = np.sort(np.asarray(users, dtype=np.int64))
     hist = history[history["userId"].isin(users)]
     hold = holdout[holdout["userId"].isin(users)]
-    queries = history_queries(hist, None, users, rows, dna, history_len)
+    session_hist = truncate_history(hist, sessions) if sessions is not None else hist
+    queries = history_queries(session_hist, None, users, rows, dna, history_len)
     vecs = user_tower(user_inputs(movie_inputs, queries))
     cand_rows, cand_scores = candidate_lists(vecs, movie_vecs, queries, n_candidates)
     movie_ids = movies["movieId"].to_numpy()
     hist_groups = dict(
         tuple(hist.sort_values(["userId", "timestamp", "movieId"]).groupby("userId", sort=False))
     )
+    session_groups = (
+        dict(
+            tuple(session_hist.sort_values(["userId", "timestamp", "movieId"]).groupby("userId", sort=False))
+        )
+        if sessions is not None
+        else hist_groups
+    )
     hold_groups = dict(tuple(hold.groupby("userId", sort=False)))
     frames: list[pd.DataFrame] = []
     labels: list[np.ndarray] = []
     n_rel: list[int] = []
+    specs: list[SessionSpec] = []
+
+    def dna_of(ids: Any) -> np.ndarray:
+        return catalog.dna[catalog.known_rows(ids)]
+
     for i, user in enumerate(users):
         h = hist_groups[int(user)]
-        lab = h["label"].to_numpy()
-        state = UserState(
-            liked_ids=h["movieId"].to_numpy()[lab == 1].tolist(),
-            skipped_ids=h["movieId"].to_numpy()[lab == -1].tolist(),
-        )
+        sh = session_groups[int(user)]
+        lab = sh["label"].to_numpy()
+        liked = sh["movieId"].to_numpy()[lab == 1].tolist()
+        skipped = sh["movieId"].to_numpy()[lab == -1].tolist()
+        if sessions is not None:
+            all_likes = dna_of(h["movieId"].to_numpy()[h["label"].to_numpy() == 1])
+            profile = all_likes.mean(axis=0) if len(all_likes) else None
+            state, spec = sessions.state(int(user), liked, skipped, dna_of, profile)
+            specs.append(spec)
+        else:
+            state = UserState(liked_ids=liked, skipped_ids=skipped)
         ids = movie_ids[cand_rows[i]]
         frames.append(
             build_ranker_features(
@@ -163,6 +213,7 @@ def build_ranking_data(
         user_ids=users,
         movie_rows=cand_rows.reshape(-1),
         n_relevant_total=np.asarray(n_rel, dtype=np.int64),
+        sessions=specs if sessions is not None else None,
     )
 
 
@@ -248,26 +299,41 @@ def train_ranker(
     params: dict[str, Any],
     seed: int = 42,
     early_stopping_rounds: int = 50,
+    feature_columns: tuple[str, ...] = FEATURE_COLUMNS,
+    query_weights: np.ndarray | None = None,
 ) -> Any:
-    """Train ``lambdarank`` with early stopping on validation NDCG@10; returns the booster."""
+    """Train ``lambdarank`` with early stopping on validation NDCG@10 on ``feature_columns`` (all
+    :data:`FEATURE_COLUMNS` or the pre-v2.1 set); ``query_weights`` (one per training query) weight each
+    query's rows; returns the booster."""
     import lightgbm as lgb
+
+    cols = list(feature_columns)
+    if cols not in (list(FEATURE_COLUMNS), list(LEGACY_FEATURE_COLUMNS)):
+        raise ValueError("feature_columns must be FEATURE_COLUMNS or LEGACY_FEATURE_COLUMNS")
 
     keep_train = np.array(
         [lab.max(initial=0) > 0 for lab in np.split(train.labels, np.cumsum(train.groups)[:-1])]
     )
+    row_weights = None
+    if query_weights is not None:
+        qw = np.asarray(query_weights, dtype=np.float64)
+        if qw.shape != (len(train.groups),) or np.any(qw <= 0) or not np.all(np.isfinite(qw)):
+            raise ValueError("query_weights needs one positive weight per training query")
+        row_weights = np.repeat(qw[keep_train], train.groups[keep_train])
     train = train.subset_queries(keep_train)
     dtrain = lgb.Dataset(
-        train.features.to_numpy(dtype=np.float64),
+        train.features[cols].to_numpy(dtype=np.float64),
         label=train.labels,
         group=train.groups,
-        feature_name=list(FEATURE_COLUMNS),
+        weight=row_weights,
+        feature_name=cols,
         free_raw_data=False,
     )
     dval = lgb.Dataset(
-        val.features.to_numpy(dtype=np.float64),
+        val.features[cols].to_numpy(dtype=np.float64),
         label=val.labels,
         group=val.groups,
-        feature_name=list(FEATURE_COLUMNS),
+        feature_name=cols,
         reference=dtrain,
         free_raw_data=False,
     )
@@ -284,11 +350,9 @@ def train_ranker(
 
 
 def predict(booster: Any, data: RankingData) -> np.ndarray:
-    """Scores of every row (best iteration)."""
-    return np.asarray(
-        booster.predict(data.features.to_numpy(dtype=np.float64), num_iteration=booster.best_iteration),
-        dtype=np.float64,
-    )
+    """Scores of every row (best iteration) on the booster's own feature columns."""
+    values = data.features[booster_columns(booster)].to_numpy(dtype=np.float64)
+    return np.asarray(booster.predict(values, num_iteration=booster.best_iteration), dtype=np.float64)
 
 
 def save_ranker_dir(
@@ -298,7 +362,7 @@ def save_ranker_dir(
     out_dir.mkdir(parents=True, exist_ok=True)
     booster.save_model(str(out_dir / "ranker.txt"), num_iteration=booster.best_iteration)
     (out_dir / "ranker.json").write_text(
-        json.dumps({**meta, "feature_columns": list(FEATURE_COLUMNS)}, indent=2, default=str),
+        json.dumps({**meta, "feature_columns": booster_columns(booster)}, indent=2, default=str),
         encoding="utf-8",
     )
     catalog_frame.to_parquet(out_dir / "catalog.parquet", index=False)
@@ -320,7 +384,8 @@ def explain(
     import shap
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    gain = pd.Series(booster.feature_importance(importance_type="gain"), index=list(FEATURE_COLUMNS))
+    cols = booster_columns(booster)
+    gain = pd.Series(booster.feature_importance(importance_type="gain"), index=cols)
     gain = (gain / gain.sum()).sort_values(ascending=False)
     gain.rename("gain_share").to_csv(out_dir / "ranker_gain_importance.csv")
     fig, ax = plt.subplots(figsize=(7, 7))
@@ -332,16 +397,12 @@ def explain(
 
     rng = np.random.default_rng(seed)
     pick = np.sort(rng.choice(len(data.features), size=min(n_rows, len(data.features)), replace=False))
-    sample = data.features.iloc[pick]
+    sample = data.features.iloc[pick][cols]
     values = shap.TreeExplainer(booster).shap_values(sample)
-    mean_abs = pd.Series(np.abs(values).mean(axis=0), index=list(FEATURE_COLUMNS)).sort_values(
-        ascending=False
-    )
+    mean_abs = pd.Series(np.abs(values).mean(axis=0), index=cols).sort_values(ascending=False)
     mean_abs.rename("mean_abs_shap").to_csv(out_dir / "ranker_shap_mean_abs.csv")
     # explicit generator: summary_plot otherwise draws its jitter from NumPy's global RNG (FutureWarning)
-    shap.summary_plot(
-        values, sample, show=False, max_display=len(FEATURE_COLUMNS), rng=np.random.default_rng(seed)
-    )
+    shap.summary_plot(values, sample, show=False, max_display=len(cols), rng=np.random.default_rng(seed))
     plt.title("Ranker SHAP values (2,000 rows)")
     plt.tight_layout()
     plt.savefig(out_dir / "ranker_shap_summary.png", dpi=120)

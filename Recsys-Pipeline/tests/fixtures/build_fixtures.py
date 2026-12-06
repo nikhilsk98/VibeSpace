@@ -38,6 +38,89 @@ GENRES = ["action", "comedy", "drama", "horror", "romance", "thriller", "animati
 LANGUAGES = ["en", "fr", "ja", "hi", "es"]
 EMBEDDING_DIM = 16
 REAL_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "recsys_config.yaml"
+REAL_MOOD_MAPPING = Path(__file__).resolve().parents[3] / "Deployment" / "configs" / "mood_mapping_ui.yaml"
+
+
+def _tiny_mood_mapping() -> dict[str, Any]:
+    """Two moods and two feelings in the app's format (used when the repo's Deployment folder is absent)."""
+
+    def mood(name: str, level: float) -> dict[str, Any]:
+        return {
+            "name": name,
+            "target": {d: round(level + 0.02 * i, 3) for i, d in enumerate(DIMS)},
+            "weights": {d: round(1 / len(DIMS), 4) for d in DIMS},
+        }
+
+    return {
+        "version": "fixture",
+        "moods": {"hyped": mood("Hyped", 0.7), "cozy": mood("Cozy", 0.3)},
+        "current_moods": {
+            "drained": {"name": "Drained", "limits": {"complexity": {"max": 0.5}}},
+            "fine_actually": {"name": "Fine, actually", "limits": {}},
+        },
+    }
+
+
+def write_signal_inputs(root: Path, tables: dict[str, Any], seed: int = 0) -> None:
+    """Synthetic v2.1 inputs: D1 movie_signals, movie_details (trailers, providers), provider tiers, and the
+    app's mood mapping (a copy of the real one when available)."""
+    rng = np.random.default_rng(seed + 7)
+    full = root / "Data-Pipeline" / "data" / "processed" / "catalog_full"
+    full.mkdir(parents=True, exist_ok=True)
+    ids = tables["catalog"]["movieId"].to_numpy()
+    complexity = tables["labels"].set_index("movieId").loc[ids, "complexity"].to_numpy()
+    score = np.clip(complexity + rng.normal(scale=0.15, size=len(ids)), 0, 1).round(4)
+    pd.DataFrame(
+        {
+            "movieId": ids,
+            "complexity_kw_score": score,
+            "complexity_keywords": [["twist"] if v > 0.6 else [] for v in score],
+            "mindbend_flag": score > 0.75,
+            "signals_version": "fixture",
+        }
+    ).to_parquet(full / "movie_signals.parquet", index=False)
+    providers = [8, 73, 1234, None]  # Netflix (major), Tubi (free with ads), unknown, none
+    rows = []
+    for movie_id in ids:
+        pid = providers[int(rng.integers(len(providers)))]
+        offer = (
+            [] if pid is None else [{"provider_id": pid, "provider_name": f"p{pid}", "display_priority": 1}]
+        )
+        has_trailer = bool(rng.random() < 0.8)
+        rows.append(
+            {
+                "movieId": int(movie_id),
+                "keywords": ["twist"] if rng.random() < 0.2 else ["friendship"],
+                "trailer_key": f"k{movie_id}" if has_trailer else None,
+                "trailer_embeddable": bool(rng.random() < 0.9) if has_trailer else None,
+                "providers_flatrate": offer if pid in (8, 1234) else [],
+                "providers_free": [],
+                "providers_ads": offer if pid == 73 else [],
+            }
+        )
+    pd.DataFrame(rows).to_parquet(full / "movie_details.parquet", index=False)
+    configs = root / "Data-Pipeline" / "configs"
+    configs.mkdir(parents=True, exist_ok=True)
+    (configs / "provider_tiers.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "providers": {
+                    8: {"name": "Netflix", "tier": "major_subscription"},
+                    73: {"name": "Tubi", "tier": "free_ad_supported"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    dep = root / "Deployment" / "configs"
+    dep.mkdir(parents=True, exist_ok=True)
+    text = (
+        REAL_MOOD_MAPPING.read_text(encoding="utf-8")
+        if REAL_MOOD_MAPPING.is_file()
+        else yaml.safe_dump(_tiny_mood_mapping(), sort_keys=False)
+    )
+    (dep / "mood_mapping_ui.yaml").write_text(text, encoding="utf-8")
 
 
 def _md5(path: Path) -> str:
@@ -191,6 +274,8 @@ def build_fixture_tree(root: Path, seed: int = 0) -> dict[str, Path]:
     outs.append({"path": "data/raw/movielens", "md5": _dir_md5(raw_dir)})
     lock = {"schema": "2.0", "stages": {"fixture": {"cmd": "fixture", "outs": outs}}}
     (dp / "dvc.lock").write_text(yaml.safe_dump(lock), encoding="utf-8")
+
+    write_signal_inputs(root, tables, seed)
 
     rp = root / "Recsys-Pipeline"
     (rp / "configs").mkdir(parents=True, exist_ok=True)

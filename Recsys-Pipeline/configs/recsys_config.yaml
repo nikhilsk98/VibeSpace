@@ -91,6 +91,22 @@ ranker:
     n_estimators: 600
   early_stopping_rounds: 50
   shap_rows: 2000
+  # v2.1: feature_set legacy = the 25 v2 columns, full = FEATURE_COLUMNS (+ session distance, D1 complexity
+  # keyword score / mind-bend flag, playable trailer, provider tier); training_queries history = v2 queries
+  # (whole history, target = mean DNA of the last 5 likes), app = app-like mood sessions (app_sessions.py).
+  feature_set: legacy
+  training_queries: history
+  app_sessions:
+    mood_count_probs: [0.5, 0.3, 0.2]   # P(1, 2, 3 moods)
+    mood_temperature: 0.05              # mood choice favours moods close to the recent likes
+    feeling_prob: 0.5
+    session_likes: [5, 20]              # the session = the last 5-20 likes ...
+    session_skips: [0, 5]               # ... and 0-5 dislikes of the history
+    profile_share: 0.5                  # signed-in share (profile = long-run mean liked DNA, else the target)
+
+ranker_v21:                         # adoption rule of the v2.1 ranker experiment (ranker_v21.py)
+  exposure_tolerance: 0.9           # long-tail / non-English top-10 shares >= 0.9 x the champion's
+  group_reweight: 1.0               # alpha of the fairness-weighted variant (history-group query weights)
 
 gates:
   retrieval_vs_popularity: 1.2      # Recall@100 >= 1.2 x popularity baseline

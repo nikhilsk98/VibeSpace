@@ -8,7 +8,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from vibespace_recsys.ranker import RankingData, candidate_lists, grade, order_scores, ranking_metrics
+from vibespace_recsys.ranker import (
+    RankingData,
+    candidate_lists,
+    feature_set,
+    grade,
+    order_scores,
+    ranking_metrics,
+)
 from vibespace_recsys.serving import FEATURE_COLUMNS
 
 
@@ -71,7 +78,7 @@ def test_candidate_lists_exclude_history() -> None:
 
 def test_trained_ranker(trained: dict[str, Any]) -> None:
     card = trained["ranker"]["card"]
-    assert card["feature_columns"] == list(FEATURE_COLUMNS)
+    assert card["feature_columns"] == list(feature_set(card["feature_set"]))  # legacy (v2) unless adopted
     assert card["gates"]["passed"]
     assert card["query_sets"]["train"]["queries"] > 0 and card["query_sets"]["test"]["rows"] > 0
     assert set(card["comparison"]["val"]) == {"ranker", "two_tower", "popularity"}
