@@ -1,13 +1,18 @@
 """Daily OMDb batch: IMDb ratings for the most popular movies that have none yet (``omdb_ratings``).
 
-The OMDb free tier allows about 1,000 requests a day, so each run asks for at most ``--limit`` (default 950) IMDb
-ids: deck movies without a cached answer, most popular first, then answers older than ``--max-age-days`` (default
-30). Everything else is filled lazily by the API on the first details request (and cached). The run stops early,
-without failing, when OMDb says the daily limit is reached; network errors are not cached.
+The OMDb free tier allows about 1,000 requests a day. Two daily runs share it (``refresh-providers.yml`` at 06:15
+UTC and ``omdb-fill.yml`` at 18:40 UTC, ``--limit 450`` each); the other ~100 are left for the API's lazy lookups.
+Each run asks for at most ``--limit`` (default 950) IMDb ids: deck movies without a cached answer, most popular
+first, then answers older than ``--max-age-days`` (default 30). Everything else is filled lazily by the API on the
+first details request (and cached). The run stops early, without failing, when OMDb says the daily limit is
+reached; network errors are not cached.
 
     DATABASE_URL=... OMDB_API_KEY=... python scripts/omdb_batch.py [--limit N] [--dry-run]
 
-Run daily by ``.github/workflows/refresh-providers.yml`` through ``deploy/with_db.sh`` (Cloud SQL Auth Proxy).
+The output also reports ``coverage``: eligible movies (deck movies with an IMDb id), how many have a fresh answer
+and a rating, and ``days_to_full`` at ``--daily-budget`` requests a day (default 900, both runs together).
+
+Run daily through ``deploy/with_db.sh`` (Cloud SQL Auth Proxy).
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import os
 import sys
 from collections.abc import Sequence
@@ -69,6 +75,21 @@ async def fetch_all(
     return answers, False
 
 
+def coverage_summary(eligible: int, answered: int, with_rating: int, daily_budget: int) -> dict[str, Any]:
+    """Coverage of the eligible movies and the days left to answer the rest at ``daily_budget`` requests a day."""
+    missing = max(eligible - answered, 0)
+    return {
+        "eligible": eligible,
+        "answered": answered,
+        "with_rating": with_rating,
+        "missing": missing,
+        "answered_pct": round(100 * answered / eligible, 1) if eligible else 100.0,
+        "rating_pct": round(100 * with_rating / eligible, 1) if eligible else 0.0,
+        "daily_budget": daily_budget,
+        "days_to_full": math.ceil(missing / daily_budget) if daily_budget > 0 else None,
+    }
+
+
 async def run(
     database_url: str,
     api_key: str,
@@ -78,8 +99,9 @@ async def run(
     dry_run: bool,
     transport: httpx.AsyncBaseTransport | None = None,
     rate: float = 4.0,
+    daily_budget: int = 900,
 ) -> dict[str, Any]:
-    """Pick the ids, ask OMDb, store the answers that are not errors."""
+    """Pick the ids, ask OMDb, store the answers that are not errors, then measure the coverage."""
     from sqlalchemy import func, or_, select
     from sqlalchemy.dialects.postgresql import insert
 
@@ -89,17 +111,17 @@ async def run(
     engine = make_engine(database_url, pool_size=1, max_overflow=0)
     sm = make_sessionmaker(engine)
     stale = datetime.now(UTC) - timedelta(days=max_age_days)
+    eligible = (
+        MovieDetails.imdb_id.is_not(None),
+        MovieDetails.poster_path.is_not(None),
+        MovieDetails.adult.is_(False),
+    )
     try:
         stmt = (
             select(MovieDetails.imdb_id)
             .join(Movie, Movie.movie_id == MovieDetails.movie_id)
             .outerjoin(OmdbRating, OmdbRating.imdb_id == MovieDetails.imdb_id)
-            .where(
-                MovieDetails.imdb_id.is_not(None),
-                MovieDetails.poster_path.is_not(None),
-                MovieDetails.adult.is_(False),
-                or_(OmdbRating.imdb_id.is_(None), OmdbRating.fetched_at < stale),
-            )
+            .where(*eligible, or_(OmdbRating.imdb_id.is_(None), OmdbRating.fetched_at < stale))
             .order_by(OmdbRating.imdb_id.is_not(None), func.coalesce(Movie.popularity, 0).desc())
             .limit(limit)
         )
@@ -126,6 +148,20 @@ async def run(
                         },
                     )
                 )
+        fresh = OmdbRating.fetched_at >= stale
+        cov_stmt = (
+            select(
+                func.count(func.distinct(MovieDetails.imdb_id)),
+                func.count(func.distinct(OmdbRating.imdb_id)).filter(fresh),
+                func.count(func.distinct(OmdbRating.imdb_id)).filter(fresh, OmdbRating.imdb_rating.is_not(None)),
+            )
+            .select_from(MovieDetails)
+            .join(Movie, Movie.movie_id == MovieDetails.movie_id)
+            .outerjoin(OmdbRating, OmdbRating.imdb_id == MovieDetails.imdb_id)
+            .where(*eligible)
+        )
+        async with sm() as s:
+            n_eligible, n_answered, n_rated = (await s.execute(cov_stmt)).one()
         return {
             "picked": len(ids),
             "asked": len(answers),
@@ -134,6 +170,7 @@ async def run(
             "errors": sum(1 for a in answers.values() if a.status == "error"),
             "daily_limit_reached": limited,
             "status": "dry run" if dry_run else "ok",
+            "coverage": coverage_summary(int(n_eligible), int(n_answered), int(n_rated), daily_budget),
         }
     finally:
         await engine.dispose()
@@ -145,13 +182,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=950, help="OMDb requests this run (free tier: 1,000 a day)")
     parser.add_argument("--max-age-days", type=int, default=30, help="re-ask answers older than this")
     parser.add_argument("--dry-run", action="store_true", help="ask OMDb, store nothing")
+    parser.add_argument(
+        "--daily-budget", type=int, default=900, help="requests a day across all runs, for the days_to_full estimate"
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     url, key = os.environ.get("DATABASE_URL"), os.environ.get("OMDB_API_KEY")
     if not url or not key:
         print("DATABASE_URL and OMDB_API_KEY must be set", file=sys.stderr)
         return 2
-    out = asyncio.run(run(url, key, limit=args.limit, max_age_days=args.max_age_days, dry_run=args.dry_run))
+    out = asyncio.run(
+        run(
+            url,
+            key,
+            limit=args.limit,
+            max_age_days=args.max_age_days,
+            dry_run=args.dry_run,
+            daily_budget=args.daily_budget,
+        )
+    )
     print(json.dumps(out, indent=2))
     return 0
 

@@ -17,7 +17,7 @@ GitHub `nikhilsk98/VibeSpace`. Phase 4 work goes into `phase4-integration` throu
 | `Recsys-Pipeline/` | Models 2 and 3, two-tower retrieval + LightGBM ranker; light serving API `vibespace_recsys.serving` (installed in the serving image) | `Recsys-Pipeline/README.md` |
 | `Deployment/` | serving API (Cloud Run), CI/CD with canary, monitoring, retraining loop, catalog loader | `Deployment/README.md` |
 | `frontend/` | React app (mood check, swipe deck with trailers, match, details, matches, profile), built into the serving image and served by the API on the same origin; `/api` layer in `Deployment/app/api/` | `frontend/README.md` |
-| `.github/workflows/` | `model-train`, `deploy`, `monitor`, `frontend-ci`, `deploy-staging`, `refresh-providers` (+ data/recsys workflows of their parts) | the header comment of each file |
+| `.github/workflows/` | `model-train`, `deploy`, `monitor`, `frontend-ci`, `deploy-staging`, `refresh-providers`, `omdb-fill` (+ data/recsys workflows of their parts) | the header comment of each file |
 
 ## 2. Google Cloud
 

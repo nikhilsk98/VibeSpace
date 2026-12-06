@@ -241,8 +241,9 @@ candidates → hard filters → LightGBM ranker or the score fallback → MMR). 
   pipeline's TMDB client, cache and rate limiter (at most 40 requests per second). Output
   `data/processed/catalog_full/movie_details.parquet` (DVC-tracked, Great Expectations suite). Trailers are checked
   with YouTube oEmbed (non-2xx = not embeddable; the next candidate is tried; resumable, cached 30 days).
-- **OMDb**: IMDb ratings by IMDb id; the most popular titles first within the free daily limit, the rest filled
-  lazily on the first details request and cached.
+- **OMDb**: IMDb ratings by IMDb id; the most popular titles first within the free daily limit (two daily runs of
+  450: `refresh-providers.yml` 06:15 UTC and `omdb-fill.yml` 18:40 UTC), the rest filled lazily on the first
+  details request and cached.
 - **Backend cache tables** (Alembic `0002`, touches Part 4): `movie_details`, `movie_providers`, `omdb_ratings`,
   plus the account tables `user_settings`, `saved_movies`, `matches`, `seen_ratings`. `movie_providers` is refreshed
   daily by `refresh-providers.yml`.
