@@ -1,0 +1,31 @@
+,before,after,group
+two_tower_score,1.11057,1.09948,candidates
+two_tower_rank,1.39440,1.39440,candidates
+dna_dist_profile,1.04221,1.02154,user state
+dna_dist_target,1.23266,1.16631,user state
+dna_absdiff_energy,0.08764,0.16881,user state
+dna_absdiff_intensity,0.18306,0.23643,user state
+dna_absdiff_pace,0.13288,0.21894,user state
+dna_absdiff_humor,0.05230,0.09011,user state
+dna_absdiff_darkness,0.29606,0.36327,user state
+dna_absdiff_hopefulness,0.57785,0.46840,user state
+dna_absdiff_emotional_intensity,0.29020,0.20486,user state
+dna_absdiff_romance,0.41651,0.26569,user state
+dna_absdiff_suspense,0.08181,0.14241,user state
+dna_absdiff_complexity,0.11335,0.13502,user state
+dna_absdiff_realism,0.16947,0.21403,user state
+dna_absdiff_inspiration,0.38786,0.27129,user state
+plot_sim_profile,0.59031,0.16890,user state
+genre_overlap,1.26455,0.78683,user state
+language_match,0.02289,0.02314,user state
+year_gap,0.22658,0.29655,user state
+log_popularity,0.39359,0.45319,movie
+vote_average,0.18382,0.28613,movie
+movie_age,3.60572,3.46574,movie
+user_history_len,9.52604,9.97016,user state
+has_dna_labels,0.00020,0.00020,movie
+dna_dist_session,2.00846,1.73072,user state
+complexity_kw_score,0.17382,0.21652,movie
+mindbend_flag,0.07915,0.11925,movie
+has_playable_trailer,0.04280,0.04177,movie
+provider_tier,0.01642,0.02198,movie
