@@ -275,11 +275,12 @@ A permission error means the grant is missing or `application-default` is logged
 | `AIRFLOW_UID` | `50000` | your user id (`id -u`) so files written by Airflow belong to you |
 | `_AIRFLOW_WWW_USER_USERNAME`, `_AIRFLOW_WWW_USER_PASSWORD` | `airflow`, `airflow` | Airflow web login created by `airflow-init` |
 | `VIBESPACE_SCHEDULE` | empty = manual | cron schedule for the optimised DAG, e.g. `0 3 * * 1` |
+| `DVC_PUSH` | `true` (CLI), `false` (Docker) | `dvc push` in the `dvc_version` task; in Docker it uses the mounted host login (section 12) |
+| `GCLOUD_CONFIG_DIR` | `~/.config/gcloud` | Docker only: host gcloud directory mounted read-only at `/opt/gcloud` |
 
 These optional settings are read by `scripts/config.py` but are not listed in `.env.example`:
 - `TMDB_TIMEOUT` (10 s), `TMDB_MAX_RETRIES` (5) and `TMDB_MAX_FAILURE_RATE` (0.05).
 - `ENCODER_BATCH_SIZE` (64 for CLI runs), `USE_CACHE` (`true`) and `RANDOM_SEED` (42).
-- `DVC_PUSH` (`true`).
 - `VIBESPACE_DATA_DIR`, `VIBESPACE_LOGS_DIR` and `VIBESPACE_REPORTS_DIR`, to move data, logs or reports
   elsewhere.
 
@@ -750,9 +751,28 @@ gcloud auth application-default login     # pick the Google account that was gra
 Reproduce all data by running the pipeline instead (section 17), which downloads everything again from
 MovieLens and TMDB. No access to our remote is needed.
 
-**Airflow in Docker:** the image does not include the GCS plugin or any Google credentials, so the
-`dvc_version` task cannot push to the bucket from inside the containers. Set `DVC_PUSH=false` in `.env` for
-Airflow runs; the task still runs `dvc commit` and `dvc status`. Then run `dvc push` on the host.
+**Airflow in Docker (`dvc push` without keys):** the image includes the GCS plugin (`dvc-gs`), and
+`docker-compose.yaml` mounts your host's gcloud directory **read-only** at `/opt/gcloud`, with
+`GOOGLE_APPLICATION_CREDENTIALS=/opt/gcloud/application_default_credentials.json`. No key file is created or
+copied; the containers use the same application-default login as `dvc push` on the host.
+
+`DVC_PUSH` is `false` by default in Docker, so sample runs (`-c '{"sample_size": 200}'`) only run `dvc commit` and
+`dvc status`. To push from the `dvc_version` task:
+
+```bash
+gcloud auth application-default login          # on the host, with the account that has bucket access
+echo "AIRFLOW_UID=$(id -u)" >> .env            # the containers must be able to read the 0600 credentials file
+echo "DVC_PUSH=true" >> .env
+docker compose build && docker compose up -d   # rebuild once so the image has dvc-gs
+```
+
+- The gcloud directory defaults to `~/.config/gcloud`. On Windows (Docker Desktop) set
+  `GCLOUD_CONFIG_DIR=C:/Users/<you>/AppData/Roaming/gcloud` in `.env`.
+- Without a login the mount is an empty folder. Leave `DVC_PUSH=false`; the push would fail with a credentials
+  error.
+- Check from inside a container: `docker compose exec airflow-scheduler bash -c 'cd /opt/vibespace && dvc status -c'`
+  should list the remote status without a permission error.
+- To stop pushing again, remove `DVC_PUSH=true` from `.env` and run `docker compose up -d`.
 
 ---
 
@@ -1019,7 +1039,7 @@ from real runs.
 | `pip` resolution errors | install with the Airflow constraints file exactly as in section 5, using Python 3.11 |
 | `dvc pull` fails with `403` / permission denied | the bucket is private: ask for `roles/storage.objectUser` on `gs://vibespace-dvc-nsk` and rerun `gcloud auth application-default login` with that account; without access, run the pipeline instead (section 17) |
 | `dvc pull` says the `gs` scheme is unsupported | you are running a DVC outside the venv; use `.venv/bin/dvc`, or reinstall `requirements-dev.txt` with the constraints file (section 5), which includes `dvc-gs` |
-| `dvc push` fails | check `dvc remote list` shows `gcs` as `gs://vibespace-dvc-nsk/dvc` and that your account has `roles/storage.objectUser`; in Docker set `DVC_PUSH=false` and push from the host (section 12) |
+| `dvc push` fails | check `dvc remote list` shows `gcs` as `gs://vibespace-dvc-nsk/dvc` and that your account has `roles/storage.objectUser`; in Docker check that `gcloud auth application-default login` was run on the host, `AIRFLOW_UID` matches `id -u` and the image was rebuilt (section 12); or set `DVC_PUSH=false` and push from the host |
 | CI fails at "Stale dvc.lock check" | a script or config changed without re-running its stage; re-run the listed stages on the full data (`.venv/bin/dvc repro <stage>`), `dvc push`, commit `dvc.lock` |
 | Match rate below 90% | check the reasons in `data/interim/join_quarantine.parquet` and the failures in `data/interim/fetch_tmdb_summary.json` |
 | Reports in `reports/` changed after a test run | only full runs write there; sample runs write to `reports/sample/`. Undo with `git restore Data-Pipeline/reports/` |

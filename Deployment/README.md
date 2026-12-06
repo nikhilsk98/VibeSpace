@@ -734,10 +734,27 @@ Estimated for this project's traffic (demo use, a few deploys per week). Prices 
 Nothing in `Deployment/` is always on: no minimum instances, VMs or clusters. Phase 4 adds the Cloud SQL
 instance `vibespace-db` (`db-f1-micro`, always on, about $9 to $10 per month; provisioned for the v2 backend)
 and two more Cloud Run services that scale to zero (`vibespace-api-staging`, `vibespace-mlflow`). Cost check
-on 2026-12-04: billing budget "VibeSpace MLOps budget" $10/month; no Compute Engine VMs and no Memorystore
+on 2026-12-04: billing budget "VibeSpace MLOps budget" $10/month (raised to $25/month on 2026-12-06 for v2.1, alerts
+at 50%, 90% and 100%, since Cloud SQL alone is about $9 to $10); no Compute Engine VMs and no Memorystore
 (both APIs disabled); all Cloud Run services have minimum instances 0; images 3.4 GB, DVC bucket 1.6 GB,
-registry bucket under 1 MB. Cloud SQL is the item that can push the month over the $10 budget. To stop all costs,
+registry bucket under 1 MB. Cloud SQL is the largest item; a demo-mode hour (`demo_mode.sh on`) adds about $0.10
+to $0.20. To stop all costs,
 delete the service (`gcloud run services delete vibespace-api --region us-east1`) and the alert policies.
+
+### Demo mode and cold starts (v2.1)
+
+A new instance needs about a minute before it answers (container start and imports about 25 s, the v1 model
+about 15 s, the catalog about 6 s, the card facts about 12 s). Startup CPU boost is on for production and staging
+(`deploy.sh --cpu-boost`, Terraform `startup_cpu_boost`). With `VIBESPACE_V1=lazy` (staging since v2.1;
+production through the next canary) the v1 model loads in a background thread after `/v2` and `/api` are up, so the
+app is not held back by a model it does not use; v1 routes answer 503 until it is loaded and `/health` reports
+`model_version: "v1-loading"` meanwhile. For a live demo keep one instance warm and switch it back afterwards:
+
+```bash
+bash Deployment/deploy/demo_mode.sh on        # min instances 1 on vibespace-api (about $0.10-0.20 per hour)
+bash Deployment/deploy/demo_mode.sh off       # back to 0 after the demo
+bash Deployment/deploy/demo_mode.sh status    # --service vibespace-api-staging for staging; --dry-run prints only
+```
 
 ---
 

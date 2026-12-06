@@ -196,7 +196,10 @@ async def test_tonight_clear_and_reset(repos: tuple[SqlAppRepository, SqlReposit
     assert profile.n_likes == 1 and profile.dna is not None and np.allclose(profile.dna, dna[22], atol=1e-5)
 
     await app.reset_taste(user.id)
-    assert (await v2.get_profile(user.id)).dna is None and await app.seen_ratings(user.id) == []
+    assert (await v2.get_profile(user.id)).dna is None and await app.seen_ratings(user.id) == [(23, None)]
+    assert 23 in await app.excluded_movies(user.id)  # a reset taste never brings a seen movie back
+    await app.add_match(user.id, 24, ["cozy"], None, 81)
+    assert 24 in await app.excluded_movies(user.id)  # past matches are never suggested again
     await v2.delete_user(user.id)  # cascades to the app tables
     assert await app.get_settings(user.id) is None
 
@@ -325,6 +328,9 @@ async def test_omdb_batch_job(migrated: str, tmp_path: Path) -> None:
     )
     assert out["picked"] == 20 and out["asked"] == 12 and out["daily_limit_reached"] is True
     assert out["errors"] >= 1 and out["stored"] == out["asked"] - out["errors"]
+    cov = out["coverage"]
+    assert cov["answered"] == cov["fresh"] == out["stored"] and cov["with_rating"] <= cov["answered"] < cov["eligible"]
+    assert cov["missing"] == cov["eligible"] - cov["answered"] and cov["days_to_full"] >= 1
     engine = make_engine(migrated, pool_size=1, max_overflow=0)
     app = SqlAppRepository(make_sessionmaker(engine))
     stored = [i for i in seen[:12] if not i.endswith("3")]
@@ -334,6 +340,11 @@ async def test_omdb_batch_job(migrated: str, tmp_path: Path) -> None:
         migrated, "k", limit=5, max_age_days=30, dry_run=True, transport=httpx.MockTransport(omdb), rate=1000
     )
     assert not set(seen) & set(stored) and nxt["stored"] == 0  # cached answers are not asked again
+    assert nxt["coverage"]["answered"] == cov["answered"]  # a dry run stores nothing
+    old = await ob.run(  # every answer is older than max_age_days now: still covered, no longer fresh
+        migrated, "k", limit=0, max_age_days=-1, dry_run=True, transport=httpx.MockTransport(omdb), rate=1000
+    )
+    assert old["coverage"]["answered"] == cov["answered"] and old["coverage"]["fresh"] == 0
     await engine.dispose()
     assert ob.main([]) == 2
 
@@ -371,3 +382,38 @@ async def test_export_swipes_reads_app_feedback(migrated: str) -> None:
     assert [(m, r) for u, m, r, _ in seen if u == uid] == [(3, "loved")]
     frame = ex.to_ratings([r for r in swipes if r[0] == uid], [r for r in seen if r[0] == uid])
     assert sorted(frame["rating"].tolist()) == [1.0, 4.5, 5.0]
+
+
+async def test_catalog_load_writes_d1_signals(database_url: str) -> None:
+    """A catalog with signal columns lands in movies.complexity_kw_score / mindbend_flag and back in the snapshot."""
+    from sqlalchemy import text
+
+    from app.main import DNA_DIMENSIONS
+    from app.v2.db.engine import make_engine, make_sessionmaker
+    from app.v2.db.repository import SqlRepository
+    from scripts.load_catalog import CatalogBuild, assemble, load
+    from tests.v2.conftest import movie_frame
+
+    frame = movie_frame()
+    plain = CatalogBuild(assemble(frame, frame[["movie_id"]], None), "fixture", "fixture")
+    signals = assemble(frame, frame[["movie_id"]], None)
+    signals["complexity_kw_score"] = [0.9 if m == 3 else 0.0 for m in signals["movie_id"]]
+    signals["mindbend_flag"] = [m == 3 for m in signals["movie_id"]]
+    try:
+        result = await load(database_url, CatalogBuild(signals, "fixture", "fixture", signals_source="keywords:t"))
+        assert result["status"] == "loaded" and result["signals_source"] == "keywords:t"
+        engine = make_engine(database_url)
+        try:
+            _, snap = await SqlRepository(make_sessionmaker(engine)).catalog_snapshot(list(DNA_DIMENSIONS))
+        finally:
+            await engine.dispose()
+        row = snap.set_index("movie_id").loc[3]
+        assert row["complexity_kw_score"] == 0.9 and bool(row["mindbend_flag"])
+    finally:  # the shared fixture catalog again, without signals (other tests expect them empty)
+        await load(database_url, plain, force=True)
+        engine = make_engine(database_url)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text("UPDATE movies SET complexity_kw_score = NULL, mindbend_flag = NULL"))
+        finally:
+            await engine.dispose()

@@ -127,6 +127,8 @@ async def test_movies_catalog_and_knn_match_the_memory_repository(repo: SqlRepos
     version, frame = await repo.catalog_snapshot(DIMS)
     assert version == await repo.current_catalog_version() and len(frame) == 240
     assert frame[DIMS].notna().all(axis=1).sum() == 238
+    # migration 0003 (contract D1): the signal columns travel with the snapshot, empty until a load fills them
+    assert frame["complexity_kw_score"].isna().all() and frame["mindbend_flag"].isna().all()
 
     memory = MemoryRepository(movie_frame(), DIMS)
     vector = [0.4] * 12
@@ -139,3 +141,22 @@ async def test_movies_catalog_and_knn_match_the_memory_repository(repo: SqlRepos
         vector, 5, languages=[], max_runtime=None, exclude_genres=[], exclude_ids=[], min_votes=0
     )
     assert len(unfiltered) == 5
+
+
+async def test_api_reads_work_on_a_database_one_migration_behind(migrated: str) -> None:
+    """Regression: staging (sharing production's database, not yet at 0003) answered GET /v2/movies/{id} with 500
+    because loading a Movie selected the new signal columns."""
+    from alembic import command
+
+    cfg = alembic_config(migrated)
+    await asyncio.to_thread(command.downgrade, cfg, "0002")
+    engine = make_engine(migrated)
+    try:
+        repo = SqlRepository(make_sessionmaker(engine))
+        movie = await repo.get_movie(1)
+        assert movie is not None and movie["movie_id"] == 1
+        _, frame = await repo.catalog_snapshot(DIMS)
+        assert len(frame) == 240 and "complexity_kw_score" not in frame.columns
+    finally:
+        await engine.dispose()
+        await asyncio.to_thread(command.upgrade, cfg, "head")

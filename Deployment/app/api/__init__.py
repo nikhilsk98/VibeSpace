@@ -25,7 +25,7 @@ def build_app_service(
     from app.v2.db.engine import make_sessionmaker
 
     repo = SqlAppRepository(make_sessionmaker(v2.engine))
-    providers = ProviderCatalog.load(settings.providers_file)
+    providers = ProviderCatalog.load(settings.providers_file, settings.provider_tiers_file)
     http = httpx.AsyncClient(headers={"User-Agent": "VibeSpace/2.0"}, follow_redirects=False)
     v2.closers.append(http.aclose)
     return AppService(

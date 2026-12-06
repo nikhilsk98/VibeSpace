@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -211,3 +212,69 @@ def test_production_concurrency_matches_staging() -> None:
     staged = int(re.search(r"max_instance_request_concurrency = (\d+)", staging).group(1))  # type: ignore[union-attr]
     assert production == staged >= 40
     assert "--min-instances 0 --max-instances 2" in script  # scales to zero: no cost when idle
+
+
+def test_demo_mode_dry_run_and_bad_arguments() -> None:
+    script = str(DEPLOY_DIR / "demo_mode.sh")
+    on = subprocess.run(["bash", script, "on", "--dry-run"], capture_output=True, text=True)
+    assert on.returncode == 0 and "--min-instances 1" in on.stdout and "vibespace-api " in on.stdout
+    off = subprocess.run(
+        ["bash", script, "off", "--service", "vibespace-api-staging", "--dry-run"], capture_output=True, text=True
+    )
+    assert off.returncode == 0 and "vibespace-api-staging" in off.stdout and "--min-instances 0" in off.stdout
+    assert subprocess.run(["bash", script], capture_output=True, text=True).returncode == 2
+    assert subprocess.run(["bash", script, "on", "--nope"], capture_output=True, text=True).returncode == 2
+
+
+def test_smoke_waits_while_a_lazy_v1_model_loads(tmp_path: Path) -> None:
+    """Regression: with VIBESPACE_V1=lazy, /health is 200 "v1-loading" first; the smoke test must wait for v1."""
+    import http.server
+    import threading
+
+    calls = {"health": 0}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _send(self, body: str) -> None:
+            data = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/health":
+                calls["health"] += 1
+                version = "v1-loading" if calls["health"] < 3 else "v7"
+                self._send(f'{{"status": "ok", "model_version": "{version}", "catalog_size": 1}}')
+            else:
+                self._send("{}")
+
+        def do_POST(self) -> None:  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            self._send("{}")
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        env = {**os.environ, "SMOKE_HEALTH_INTERVAL": "0.1", "SMOKE_HEALTH_TIMEOUT": "20", "PYTHON": sys.executable}
+        subprocess.run(
+            [
+                "bash",
+                str(DEPLOY_DIR / "smoke_test.sh"),
+                f"http://127.0.0.1:{server.server_port}",
+                "v7",
+                str(tmp_path / "r.json"),
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=60,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+    assert calls["health"] == 3  # two "v1-loading" answers, then the loaded model

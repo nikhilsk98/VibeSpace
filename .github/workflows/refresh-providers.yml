@@ -1,7 +1,9 @@
 # Daily data jobs against the production Cloud SQL database (through deploy/with_db.sh, Cloud SQL Auth Proxy):
 #   1. scripts/refresh_providers.py  US streaming providers from TMDB (only changed rows are written)
-#   2. scripts/omdb_batch.py         IMDb ratings from OMDb for the most popular titles without one (free tier)
-#   3. scripts/export_swipes.py      anonymised app feedback -> gs://vibespace-model-registry-nsk/feedback/app_swipes/
+#   2. scripts/omdb_batch.py         IMDb ratings from OMDb for the most popular titles without one (free tier:
+#                                    450 here + 450 in omdb-fill.yml at 18:40 UTC; ~100 of the 1,000 a day are left for
+#                                    the API, which fills ratings lazily on details requests)
+#   3. scripts/export_swipes.py      anonymised app feedback (signed-in + guest swipes) -> gs://vibespace-model-registry-nsk/feedback/app_swipes/
 #
 # Google Cloud access is keyless (Workload Identity Federation, the repository variables GCP_WORKLOAD_IDENTITY_PROVIDER
 # and GCP_SERVICE_ACCOUNT). The TMDB / OMDb keys and the database URL come from Secret Manager and are masked.
@@ -50,12 +52,14 @@ jobs:
           cache: pip
           cache-dependency-path: Deployment/requirements.txt
 
-      - name: Install the API requirements
+      - name: Install the API requirements and the Model-Pipeline package
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
           pip install -r requirements.txt
+          pip install --no-deps ../Model-Pipeline # app.api imports vibespace_model
+          python -c "import scripts.omdb_batch, scripts.refresh_providers, scripts.export_swipes"
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
@@ -89,7 +93,7 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          args=(); if [[ "${DRY_RUN}" == "true" ]]; then args+=(--dry-run); fi
+          args=(--limit 450 --daily-budget 900); if [[ "${DRY_RUN}" == "true" ]]; then args+=(--dry-run); fi
           bash deploy/with_db.sh "${PYTHON}" scripts/omdb_batch.py "${args[@]}" | tee "${RUNNER_TEMP}/omdb.json"
 
       - name: App feedback export (anonymised swipes)
@@ -97,7 +101,8 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          args=(--out "${RUNNER_TEMP}/feedback"); if [[ "${DRY_RUN}" != "true" ]]; then args+=(--upload); fi
+          # guest swipes come from the last 30 days of API logs (Cloud Logging keeps 30 days; CI has logging.viewer)
+          args=(--out "${RUNNER_TEMP}/feedback" --guest-days 30); if [[ "${DRY_RUN}" != "true" ]]; then args+=(--upload); fi
           bash deploy/with_db.sh "${PYTHON}" scripts/export_swipes.py "${args[@]}" | tee "${RUNNER_TEMP}/export.json"
 
       - name: Job summary
