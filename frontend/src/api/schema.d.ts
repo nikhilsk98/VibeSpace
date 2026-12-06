@@ -1133,6 +1133,7 @@ export interface components {
       runners_up: components["schemas"]["CardOut"][];
       /** Meter Percent */
       meter_percent: number;
+      meter: components["schemas"]["MeterOut"];
     };
     /**
      * MatchRecordOut
@@ -1248,16 +1249,37 @@ export interface components {
       swipes: number;
     };
     /**
+     * MeterComponentsOut
+     * @description Points behind the meter: fit (likes x their match %), consistency (up to 15), lead (up to 20).
+     */
+    MeterComponentsOut: {
+      /** Fit */
+      fit: number;
+      /** Consistency */
+      consistency: number;
+      /** Lead */
+      lead: number;
+    };
+    /**
      * MeterOut
-     * @description Match meter: likes x4 + super likes x8 (cap 100); ready at 75.
+     * @description Match meter (contract D2): fit + consistency + lead, capped at 100; ready at 75.
      */
     MeterOut: {
       /** Percent */
       percent: number;
       /** Ready */
       ready: boolean;
-      /** Lead */
+      /**
+       * Lead
+       * @description deprecated: top deck score minus the next three (kept for v2 clients)
+       */
       lead: number;
+      /**
+       * Reason
+       * @description one sentence for the meter sheet
+       */
+      reason: string;
+      components: components["schemas"]["MeterComponentsOut"];
     };
     /**
      * MoodInfo
@@ -1527,6 +1549,12 @@ export interface components {
       logo_url: string;
       /** Is User Service */
       is_user_service: boolean;
+      /**
+       * Tier
+       * @description major_subscription | other | free_ad_supported | library (contract D1)
+       * @default other
+       */
+      tier: string;
     };
     /**
      * ProvidersListOut

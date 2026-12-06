@@ -317,7 +317,13 @@ describe("Swipe page on a laptop", () => {
     const api = fakeApi();
     vi.mocked(api.recommendations).mockResolvedValue({
       cards: [],
-      meter: { percent: 0, ready: false, lead: 0 },
+      meter: {
+        percent: 0,
+        ready: false,
+        lead: 0,
+        reason: "Like a few movies and the meter starts to fill.",
+        components: { fit: 0, consistency: 0, lead: 0 },
+      },
     });
     renderAt(<Swipe />, "/swipe", undefined, api);
     expect(await screen.findByText("That's every movie for this mood")).toBeInTheDocument();
