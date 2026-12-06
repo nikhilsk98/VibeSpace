@@ -645,12 +645,12 @@ stages:
     deps:
     - path: ../Deployment/app/api/providers.py
       hash: md5
-      md5: b7ef4f42e8294ef5ef166b330dd157d1
-      size: 7851
+      md5: 109faef91c9703efb8de7284a98a9f29
+      size: 11107
     - path: ../Deployment/configs/providers_us.yaml
       hash: md5
-      md5: 29daf0833787c3ff124b7b5a657bb929
-      size: 6823
+      md5: 99d395ba03f5f6ed316288089988cc66
+      size: 7714
     - path: configs/provider_tiers.yaml
       hash: md5
       md5: f08b7fc0f26372cfb737dc2c7aa4b275
