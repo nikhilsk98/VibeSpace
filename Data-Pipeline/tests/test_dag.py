@@ -73,7 +73,8 @@ def test_optimized_dependencies(dagbag):
     assert upstream(dag, "validate_catalog_full") == {"encode_catalog_full"}
     assert upstream(dag, "enrich_catalog_details") == {"validate_catalog_full"}
     assert upstream(dag, "build_movie_signals") == {"validate_catalog_full"}
-    assert upstream(dag, "dvc_version") == {"detect_anomalies", "bias_slicing", "enrich_catalog_details",
+    assert upstream(dag, "build_provider_tiers") == {"enrich_catalog_details"}
+    assert upstream(dag, "dvc_version") == {"detect_anomalies", "bias_slicing", "build_provider_tiers",
                                             "build_movie_signals"}
 
 
