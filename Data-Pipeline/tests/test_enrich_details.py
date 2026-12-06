@@ -129,7 +129,7 @@ def test_slim_payload_keeps_only_what_the_app_uses():
     assert "budget" not in slim and "images" not in slim
     assert [c["name"] for c in slim["cast"]][:2] == ["Actor 0", "Actor 1"] and len(slim["cast"]) == 10
     assert {c["job"] for c in slim["crew"]} == {"Director", "Story", "Writer"}
-    assert {v["key"] for v in slim["videos"]} == {"teaser1", "old1080", "new1080", "fan"}
+    assert {v["key"] for v in slim["videos"]} == {"teaser1", "old1080", "new1080", "fan", "clip"}  # v2.1: clips kept
     assert set(slim["providers_us"]) == {"flatrate", "rent"}
     assert slim["release_dates_us"][1]["certification"] == "PG"
     assert slim["keywords"] == ["underdog", "boxing"]
@@ -218,8 +218,8 @@ def test_rank_trailers_order():
                    "size": 2160, "published_at": "2025-01-01"})
     videos.append({"key": "new1080", "site": "YouTube", "type": "Trailer", "official": True, "iso_639_1": "en",
                    "size": 1080, "published_at": "2020-01-01T00:00:00Z"})  # duplicate key
-    # Trailer before Teaser, official first, English first, highest resolution, newest
-    assert ed.rank_trailers(videos) == ["new1080", "old1080", "es", "fan", "teaser1"]
+    # Trailer, Teaser, then Clip/Featurette; official first; English first; highest resolution; newest
+    assert ed.rank_trailers(videos) == ["new1080", "old1080", "es", "fan", "teaser1", "clip"]
     assert ed.rank_trailers([]) == []
 
 
@@ -410,7 +410,8 @@ def test_stage_end_to_end(tmp_path, monkeypatch):
     real = gd.details_suites
     monkeypatch.setattr(gd, "details_suites", lambda catalog_rows=1: {
         "movie_details": [s for s in real(catalog_rows)["movie_details"] if "mostly" not in s.kwargs]})
-    result = ed.run_enrich_catalog_details(cfg, client=client, checker=c)
+    videos = ed.VideosClient("k" * 32, session=session, rate_limiter=RateLimiter(1e6), sleep=NoSleep())
+    result = ed.run_enrich_catalog_details(cfg, client=client, checker=c, videos_client=videos)
     assert result["movies"] == rows and result["fetched_ok"] == 1
     out = pd.read_parquet(cfg.catalog_processed_dir / ed.DETAILS_FILE)
     assert len(out) == rows and out.iloc[0]["trailer_key"] == "new1080"
@@ -420,7 +421,10 @@ def test_stage_end_to_end(tmp_path, monkeypatch):
     assert json.loads((cfg.metrics_dir / "catalog_details" / "validation.json").read_text())["success"]
     assert (cfg.gx_dir / "expectations" / "movie_details.json").is_file()
     # fetch-only mode stops after the cache
-    assert set(ed.run_enrich_catalog_details(cfg, client=client, checker=c, fetch_only=True)) == {"fetch"}
+    assert set(ed.run_enrich_catalog_details(cfg, client=client, checker=c, fetch_only=True,
+                                             videos_client=videos)) == {"fetch", "videos_fetch"}
+    report = (cfg.reports_dir / ed.TRAILER_REPORT_FILE).read_text()
+    assert report.startswith("# Trailer coverage report") and "UTC" not in report
 
 
 def test_rate_parsing():
@@ -428,3 +432,93 @@ def test_rate_parsing():
     assert ed._rate("100", 35.0, 40.0) == 40.0
     assert ed._rate("oops", 35.0, 40.0) == 35.0
     assert ed._rate("0", 35.0, 40.0) == 0.1
+
+
+# ----- v2.1: more trailer candidates ---------------------------------------------------------------------------------
+def _v(key: str, vtype: str = "Trailer", lang: str = "en", official: bool = True, size: int = 1080) -> dict[str, Any]:
+    return {"key": key, "site": "YouTube", "type": vtype, "official": official, "iso_639_1": lang, "size": size,
+            "published_at": "2020-01-01T00:00:00Z"}
+
+
+def test_rank_trailers_types_and_original_language():
+    videos = [_v("feat", "Featurette"), _v("clip", "Clip", size=2160), _v("fr", lang="fr"), _v("de", lang="de"),
+              _v("teaser", "Teaser"), _v("en"), _v("vimeo") | {"site": "Vimeo"}, _v("bts", "Behind the Scenes")]
+    assert ed.rank_trailers(videos, "fr") == ["en", "fr", "de", "teaser", "clip", "feat"]
+    assert ed.rank_trailers(videos) == ["en", "fr", "de", "teaser", "clip", "feat"]  # no original: input order
+
+
+def test_slim_videos_and_merge():
+    data = {"videos": {"results": [_v("a"), _v("b", "Clip"), _v("c", "Bloopers"), _v("d") | {"site": "Vimeo"}]}}
+    assert [v["key"] for v in ed.slim_videos(data)] == ["a", "b"]
+    assert ed.slim_videos({}) == []
+    assert [v["key"] for v in ed.merge_videos([_v("a")], None, [_v("a"), _v("b"), {"key": None}])] == ["a", "b"]
+
+
+def test_videos_client_params_and_trim():
+    seen: dict[str, Any] = {}
+
+    def handler(url: str, **kwargs: Any) -> Any:
+        seen.update(url=url, params=kwargs["params"])
+        return FakeResponse(200, {"id": 5, "original_language": "fr", "title": "x",
+                                  "videos": {"results": [_v("a", lang="fr"), _v("z", "Bloopers")]}})
+
+    client = ed.VideosClient("k" * 32, languages=["fr", "en", None, "ja", "fr"], session=FakeSession(handler),
+                             rate_limiter=RateLimiter(1e6), sleep=NoSleep())
+    result = client.get_movie(5)
+    assert seen["url"].endswith("/movie/5")
+    assert seen["params"]["append_to_response"] == "videos"
+    assert seen["params"]["include_video_language"] == "en,null,fr,ja"
+    assert result.data == {"id": 5, "original_language": "fr", "videos": [_v("a", lang="fr") | {"name": None}]}
+
+
+def test_detail_row_uses_extra_videos():
+    payload = ed.slim_payload(full_payload(videos={"results": []}, original_language="it"))
+    movie = {"movieId": 1, "tmdbId": 1366, "imdb_id": None, "overview": "x", "poster_path": None}
+    assert ed.detail_row(movie, payload)["trailer_candidates"] == []
+    extra = {"videos": [_v("clip", "Clip"), _v("it", lang="it"), _v("ko", lang="ko")]}
+    assert ed.detail_row(movie, payload, extra)["trailer_candidates"] == ["it", "ko", "clip"]
+
+
+def test_oembed_rechecks_failed_sooner(tmp_path):
+    clock = Clock()
+    c = ed.OEmbedChecker(tmp_path / "o", session=FakeSession(oembed_handler({"bad": [401, 200], "ok": 200})),
+                         rate_limiter=RateLimiter(1e6), now=clock, sleep=NoSleep(), recheck_failed_days=1)
+    assert c.check("bad").embeddable is False and c.check("ok").embeddable is True
+    clock.now += timedelta(hours=12)
+    assert c.cached("bad") is not None  # still fresh
+    clock.now += timedelta(hours=13)
+    assert c.cached("bad") is None and c.cached("ok") is not None  # only the failure is asked again
+    assert c.check("bad").embeddable is True  # the video was unblocked
+    zero = ed.OEmbedChecker(tmp_path / "o", session=FakeSession(oembed_handler({})), rate_limiter=RateLimiter(1e6),
+                            now=clock, sleep=NoSleep(), recheck_failed_days=0)
+    assert zero.cached("ok") is not None
+
+
+def _details(emb: list[Any], cands: list[list[str]]) -> pd.DataFrame:
+    return pd.DataFrame({"movieId": list(range(1, len(emb) + 1)), "trailer_candidates": cands,
+                         "trailer_embeddable": pd.array(emb, dtype="boolean")})
+
+
+def test_needs_more_videos_and_counts():
+    catalog = pd.DataFrame({"movieId": [1, 2, 3, 4], "tmdbId": [11, 12, None, 14], "popularity": [1.0, 5.0, 9.0, 3.0]})
+    previous = _details([True, False, None, None], [["a"], ["b"], [], []])
+    assert ed.needs_more_videos(catalog, previous) == [12, 14]  # not playable, most popular first, no tmdb id dropped
+    assert ed.needs_more_videos(catalog, None) == [12, 14, 11]
+    counts = ed.trailer_counts(_details([True, False, None, None, False], [["a"], ["b"], ["c"], [], []]))
+    assert counts == {"movies": 5, "playable": 1, "with_candidates": 3, "no_candidates": 2, "not_embeddable": 1,
+                      "unknown": 1}
+
+
+def test_trailer_report_and_buckets():
+    details = _details([True, False, True, None], [["a"], ["b"], ["c"], []])
+    buckets = ed.playable_by_votes(details, pd.Series([0, 5, 300, 50]))
+    assert buckets == [{"bucket": "0", "movies": 1, "playable": 1}, {"bucket": "1-19", "movies": 1, "playable": 0},
+                       {"bucket": "20-199", "movies": 1, "playable": 0},
+                       {"bucket": "200+", "movies": 1, "playable": 1}]
+    after = ed.trailer_counts(details)
+    before = {**after, "playable": 1}
+    text = ed.render_trailer_report(before, after, buckets, {"requested": 3, "cached": 1, "fetched": 2, "failed": 0})
+    assert "Playable trailers: **1 -> 2** of 4 movies (25.0% -> 50.0%)" in text
+    assert "3 requested, 1 from cache, 2 fetched, 0 failed" in text
+    first = ed.render_trailer_report(None, after, buckets, None)
+    assert "**n/a -> 2**" in first and "Extra video lookups" not in first

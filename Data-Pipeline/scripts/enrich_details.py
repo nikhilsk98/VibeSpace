@@ -5,16 +5,22 @@ external_ids,images``), reusing the pipeline's :class:`~scripts.acquire_tmdb.TMD
 :class:`~scripts.acquire_tmdb.RateLimiter` (at most 40 requests per second). Each response is trimmed to the fields
 the app uses before it is cached (a full response with images is about 150 kB; the trimmed one a few kB).
 
-Trailers: the YouTube candidates are ranked (type "Trailer" before "Teaser", official first, English first,
-highest resolution, newest), and the best one is checked with YouTube oEmbed
+Trailers: the YouTube candidates are ranked (type "Trailer", then "Teaser", then "Clip"/"Featurette"; official
+first; English, then the movie's original language, then others; highest resolution; newest), and the best one is
+checked with YouTube oEmbed
 (``https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<key>&format=json``; a non-2xx answer means
 the video cannot be embedded or is restricted). When it fails the next candidate is tried. Results are cached per
-key and re-checked after 30 days, requests are rate limited, and the step resumes where it stopped.
+key and re-checked after 30 days (failed ones after 1 day), requests are rate limited, and the step resumes where
+it stopped. Movies without a playable trailer get a second TMDB call (``append_to_response=videos`` with
+``include_video_language`` = English, no language and every original language of those movies), cached in
+``data/raw/tmdb_videos``, so trailers in other languages and clips/featurettes become candidates too.
 
 Outputs (stage ``enrich_catalog_details`` in ``dvc.yaml``; touches nothing the genome or catalog stages write):
 
 * ``data/raw/tmdb_details/movies/<tmdbId>.json``: trimmed TMDB responses (cache)
 * ``data/raw/trailer_checks/<key>.json``: oEmbed results (cache)
+* ``data/raw/tmdb_videos/<tmdbId>.json``: extra videos of movies without a playable trailer (cache)
+* ``reports/trailer_coverage_report.md``: playable trailers before / after this run
 * ``data/processed/catalog_full/movie_details.parquet``: one row per catalog movie
 * ``data/interim/catalog_full/enrich_details_summary.json``: coverage counts
 * ``data/metrics/catalog_details/validation.json``: Great Expectations results (suite ``movie_details``)
@@ -38,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pyarrow.parquet as pq
 import requests
 
 from scripts.acquire_tmdb import (
@@ -50,7 +57,7 @@ from scripts.acquire_tmdb import (
 )
 from scripts.config import PipelineConfig
 from scripts.exceptions import DataAcquisitionError
-from scripts.io_utils import ensure_dir, write_bytes_atomic, write_json, write_parquet
+from scripts.io_utils import ensure_dir, write_bytes_atomic, write_json, write_parquet, write_text
 from scripts.logging_utils import get_logger
 
 logger = get_logger(__name__)
@@ -63,8 +70,12 @@ CAST_LIMIT = 10
 OEMBED_URL = "https://www.youtube.com/oembed"
 OEMBED_RATE = 8.0
 OEMBED_RECHECK_DAYS = 30
-OEMBED_MIN_VOTES = 20  # trailers are checked for movies the app can show; others are checked on demand
-MAX_TRAILER_CANDIDATES = 4
+OEMBED_RECHECK_FAILED_DAYS = 1  # "not embeddable" answers are asked again sooner (videos get unblocked)
+OEMBED_MIN_VOTES = 0  # v2.1: every movie with a candidate is checked (was 20)
+MAX_TRAILER_CANDIDATES = 8
+VIDEO_TYPES = ("Trailer", "Teaser", "Clip", "Featurette")  # in order of preference
+VIDEO_FIELDS = ("key", "site", "type", "official", "iso_639_1", "size", "published_at", "name")
+TRAILER_REPORT_FILE = "trailer_coverage_report.md"
 DETAILS_FILE = "movie_details.parquet"
 SUMMARY_FILE = "enrich_details_summary.json"
 WRITING_JOBS = ("Screenplay", "Writer", "Story", "Novel", "Characters", "Book")
@@ -76,6 +87,15 @@ ABBREVIATIONS = ("Mr", "Mrs", "Ms", "Dr", "St", "Jr", "Sr", "Lt", "Col", "Gen", 
 
 
 # ----- TMDB --------------------------------------------------------------------------------------------------------
+def slim_videos(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """YouTube videos of the usable types, trimmed to the ranking fields."""
+    return [
+        {k: v.get(k) for k in VIDEO_FIELDS}
+        for v in (data.get("videos") or {}).get("results") or []
+        if v.get("site") == "YouTube" and v.get("type") in VIDEO_TYPES
+    ]
+
+
 def slim_payload(data: dict[str, Any]) -> dict[str, Any]:
     """Only the fields the app uses (keeps the cache small)."""
     credits = data.get("credits") or {}
@@ -93,11 +113,7 @@ def slim_payload(data: dict[str, Any]) -> dict[str, Any]:
         }
         for c in sorted(credits.get("cast") or [], key=lambda c: c.get("order", 999))[:CAST_LIMIT]
     ]
-    videos = [
-        {k: v.get(k) for k in ("key", "site", "type", "official", "iso_639_1", "size", "published_at", "name")}
-        for v in (data.get("videos") or {}).get("results") or []
-        if v.get("site") == "YouTube" and v.get("type") in ("Trailer", "Teaser")
-    ]
+    videos = slim_videos(data)
     providers = ((data.get("watch/providers") or {}).get("results") or {}).get("US") or {}
     us_providers = {
         kind: [
@@ -158,6 +174,24 @@ class DetailsClient(TMDBClient):
         result = super().get_movie(tmdb_id)
         if result.status == "ok" and result.data is not None:
             result.data = slim_payload(result.data)
+        return result
+
+
+class VideosClient(TMDBClient):
+    """Second call for movies without a playable trailer: videos in English, no language and ``languages``."""
+
+    def __init__(self, api_key: str, languages: Iterable[str] = (), **kwargs: Any) -> None:
+        super().__init__(api_key, **kwargs)
+        self._params["append_to_response"] = "videos"
+        langs = ["en", "null", *sorted({str(x) for x in languages if x and str(x) not in ("en", "null")})]
+        self._params["include_video_language"] = ",".join(langs)
+
+    def get_movie(self, tmdb_id: int) -> FetchResult:
+        """Fetch one movie's videos and keep only the YouTube ones."""
+        result = super().get_movie(tmdb_id)
+        if result.status == "ok" and result.data is not None:
+            result.data = {"id": result.data.get("id"), "original_language": result.data.get("original_language"),
+                           "videos": slim_videos(result.data)}
         return result
 
 
@@ -236,17 +270,24 @@ def crew_names(crew: Sequence[dict[str, Any]]) -> tuple[str | None, list[str]]:
     return (directors[0] if directors else None), writers[:3]
 
 
-def rank_trailers(videos: Sequence[dict[str, Any]]) -> list[str]:
-    """YouTube trailer keys, best first: Trailer before Teaser, official, English, highest resolution, newest."""
-    usable = [
-        v for v in videos if v.get("site") == "YouTube" and v.get("type") in ("Trailer", "Teaser") and v.get("key")
-    ]
+def rank_trailers(videos: Sequence[dict[str, Any]], original_language: str | None = None) -> list[str]:
+    """YouTube keys, best first: Trailer, Teaser, then Clip/Featurette; official; English, then the original
+    language, then others; highest resolution; newest."""
+    type_rank = {"Trailer": 0, "Teaser": 1, "Clip": 2, "Featurette": 2}
+    usable = [v for v in videos if v.get("site") == "YouTube" and v.get("type") in type_rank and v.get("key")]
+
+    def language_rank(code: Any) -> int:
+        if code == "en":
+            return 0
+        if original_language and code == original_language:
+            return 1
+        return 2
 
     def sort_key(v: dict[str, Any]) -> tuple[int, int, int, int, str]:
         return (
-            0 if v.get("type") == "Trailer" else 1,
+            type_rank[str(v.get("type"))],
             0 if v.get("official") else 1,
-            0 if v.get("iso_639_1") == "en" else 1,
+            language_rank(v.get("iso_639_1")),
             -int(v.get("size") or 0),
             "".join(chr(0x10FFFF - ord(ch)) for ch in str(v.get("published_at") or "")),  # newest first
         )
@@ -296,6 +337,7 @@ class OEmbedChecker:
         rate_limiter: RateLimiter | None = None,
         timeout: float = 10.0,
         recheck_days: int = OEMBED_RECHECK_DAYS,
+        recheck_failed_days: float = OEMBED_RECHECK_FAILED_DAYS,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -304,6 +346,7 @@ class OEmbedChecker:
         self.rate_limiter = rate_limiter or RateLimiter(OEMBED_RATE)
         self.timeout = timeout
         self.recheck = timedelta(days=recheck_days)
+        self.recheck_failed = timedelta(days=recheck_failed_days)
         self._now = now
         self._sleep = sleep
         self.requests = 0
@@ -323,7 +366,8 @@ class OEmbedChecker:
             checked = datetime.fromisoformat(payload["checked_at"])
         except (OSError, ValueError, KeyError):
             return None
-        if self._now() - checked > self.recheck:
+        age = self._now() - checked
+        if age > self.recheck or (payload.get("embeddable") is False and age >= self.recheck_failed):
             return None
         return TrailerCheck(key, payload.get("embeddable"), payload.get("status"), payload["checked_at"])
 
@@ -399,8 +443,22 @@ def read_payload(cache_dir: Path, tmdb_id: int) -> dict[str, Any] | None:
     return payload
 
 
-def detail_row(movie: dict[str, Any], payload: dict[str, Any] | None) -> dict[str, Any]:
-    """One output row from a catalog movie and its trimmed TMDB response."""
+def merge_videos(*groups: Sequence[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Videos of several responses, each key once (first occurrence wins)."""
+    seen: set[str] = set()
+    out = []
+    for group in groups:
+        for v in group or []:
+            key = v.get("key")
+            if key and key not in seen:
+                seen.add(key)
+                out.append(v)
+    return out
+
+
+def detail_row(movie: dict[str, Any], payload: dict[str, Any] | None,
+               extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One output row from a catalog movie, its trimmed TMDB response and its extra videos (if fetched)."""
     row: dict[str, Any] = dict.fromkeys(DETAIL_COLUMNS)
     row.update(movieId=int(movie["movieId"]), tmdbId=movie.get("tmdbId"), imdb_id=movie.get("imdb_id"))
     if payload is None:
@@ -441,7 +499,8 @@ def detail_row(movie: dict[str, Any], payload: dict[str, Any] | None) -> dict[st
         tmdb_rating=payload.get("vote_average"),
         tmdb_votes=payload.get("vote_count"),
         popularity=payload.get("popularity"),
-        trailer_candidates=rank_trailers(payload.get("videos") or []),
+        trailer_candidates=rank_trailers(merge_videos(payload.get("videos"), (extra or {}).get("videos")),
+                                         payload.get("original_language")),
     )
     for kind in PROVIDER_KINDS:
         row[f"providers_{kind}"] = providers[kind]
@@ -456,10 +515,17 @@ def build_details(
     oembed_min_votes: float = OEMBED_MIN_VOTES,
     max_workers: int = 8,
     progress_every: int = 2000,
+    videos_dir: Path | None = None,
 ) -> pd.DataFrame:
     """The details table for every catalog movie (trailers checked for movies with enough votes)."""
-    rows = [detail_row(m, read_payload(cache_dir, int(m["tmdbId"])) if pd.notna(m.get("tmdbId")) else None)
-            for m in catalog.to_dict("records")]
+
+    def payloads(m: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        if not pd.notna(m.get("tmdbId")):
+            return None, None
+        tmdb_id = int(m["tmdbId"])
+        return read_payload(cache_dir, tmdb_id), read_payload(videos_dir, tmdb_id) if videos_dir else None
+
+    rows = [detail_row(m, *payloads(m)) for m in catalog.to_dict("records")]
     votes = pd.to_numeric(catalog["vote_count"], errors="coerce").fillna(0).to_numpy()
     to_check = [i for i, r in enumerate(rows) if r["trailer_candidates"] and votes[i] >= oembed_min_votes]
     for i, r in enumerate(rows):
@@ -531,6 +597,88 @@ def details_cache_dir(cfg: PipelineConfig) -> Path:
     return cfg.raw_dir / "tmdb_details" / "movies"
 
 
+def videos_cache_dir(cfg: PipelineConfig) -> Path:
+    """Extra videos of movies without a playable trailer (second TMDB call)."""
+    return cfg.raw_dir / "tmdb_videos"
+
+
+def needs_more_videos(catalog: pd.DataFrame, previous: pd.DataFrame | None) -> list[int]:
+    """TMDB ids of catalog movies without a playable trailer in the previous details table (all, if none)."""
+    ids = catalog.dropna(subset=["tmdbId"])
+    if previous is not None and {"movieId", "trailer_embeddable"} <= set(previous.columns):
+        playable = set(previous.loc[previous["trailer_embeddable"].fillna(False).astype(bool), "movieId"])
+        ids = ids[~ids["movieId"].isin(playable)]
+    ordered = ids.sort_values("popularity", ascending=False, kind="stable") if "popularity" in ids else ids
+    return ordered["tmdbId"].astype(int).tolist()
+
+
+def trailer_counts(details: pd.DataFrame) -> dict[str, int]:
+    """Playable / not embeddable / unknown / no candidate counts of a details table."""
+    has = details["trailer_candidates"].map(lambda v: v is not None and len(v) > 0)
+    emb = details["trailer_embeddable"]
+    return {
+        "movies": int(len(details)),
+        "playable": int(emb.fillna(False).astype(bool).sum()),
+        "with_candidates": int(has.sum()),
+        "no_candidates": int((~has).sum()),
+        "not_embeddable": int((has & (emb == False)).fillna(False).sum()),  # noqa: E712 (nullable boolean)
+        "unknown": int((has & emb.isna()).sum()),
+    }
+
+
+def render_trailer_report(before: dict[str, int] | None, after: dict[str, int], by_bucket: list[dict[str, Any]],
+                          videos_fetch: dict[str, Any] | None) -> str:
+    """Markdown before/after report (no timestamps)."""
+
+    def pct(n: int, d: int) -> str:
+        return f"{n / d:.1%}" if d else "n/a"
+
+    lines = [
+        "# Trailer coverage report",
+        "",
+        "Playable = a YouTube candidate that oEmbed says can be embedded. Candidates: Trailer, then Teaser, then "
+        "Clip/Featurette; official first; English, then the original language, then others. Produced by the DVC "
+        "stage `enrich_catalog_details`.",
+        "",
+        "| | Before | After |",
+        "|---|---|---|",
+    ]
+    keys = ("playable", "with_candidates", "no_candidates", "not_embeddable", "unknown")
+    for key in keys:
+        b = before.get(key) if before else None
+        lines.append(f"| {key.replace('_', ' ').capitalize()} | {'n/a' if b is None else b} | {after[key]} |")
+    b_play = before["playable"] if before else None
+    lines += [
+        "",
+        f"Playable trailers: **{'n/a' if b_play is None else b_play} -> {after['playable']}** of {after['movies']} "
+        f"movies ({pct(b_play or 0, before['movies']) if before else 'n/a'} -> "
+        f"{pct(after['playable'], after['movies'])}).",
+        "",
+    ]
+    if videos_fetch:
+        lines += [
+            f"Extra video lookups (movies without a playable trailer): {videos_fetch.get('requested', 0)} requested, "
+            f"{videos_fetch.get('cached', 0)} from cache, {videos_fetch.get('fetched', 0)} fetched, "
+            f"{videos_fetch.get('failed', 0)} failed.",
+            "",
+        ]
+    lines += ["## By TMDB vote count", "", "| Votes | Movies | Playable | Share |", "|---|---|---|---|",
+              *[f"| {r['bucket']} | {r['movies']} | {r['playable']} | {pct(r['playable'], r['movies'])} |"
+                for r in by_bucket], ""]
+    return "\n".join(lines)
+
+
+def playable_by_votes(details: pd.DataFrame, votes: pd.Series) -> list[dict[str, Any]]:
+    """Playable share by vote bucket (0, 1-19, 20-199, 200+)."""
+    v = pd.to_numeric(votes, errors="coerce").fillna(0).to_numpy()
+    playable = details["trailer_embeddable"].fillna(False).astype(bool).to_numpy()
+    out = []
+    for name, lo, hi in (("0", 0, 0), ("1-19", 1, 19), ("20-199", 20, 199), ("200+", 200, float("inf"))):
+        mask = (v >= lo) & (v <= hi)
+        out.append({"bucket": name, "movies": int(mask.sum()), "playable": int((playable & mask).sum())})
+    return out
+
+
 def trailer_cache_dir(cfg: PipelineConfig) -> Path:
     """oEmbed results."""
     return cfg.raw_dir / "trailer_checks"
@@ -550,6 +698,7 @@ def run_enrich_catalog_details(
     checker: OEmbedChecker | None = None,
     *,
     fetch_only: bool = False,
+    videos_client: TMDBClient | None = None,
 ) -> dict[str, Any]:
     """Fetch, check, build, validate and write the details table (only with ``catalog=full``)."""
     if cfg.catalog != "full":
@@ -558,8 +707,15 @@ def run_enrich_catalog_details(
     catalog_file = cfg.catalog_processed_dir / "movies_catalog.parquet"
     if not catalog_file.is_file():
         raise DataAcquisitionError(f"{catalog_file} is missing; run build_catalog_full first")
-    catalog = pd.read_parquet(catalog_file, columns=["movieId", "tmdbId", "imdb_id", "overview", "poster_path",
-                                                     "vote_count", "popularity"])
+    wanted = ["movieId", "tmdbId", "imdb_id", "overview", "poster_path", "vote_count", "popularity",
+              "original_language"]
+    available = set(pq.ParquetFile(catalog_file).schema_arrow.names)
+    catalog = pd.read_parquet(catalog_file, columns=[c for c in wanted if c in available])
+    if "original_language" not in catalog:
+        catalog["original_language"] = None
+    out = cfg.catalog_processed_dir / DETAILS_FILE
+    previous = pd.read_parquet(out, columns=["movieId", "trailer_candidates", "trailer_embeddable"]) \
+        if out.is_file() else None
     if client is None:
         rate = _rate(os.environ.get("TMDB_DETAILS_RATE_LIMIT"), DEFAULT_RATE, MAX_RATE)
         client = DetailsClient(cfg.tmdb_api_key, base_url=cfg.tmdb_base_url, rate_limiter=RateLimiter(rate),
@@ -571,15 +727,33 @@ def run_enrich_catalog_details(
     fetch = fetch_movies(client, order or tmdb_ids, details_cache_dir(cfg), stage="details",
                          max_workers=max(cfg.tmdb_max_workers, 12), use_cache=cfg.use_cache,
                          max_failure_rate=cfg.tmdb_max_failure_rate, progress_every=2000).to_dict()
+    more = needs_more_videos(catalog, previous)
+    if videos_client is None:
+        langs = catalog.loc[catalog["tmdbId"].isin(more), "original_language"].dropna().unique().tolist()
+        videos_client = VideosClient(cfg.tmdb_api_key, languages=langs, base_url=cfg.tmdb_base_url,
+                                     rate_limiter=RateLimiter(_rate(os.environ.get("TMDB_DETAILS_RATE_LIMIT"),
+                                                                    DEFAULT_RATE, MAX_RATE)),
+                                     timeout=cfg.tmdb_timeout, max_retries=cfg.tmdb_max_retries,
+                                     backoff_base=cfg.tmdb_backoff_base)
+    videos_fetch = fetch_movies(videos_client, more, videos_cache_dir(cfg), stage="videos",
+                                max_workers=max(cfg.tmdb_max_workers, 12), use_cache=cfg.use_cache,
+                                max_failure_rate=cfg.tmdb_max_failure_rate, progress_every=2000).to_dict()
     if fetch_only:
-        return {"fetch": fetch}
+        return {"fetch": fetch, "videos_fetch": videos_fetch}
     if checker is None:
         oembed_rate = _rate(os.environ.get("OEMBED_RATE_LIMIT"), OEMBED_RATE, 20.0)
-        checker = OEmbedChecker(trailer_cache_dir(cfg), rate_limiter=RateLimiter(oembed_rate))
-    details = build_details(catalog, details_cache_dir(cfg), checker)
-    out = cfg.catalog_processed_dir / DETAILS_FILE
+        failed_days = float(os.environ.get("OEMBED_RECHECK_FAILED_DAYS") or OEMBED_RECHECK_FAILED_DAYS)
+        checker = OEmbedChecker(trailer_cache_dir(cfg), rate_limiter=RateLimiter(oembed_rate),
+                                recheck_failed_days=failed_days)
+    details = build_details(catalog, details_cache_dir(cfg), checker, videos_dir=videos_cache_dir(cfg))
     write_parquet(out, details)
-    summary = summarise(details, catalog, fetch)
+    before = trailer_counts(previous) if previous is not None else None
+    after = trailer_counts(details)
+    votes = catalog.set_index("movieId")["vote_count"].reindex(details["movieId"]).reset_index(drop=True)
+    write_text(cfg.run_reports_dir / TRAILER_REPORT_FILE,
+               render_trailer_report(before, after, playable_by_votes(details, votes), videos_fetch))
+    summary = {**summarise(details, catalog, fetch), "videos_fetch": videos_fetch,
+               "trailers_before": before, "trailers_after": after}
     write_json(cfg.catalog_interim_dir / SUMMARY_FILE, summary)
 
     from scripts.gx_details import details_frame, details_suites
