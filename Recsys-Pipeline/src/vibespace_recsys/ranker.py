@@ -338,7 +338,10 @@ def explain(
         ascending=False
     )
     mean_abs.rename("mean_abs_shap").to_csv(out_dir / "ranker_shap_mean_abs.csv")
-    shap.summary_plot(values, sample, show=False, max_display=len(FEATURE_COLUMNS))
+    # explicit generator: summary_plot otherwise draws its jitter from NumPy's global RNG (FutureWarning)
+    shap.summary_plot(
+        values, sample, show=False, max_display=len(FEATURE_COLUMNS), rng=np.random.default_rng(seed)
+    )
     plt.title("Ranker SHAP values (2,000 rows)")
     plt.tight_layout()
     plt.savefig(out_dir / "ranker_shap_summary.png", dpi=120)
