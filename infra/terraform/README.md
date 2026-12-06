@@ -137,7 +137,8 @@ At list prices, about **$10 a month** on top of what the project already pays: C
 about $7.70, 10 GB SSD about $1.70, backups well under $1; Cloud Run (both services scale to zero), Secret
 Manager (3 secrets), Cloud Trace (10% sampling), MLflow artifacts and staging images cents; Upstash, Firebase
 Auth and Hosting free tiers. Confirm in Billing reports after the first week. The budget alert is the
-project owner's to change (billing permissions).
+project owner's to change (billing permissions): "VibeSpace MLOps budget" is $25/month since 2026-12-06 (alerts at
+50%, 90% and 100% of actual spend).
 
 **Capacity.** `db-f1-micro` is shared-core. It bursts, then is capped near its baseline CPU. In the staging load
 test (50 users) the API ran at about 24 req/s with a p95 of about 400 ms for the first ~100 s, then slowed down
