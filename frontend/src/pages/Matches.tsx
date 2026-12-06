@@ -13,6 +13,7 @@ import { MovieRow } from "@/components/MovieRow";
 import { Empty, ErrorState, Skeleton } from "@/components/States";
 import { LAPTOP, useMedia } from "@/hooks/useMedia";
 import { useSaved } from "@/hooks/useSaved";
+import { cleanTonight, matchExcluded } from "@/lib/exclude";
 import { moviePath, shortDate } from "@/lib/format";
 import { moodsText } from "@/lib/moods";
 import { getApi } from "@/services";
@@ -32,9 +33,10 @@ function Liked({ superliked }: { superliked: boolean }) {
 }
 
 function Tonight() {
-  const match = useSession((s) => s.match);
+  const stored = useSession((s) => s.match);
   const swipes = useSession((s) => s.swipes);
   const seen = useSession((s) => s.seen);
+  const match = cleanTonight(stored, matchExcluded({ swipes, seen }));
   const liked = swipes.filter((s) => s.action === "like" || s.action === "superlike").reverse();
   const runnersUp = match?.result.runners_up ?? [];
   const swipeOf = (id: number) => swipes.find((s) => s.id === id);

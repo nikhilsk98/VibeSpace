@@ -5,6 +5,8 @@
  */
 import { create } from "zustand";
 import type { Card } from "@/api/types";
+import { deckExcluded } from "@/lib/exclude";
+import { serverMeter, type MeterView } from "@/lib/meter";
 import { getApi } from "@/services";
 import { sessionState, useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
@@ -19,6 +21,8 @@ export interface DeckState {
   error: string | null;
   exhausted: boolean;
   generation: number;
+  /** The API's meter from the latest response (newer APIs only, see `lib/meter`). */
+  meter: MeterView | null;
 }
 
 export const useDeck = create<DeckState>()(() => ({
@@ -28,6 +32,7 @@ export const useDeck = create<DeckState>()(() => ({
   error: null,
   exhausted: false,
   generation: 0,
+  meter: null,
 }));
 
 /** What the deck depends on: a change starts a new deck. */
@@ -44,7 +49,7 @@ export async function refill({
   const key = deckKey();
   const start = useDeck.getState();
   if (start.key !== key) {
-    useDeck.setState({ key, cards: [], error: null, exhausted: false });
+    useDeck.setState({ key, cards: [], error: null, exhausted: false, meter: null });
   } else if (rerank) {
     useDeck.setState({ cards: start.cards.slice(0, keep), exhausted: false });
   } else if (start.loading || start.exhausted || start.error || start.cards.length >= LOW_WATER) {
@@ -62,8 +67,14 @@ export async function refill({
     const now = useDeck.getState();
     if (now.generation !== generation || now.key !== key) return;
     const have = new Set(now.cards.map((c) => c.id));
-    const fresh = res.cards.filter((c) => !have.has(c.id));
-    useDeck.setState({ cards: [...now.cards, ...fresh], loading: false, exhausted: fresh.length === 0 });
+    const gone = deckExcluded(useSession.getState());
+    const fresh = res.cards.filter((c) => !have.has(c.id) && !gone.has(c.id));
+    useDeck.setState({
+      cards: [...now.cards.filter((c) => !gone.has(c.id)), ...fresh],
+      loading: false,
+      exhausted: fresh.length === 0,
+      meter: serverMeter(res.meter),
+    });
   } catch {
     if (useDeck.getState().generation !== generation) return;
     useDeck.setState({ loading: false, error: "We couldn't load more movies." });
@@ -79,6 +90,14 @@ export function popTop(id: number): void {
 export function pushTop(card: Card): void {
   useDeck.setState((s) => ({ cards: [card, ...s.cards.filter((c) => c.id !== card.id)] }));
 }
+
+/** A movie marked seen anywhere (details page, match, account sync) leaves the deck at once. */
+useSession.subscribe((s, prev) => {
+  if (s.seen === prev.seen) return;
+  const gone = new Set(s.seen.map((x) => x.id));
+  const cards = useDeck.getState().cards;
+  if (cards.some((c) => gone.has(c.id))) useDeck.setState({ cards: cards.filter((c) => !gone.has(c.id)) });
+});
 
 export function retry(): Promise<void> {
   useDeck.setState({ error: null, exhausted: false });
