@@ -2321,6 +2321,13 @@ a {
 .tlab.on {
   color: var(--tc2);
 }
+.tlab kbd {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 6px;
+  font-family: inherit;
+  color: inherit;
+}
 .tlab.r {
   right: 0;
   top: 50%;

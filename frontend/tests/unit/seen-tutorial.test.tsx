@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeenSheet } from "@/components/SeenSheet";
 import { Tutorial } from "@/components/Tutorial";
-import { REDUCED_MOTION } from "@/hooks/useMedia";
+import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
 import Swipe from "@/pages/Swipe";
 import { setServices } from "@/services";
 import { useAuth } from "@/store/auth";
@@ -98,6 +98,26 @@ describe("Tutorial", () => {
       vi.advanceTimersByTime(5000);
     });
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Swipe right to like");
+  });
+
+  it("on laptops, teaches the arrow keys, dragging and clicking", () => {
+    vi.useFakeTimers();
+    media.add(LAPTOP);
+    render(<Tutorial onDone={() => undefined} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Press → to like");
+    expect(
+      screen.getByText("Or drag the card right. We'll show you more movies like it."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Click a card or press Enter to see its details.")).toBeInTheDocument();
+    expect(screen.queryByText(/Tap a card/)).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Press ← to pass");
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Press ↑ to super like");
   });
 
   it("shows once on the deck", async () => {
