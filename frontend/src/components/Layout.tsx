@@ -48,8 +48,8 @@ export function Tabs() {
   );
 }
 
-/** Signed-in avatar, or the Sign in button (opens the sheet) / the "Guest mode" pill. */
-export function Who({ guest = "signin" }: { guest?: "signin" | "pill" }) {
+/** Signed-in avatar, or the Sign in button (opens the sheet): the same on every page. */
+export function Who() {
   const user = useAuth((s) => s.user);
   const openSignIn = useUi((s) => s.openSignIn);
   if (user) {
@@ -60,7 +60,6 @@ export function Who({ guest = "signin" }: { guest?: "signin" | "pill" }) {
       </Link>
     );
   }
-  if (guest === "pill") return <span className="pill">Guest mode</span>;
   return (
     <button type="button" className="signin" onClick={() => openSignIn()}>
       Sign in

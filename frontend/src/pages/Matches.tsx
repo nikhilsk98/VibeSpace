@@ -281,7 +281,7 @@ export default function Matches() {
     </div>
   );
   return (
-    <Frame header={<LaptopHeader right={<Who guest="pill" />} />}>
+    <Frame header={<LaptopHeader />}>
       <div
         className="page scroll"
         style={
@@ -290,7 +290,7 @@ export default function Matches() {
       >
         <div className="bar phone-only">
           <Wordmark />
-          <Who guest="pill" />
+          <Who />
         </div>
         {laptop ? (
           <div style={{ display: "flex", alignItems: "center", gap: 20 }}>

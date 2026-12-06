@@ -20,14 +20,14 @@ export default function Mood() {
   const [blocked, setBlocked] = useState(false);
 
   return (
-    <Frame tabs={false} header={<LaptopHeader right={<Who guest="pill" />} />}>
+    <Frame tabs={false} header={<LaptopHeader />}>
       <div
         className="page"
         style={laptop ? { alignItems: "center", gap: 16, paddingTop: 70, maxWidth: "none" } : { gap: 14 }}
       >
         <div className="bar phone-only">
           <Wordmark />
-          <Who guest="pill" />
+          <Who />
         </div>
         <h1 className="h" style={{ fontSize: laptop ? 34 : 27, marginTop: laptop ? 0 : 18 }}>
           How do you want to feel tonight?
