@@ -8,18 +8,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { MovieDetails, Provider } from "@/api/types";
 import { ApiError } from "@/api/client";
-import { Icon, PlayIcon } from "@/components/Icons";
+import { Icon, PlayIcon, type IconName } from "@/components/Icons";
 import { LaptopHeader } from "@/components/Layout";
 import { ErrorState, Skeleton } from "@/components/States";
 import { YearAvailability } from "@/components/MovieRow";
 import { LAPTOP, REDUCED_MOTION, useMedia } from "@/hooks/useMedia";
 import { useSaved } from "@/hooks/useSaved";
+import { useSwipeAction, type DetailsState } from "@/hooks/useSwipe";
 import { useYouTube } from "@/hooks/useYouTube";
 import { clock, genreLabel, initials, moviePath, movieIdOf, runtimeText } from "@/lib/format";
 import { shareLink, shareToast } from "@/lib/share";
 import { youtubeWatchUrl } from "@/lib/youtube";
 import { getApi } from "@/services";
-import { sessionState, useSession } from "@/store/session";
+import { useDeck } from "@/store/deck";
+import { sessionState, useSession, type Action } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 
@@ -149,7 +151,17 @@ function Logos({ label, list }: { label: string; list: Provider[] }) {
   );
 }
 
-function Actions({ movie, laptop }: { movie: MovieDetails; laptop: boolean }) {
+/** Opened from the deck's top card (laptop): the deck's choices, then back to the deck. */
+type DeckSwipe = (action: Action) => void;
+
+const DECK_ACTIONS: { action: Action; label: string; icon: IconName; color: string }[] = [
+  { action: "pass", label: "Pass", icon: "x", color: "var(--pass)" },
+  { action: "superlike", label: "Super like", icon: "star", color: "var(--second)" },
+  { action: "like", label: "Like", icon: "heart", color: "var(--main)" },
+  { action: "seen", label: "Seen it", icon: "eye", color: "var(--seen)" },
+];
+
+function Actions({ movie, laptop, deck }: { movie: MovieDetails; laptop: boolean; deck?: DeckSwipe }) {
   const saved = useSaved();
   const seen = useSession((s) => s.seen.some((x) => x.id === movie.id));
   const isSaved = saved.isSaved(movie.id);
@@ -185,6 +197,46 @@ function Actions({ movie, laptop }: { movie: MovieDetails; laptop: boolean }) {
       </button>
     </>
   );
+  if (laptop && deck) {
+    return (
+      <>
+        <div style={{ display: "grid", gridTemplateColumns: watch ? "2fr 1fr" : "1fr", gap: 8 }}>
+          {watch}
+          <button
+            type="button"
+            className="ghost2"
+            aria-pressed={isSaved}
+            disabled={saved.pending}
+            onClick={() => saved.toggle(movie.id)}
+          >
+            {isSaved ? "Saved ✓" : "+ Save"}
+          </button>
+        </div>
+        <div className="dacts" role="group" aria-label="Swipe this movie">
+          {DECK_ACTIONS.map((a) => (
+            <button
+              key={a.action}
+              type="button"
+              className="dact"
+              style={{ color: a.color }}
+              onClick={() => deck(a.action)}
+            >
+              <Icon name={a.icon} />
+              {a.label}
+            </button>
+          ))}
+        </div>
+        <p className="keys2" aria-hidden="true">
+          <span>
+            <kbd>←</kbd> Pass
+          </span>
+          <span>
+            <kbd>→</kbd> Like
+          </span>
+        </p>
+      </>
+    );
+  }
   if (laptop) {
     return (
       <div style={{ display: "grid", gridTemplateColumns: watch ? "2fr 1fr 1fr" : "1fr 1fr", gap: 8 }}>
@@ -214,7 +266,17 @@ function capital(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function Body({ movie, laptop, onClose }: { movie: MovieDetails; laptop: boolean; onClose: () => void }) {
+function Body({
+  movie,
+  laptop,
+  onClose,
+  deck,
+}: {
+  movie: MovieDetails;
+  laptop: boolean;
+  onClose: () => void;
+  deck?: DeckSwipe;
+}) {
   const navigate = useNavigate();
   const hasMoods = useSession((s) => s.moods.length > 0);
   const { stream, rent, buy } = movie.providers;
@@ -368,7 +430,7 @@ function Body({ movie, laptop, onClose }: { movie: MovieDetails; laptop: boolean
       <div className="ldet">
         <Hero movie={movie} onClose={onClose} />
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <Actions movie={movie} laptop />
+          <Actions movie={movie} laptop deck={deck} />
           {ratings}
           {why}
         </div>
@@ -403,6 +465,9 @@ export default function Details() {
   const moods = useSession((s) => s.moods);
   const [stuck, setStuck] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
+  const swipe = useSwipeAction();
+  const fromDeck = (location.state as DetailsState | null)?.fromDeck === true;
+  const top = useDeck((s) => s.cards[0]);
 
   const query = useQuery({
     queryKey: ["movie", id, moods.join(), services.join()],
@@ -439,6 +504,34 @@ export default function Details() {
     if (location.key !== "default") navigate(-1);
     else navigate("/swipe");
   };
+  // laptop, opened from the deck and still its top card: swipe it here, then back to the deck (or on to the match)
+  const deckCard = laptop && fromDeck && movie && top?.id === movie.id ? top : null;
+  const onDeck: DeckSwipe | undefined = deckCard
+    ? (action) => {
+        if (!swipe(deckCard, action)) close();
+      }
+    : undefined;
+  const onDeckRef = useRef(onDeck);
+  useEffect(() => {
+    onDeckRef.current = onDeck;
+  });
+  const hasDeck = !!deckCard;
+  useEffect(() => {
+    if (!hasDeck) return;
+    // ← and → only: ↑ and ↓ keep scrolling the page
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const action = e.key === "ArrowLeft" ? "pass" : e.key === "ArrowRight" ? "like" : null;
+      if (!action) return;
+      e.preventDefault();
+      onDeckRef.current?.(action);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hasDeck]);
   const share = async () => {
     if (!movie) return;
     const s = useSession.getState();
@@ -498,7 +591,7 @@ export default function Details() {
   } else {
     content = (
       <>
-        <Body movie={movie} laptop={laptop} onClose={close} />
+        <Body movie={movie} laptop={laptop} onClose={close} deck={onDeck} />
       </>
     );
   }

@@ -4,6 +4,7 @@ import { ApiError } from "@/api/client";
 import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
 import Details from "@/pages/Details";
 import { useAuth } from "@/store/auth";
+import { useDeck } from "@/store/deck";
 import { freshSession, useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
@@ -21,7 +22,10 @@ afterEach(() => {
   Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
 });
 
-function page(path = "/movie/1-movie-1-2001", api = fakeApi()) {
+function page(
+  path: string | { pathname: string; state?: unknown } = "/movie/1-movie-1-2001",
+  api = fakeApi(),
+) {
   return renderAt(
     null,
     path,
@@ -175,6 +179,71 @@ describe("Details", () => {
     await waitFor(() => expect(share).toHaveBeenCalled());
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0] as HTMLElement);
     expect(await screen.findByText("deck")).toBeInTheDocument();
+  });
+
+  describe("opened from the deck's top card", () => {
+    const fromDeck = { pathname: "/movie/1-movie-1-2001", state: { fromDeck: true } };
+    beforeEach(() => {
+      useDeck.setState({ cards: [card(1), card(3)], loading: false, error: null, exhausted: false });
+    });
+
+    it("on a laptop, Pass / Super like / Like / Seen it swipe the card and go back to the deck", async () => {
+      media.add(LAPTOP);
+      const { api } = page(fromDeck);
+      const group = await screen.findByRole("group", { name: "Swipe this movie" });
+      expect(
+        within(group)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["Pass", "Super like", "Like", "Seen it"]);
+      fireEvent.click(within(group).getByRole("button", { name: "Like" }));
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "like" }]);
+      expect(api.event).toHaveBeenCalledWith(expect.objectContaining({ movie_id: 1, action: "like" }));
+      expect(await screen.findByText("deck")).toBeInTheDocument();
+    });
+
+    it("on a laptop, ← passes and → likes", async () => {
+      media.add(LAPTOP);
+      page(fromDeck);
+      await screen.findByRole("group", { name: "Swipe this movie" });
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "pass" }]);
+      expect(await screen.findByText("deck")).toBeInTheDocument();
+    });
+
+    it("Seen it swipes the card down and asks how it was", async () => {
+      media.add(LAPTOP);
+      page(fromDeck);
+      const group = await screen.findByRole("group", { name: "Swipe this movie" });
+      fireEvent.click(within(group).getByRole("button", { name: "Seen it" }));
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "seen" }]);
+      expect(useUi.getState().seenCard?.id).toBe(1);
+    });
+
+    it("has no swipe actions when the movie is not the deck's top card, or on a phone", async () => {
+      media.add(LAPTOP);
+      useDeck.setState({ cards: [card(3)] });
+      const first = page(fromDeck);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(useSession.getState().swipes).toEqual([]);
+      first.unmount();
+
+      media.delete(LAPTOP);
+      useDeck.setState({ cards: [card(1)] });
+      page(fromDeck);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
+    });
+
+    it("has no swipe actions when opened from somewhere else", async () => {
+      media.add(LAPTOP);
+      page();
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Seen it" })).toBeInTheDocument();
+    });
   });
 
   it("uses two columns, header share and close on a laptop", async () => {

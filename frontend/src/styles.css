@@ -2592,6 +2592,41 @@ a {
   .ldet .cta {
     height: 44px;
   }
+  /* opened from the deck: its four choices under the trailer */
+  .dacts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .dact {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 8px;
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .dact:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .dact svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   /* headings the laptop design leaves out stay for screen readers */
   .lap-sr {
     position: absolute;
