@@ -1,7 +1,7 @@
 # Daily data jobs against the production Cloud SQL database (through deploy/with_db.sh, Cloud SQL Auth Proxy):
 #   1. scripts/refresh_providers.py  US streaming providers from TMDB (only changed rows are written)
 #   2. scripts/omdb_batch.py         IMDb ratings from OMDb for the most popular titles without one (free tier)
-#   3. scripts/export_swipes.py      anonymised app feedback -> gs://vibespace-model-registry-nsk/feedback/app_swipes/
+#   3. scripts/export_swipes.py      anonymised app feedback (signed-in + guest swipes) -> gs://vibespace-model-registry-nsk/feedback/app_swipes/
 #
 # Google Cloud access is keyless (Workload Identity Federation, the repository variables GCP_WORKLOAD_IDENTITY_PROVIDER
 # and GCP_SERVICE_ACCOUNT). The TMDB / OMDb keys and the database URL come from Secret Manager and are masked.
@@ -97,7 +97,8 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          args=(--out "${RUNNER_TEMP}/feedback"); if [[ "${DRY_RUN}" != "true" ]]; then args+=(--upload); fi
+          # guest swipes come from the last 30 days of API logs (Cloud Logging keeps 30 days; CI has logging.viewer)
+          args=(--out "${RUNNER_TEMP}/feedback" --guest-days 30); if [[ "${DRY_RUN}" != "true" ]]; then args+=(--upload); fi
           bash deploy/with_db.sh "${PYTHON}" scripts/export_swipes.py "${args[@]}" | tee "${RUNNER_TEMP}/export.json"
 
       - name: Job summary

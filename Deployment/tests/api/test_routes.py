@@ -325,13 +325,23 @@ def test_events_are_logged_in_the_monitoring_contract(client: TestClient, log_st
         line = [x for x in logs(log_stream) if x.get("event") == "swipe"][-1]
         assert line["action"] == v2_action and line["ui_action"] == action and line["session_id"] == sid
         assert line["feeling"] == "drained" and line["model_version"] == "dna-v3" and line["signed_in"] is False
+        # guests are anonymous: no user field, no IP; session, moods, movie, match % and model versions are there
+        assert line["guest"] is True and "user" not in line and not {"ip", "client_ip", "remote_addr"} & set(line)
+        assert line["moods"] == ["cozy"] and line["movie_id"] == 2 and line["match_percent"] == 81
+        assert line["model_versions"]["ranker"] == "ranker-v2" and line["model_versions"]["signals"]
     client.post(
         "/api/events",
         headers=ALICE,
         json={"session_id": sid, "moods": ["cozy"], "movie_id": 2, "action": "like", "position": 0},
     )
     line = [x for x in logs(log_stream) if x.get("event") == "swipe"][-1]
-    assert line["signed_in"] is True and "alice" not in str(line).lower() and "simulation" not in line
+    assert (
+        line["signed_in"] is True
+        and line["guest"] is False
+        and line["user"]
+        and "alice" not in str(line).lower()
+        and "simulation" not in line
+    )
     client.post(
         "/api/events",
         headers={"X-VibeSpace-Simulation": "locust"},

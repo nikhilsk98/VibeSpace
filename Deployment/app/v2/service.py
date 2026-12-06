@@ -36,6 +36,7 @@ from app.v2.recommend.rankers import LightGBMRanker, ScoreRanker
 from app.v2.recommend.retrievers import InMemoryDnaRetriever, PgVectorDnaRetriever, TwoTowerRetriever
 from app.v2.recommend.session_math import POSITIVE_ACTIONS, history_weight, query_vector, replay, update_session
 from app.v2.store import MemberState, RoomState, SessionState, SessionStore
+from app.versions import swipe_version_fields
 
 LOGGER = logging.getLogger("vibespace.v2")
 ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I: codes are read aloud
@@ -157,14 +158,9 @@ class V2Services:
 
     def _swipe_fields(self, rec: Recommendation) -> dict[str, Any]:
         """Retriever / ranker / model versions on every swipe line (monitoring and the quality check read them)."""
-        return {
-            "retriever": ",".join(rec.retrievers),
-            "retriever_version": self.versions.get("two_tower") or "none",
-            "ranker": rec.ranker,
-            "ranker_version": self.versions.get("ranker") or "none",
-            "model_version": self.versions.get("catalog_dna") or "none",
-            "catalog_version": rec.catalog_version,
-        }
+        return swipe_version_fields(
+            self.versions, retrievers=list(rec.retrievers), ranker=rec.ranker, catalog_version=rec.catalog_version
+        )
 
     def _k(self, k: int | None) -> int:
         return max(1, min(int(k or self.settings.default_k), self.settings.max_k))

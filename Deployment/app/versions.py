@@ -19,3 +19,27 @@ def model_versions(versions: Mapping[str, str | None], **override: str | None) -
     if out["movie_dna"] is None:
         out["movie_dna"] = out["catalog_dna"]  # the C2 catalog DNA is named after the Model 1 version that made it
     return out
+
+
+def swipe_version_fields(
+    versions: Mapping[str, str | None],
+    *,
+    retrievers: list[str],
+    ranker: str,
+    catalog_version: str,
+    signals: str | None = None,
+) -> dict[str, object]:
+    """Retriever / ranker / model versions on every swipe line, for /v2 and /api alike.
+
+    The flat fields are the monitoring contract (log-based metrics and ``monitoring/recsys_quality.py`` read them);
+    ``model_versions`` is the full set (``/model-info`` shape).
+    """
+    return {
+        "retriever": ",".join(retrievers),
+        "retriever_version": versions.get("two_tower") or "none",
+        "ranker": ranker,
+        "ranker_version": versions.get("ranker") or "none",
+        "model_version": versions.get("catalog_dna") or "none",
+        "catalog_version": catalog_version,
+        "model_versions": model_versions(versions, signals=signals),
+    }

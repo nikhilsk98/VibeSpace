@@ -41,7 +41,7 @@ from app.v2.recommend.rankers import ScoreRanker, match_scores
 from app.v2.recommend.retrievers import InMemoryDnaRetriever
 from app.v2.recommend.session_math import query_vector
 from app.v2.service import V2Services
-from app.versions import model_versions
+from app.versions import model_versions, swipe_version_fields
 
 LOGGER = logging.getLogger("vibespace.api")
 UI_TO_V2 = {"like": "like", "superlike": "love", "pass": "skip"}
@@ -682,10 +682,14 @@ class AppService:
 
         ``simulation`` (the ``X-VibeSpace-Simulation`` header of smoke and load tests) keeps the line out of the
         swipe metrics, which skip lines that carry it.
+        Guests are logged anonymously: no user field and no IP, only the browser's random session id, with
+        ``guest: true`` (``scripts/export_swipes.py --guest-days`` turns these lines into feedback ratings).
         """
         if self.log is None:
             return
-        extra = {"simulation": simulation[:40]} if simulation else {}
+        extra: dict[str, Any] = {"simulation": simulation[:40]} if simulation else {}
+        if user is not None:
+            extra["user"] = user_hash(user.uid)
         action = {"like": "like", "superlike": "love", "pass": "skip", "seen": "seen"}[ev.action]
         self.log.emit(
             "INFO",
@@ -693,8 +697,8 @@ class AppService:
             event="swipe",
             kind="app",
             session_id=ev.session_id,
-            user=user_hash(user.uid if user else f"guest:{ev.session_id}"),
             signed_in=user is not None,
+            guest=user is None,
             mood=ev.moods[0],
             moods=list(ev.moods),
             feeling=ev.feeling,
@@ -704,12 +708,13 @@ class AppService:
             movie_id=ev.movie_id,
             position=ev.position,
             match_percent=ev.match_percent,
-            retriever=",".join(self.v2.pipeline.retriever_names),
-            retriever_version=self.versions.get("two_tower") or "none",
-            ranker=self.v2.ranker.name,
-            ranker_version=self.versions.get("ranker") or "none",
-            model_version=self.versions.get("catalog_dna") or "none",
-            catalog_version=self.v2.catalog.version,
+            **swipe_version_fields(
+                {**self.v2.versions, **self.versions},
+                retrievers=list(self.v2.pipeline.retriever_names),
+                ranker=self.v2.ranker.name,
+                catalog_version=self.v2.catalog.version,
+                signals=self.signals_version,
+            ),
             **extra,
         )
 
