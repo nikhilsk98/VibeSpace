@@ -229,7 +229,8 @@ class AppService:
 
         related = scoring.related_titles(dna, movie_id, positives, catalog.dna_of, title_of)
         facts = self.details.get(movie_id)
-        liked_keywords = [f.keywords for f in (self.details.get(m) for m, _ in positives) if f is not None]
+        # the theme word comes from the titles named next to it, so the sentence and the chips always agree
+        liked_keywords = [f.keywords for f in (self.details.get(m) for m, _, _ in related) if f is not None]
         keyword = scoring.shared_keyword(facts.keywords if facts else (), liked_keywords) if related else None
         vibes = scoring.shared_vibes(dna, ctx.target.target, ctx.target.weights, self.dimensions)
         swiped = ctx.session.swiped

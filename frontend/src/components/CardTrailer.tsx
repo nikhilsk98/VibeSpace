@@ -63,19 +63,15 @@ export function CardTrailer({ card }: { card: Card }) {
       data-nodrag=""
       onClick={() => (run ? toggle() : setAsked(true))}
       disabled={state === "loading"}
+      // one label for screen readers: what is shown, then what the button does (no stray commas)
+      aria-label={
+        state === "playing" ? `${label}. Pause the ${card.title} trailer` : `${label} for ${card.title}`
+      }
     >
       <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
         {state === "playing" ? <path d="M6 4h4v16H6zM14 4h4v16h-4z" /> : <path d="M8 5v14l11-7z" />}
       </svg>
       {label}
-      {state === "playing" ? (
-        <span className="sr-only">, pause the {card.title} trailer</span>
-      ) : (
-        <>
-          {" "}
-          <span className="sr-only">for {card.title}</span>
-        </>
-      )}
     </button>
   );
   return (

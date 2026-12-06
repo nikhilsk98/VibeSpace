@@ -15,6 +15,7 @@ import { ErrorState, Skeleton } from "@/components/States";
 import { LAPTOP, REDUCED_MOTION, useMedia } from "@/hooks/useMedia";
 import { moviePath } from "@/lib/format";
 import { moodsText } from "@/lib/moods";
+import { useShownPercent } from "@/lib/percent";
 import { shareLink, shareToast } from "@/lib/share";
 import { youtubeWatchUrl } from "@/lib/youtube";
 import { getApi } from "@/services";
@@ -104,12 +105,15 @@ export default function Match() {
     },
   });
   const result = fresh?.result ?? query.data ?? null;
+  // the % this movie was shown with tonight (the same number on every screen)
+  const shown = useShownPercent();
+  const matchPercent = result ? shown(result.movie.id, result.match_percent) : 0;
 
   // remember a signed-in person's match (once per result)
   const saved = useRef<string | null>(null);
   useEffect(() => {
     if (!signedIn || !result) return;
-    const id = `${result.movie.id}:${result.match_percent}`;
+    const id = `${result.movie.id}:${matchPercent}`;
     if (saved.current === id) return;
     saved.current = id;
     const s = useSession.getState();
@@ -118,10 +122,10 @@ export default function Match() {
         movie_id: result.movie.id,
         moods: s.moods.length ? s.moods : ["cozy"],
         feeling: s.feeling,
-        match_percent: result.match_percent,
+        match_percent: matchPercent,
       })
       .catch(() => undefined);
-  }, [signedIn, result]);
+  }, [signedIn, result, matchPercent]);
 
   const close = () => navigate("/swipe");
   const share = async () => {
@@ -131,12 +135,12 @@ export default function Match() {
       const { url } = await getApi().share({
         movie_id: result.movie.id,
         moods: s.moods.length ? s.moods : ["cozy"],
-        match_percent: result.match_percent,
+        match_percent: matchPercent,
       });
       const outcome = await shareLink(
         {
           title: `${result.movie.title} on VibeSpace`,
-          text: `My movie match tonight: ${result.movie.title} (${result.match_percent}%).`,
+          text: `My movie match tonight: ${result.movie.title} (${matchPercent}%).`,
           url,
         },
         !laptop,
@@ -199,10 +203,10 @@ export default function Match() {
             initial={reduce ? false : { scale: 0.3, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ delay: reduce ? 0 : 0.6, duration: 0.35 }}
-            aria-label={`${result.match_percent}% match`}
+            aria-label={`${matchPercent}% match`}
             role="img"
           >
-            <CountUp to={result.match_percent} delay={700} reduce={reduce} />
+            <CountUp to={matchPercent} delay={700} reduce={reduce} />
           </motion.div>
         </div>
         <p className="why6" style={{ fontSize: laptop ? 16 : 13.5, maxWidth: laptop ? "46ch" : undefined }}>

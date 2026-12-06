@@ -79,7 +79,7 @@ describe("CardTrailer", () => {
     expect(p?.playVideo).toHaveBeenCalled();
     fire(p, "onStateChange", 1);
     expect(screen.getByTestId("card-trailer")).toHaveClass("on");
-    const chip = screen.getByRole("button", { name: "Trailer playing, muted, pause the Movie 1 trailer" });
+    const chip = screen.getByRole("button", { name: "Trailer playing, muted. Pause the Movie 1 trailer" });
     expect(chip).toHaveTextContent("Trailer playing, muted");
     fireEvent.click(chip);
     expect(p?.pauseVideo).toHaveBeenCalled();
@@ -109,7 +109,7 @@ describe("CardTrailer", () => {
     expect(useUi.getState().cardSound).toBe(true);
     expect(useSettings.getState().sound).toBe(false);
     expect(
-      screen.getByRole("button", { name: "Trailer playing, pause the Movie 1 trailer" }),
+      screen.getByRole("button", { name: "Trailer playing. Pause the Movie 1 trailer" }),
     ).toBeInTheDocument();
     unmount();
 

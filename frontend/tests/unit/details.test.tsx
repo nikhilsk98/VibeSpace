@@ -250,6 +250,13 @@ describe("Details", () => {
     });
   });
 
+  it("shows the % the movie's card showed tonight, not a re-scored one", async () => {
+    useSession.getState().swipe(card(1, { match_percent: 40 }), "like", 0);
+    page();
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getByText("Your match").closest(".rt")).toHaveTextContent("Your match40%");
+  });
+
   it("uses two columns, header share and close on a laptop", async () => {
     media.add(LAPTOP);
     const api = fakeApi();

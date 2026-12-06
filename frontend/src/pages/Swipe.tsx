@@ -26,10 +26,10 @@ function MeterButton({ percent, onClick }: { percent: number; onClick: () => voi
       type="button"
       className="meter"
       onClick={onClick}
-      aria-label={`Match ${percent}%, open the match meter`}
+      aria-label={`Taste read ${percent}%, open the taste meter`}
     >
       <MeterRing percent={percent} />
-      Match <b>{percent}%</b>
+      Taste read <b>{percent}%</b>
     </button>
   );
 }
@@ -210,9 +210,9 @@ export default function Swipe() {
               <h2>You liked tonight</h2>
               <LikedList swipes={swipes} />
             </section>
-            <section className="lp" aria-label="Match meter">
+            <section className="lp" aria-label="Taste read">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <h2>Match meter</h2>
+                <h2>Taste read</h2>
                 <b style={{ color: "var(--main)", fontSize: 16 }}>{percent}%</b>
               </div>
               <MeterBar percent={percent} />
@@ -238,7 +238,11 @@ export default function Swipe() {
           <span style={{ marginLeft: "auto", marginRight: 8 }}>
             <MeterButton percent={percent} onClick={() => setMeterOpen(true)} />
           </span>
-          <Link to="/matches" className="ib" aria-label={`Shortlist, ${shortlist} movies`}>
+          <Link
+            to="/matches"
+            className="ib"
+            aria-label={`Shortlist, ${shortlist === 0 ? "no movies" : shortlist === 1 ? "1 movie" : `${shortlist} movies`}`}
+          >
             <Icon name="bookmark" />
             {shortlist ? <span className="badge">{shortlist}</span> : null}
           </Link>

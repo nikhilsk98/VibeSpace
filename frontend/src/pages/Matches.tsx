@@ -15,6 +15,7 @@ import { LAPTOP, useMedia } from "@/hooks/useMedia";
 import { useSaved } from "@/hooks/useSaved";
 import { moviePath, shortDate } from "@/lib/format";
 import { moodsText } from "@/lib/moods";
+import { useShownPercent } from "@/lib/percent";
 import { getApi } from "@/services";
 import { useAuth } from "@/store/auth";
 import { useSession } from "@/store/session";
@@ -38,10 +39,11 @@ function Tonight() {
   const liked = swipes.filter((s) => s.action === "like" || s.action === "superlike").reverse();
   const runnersUp = match?.result.runners_up ?? [];
   const swipeOf = (id: number) => swipes.find((s) => s.id === id);
-  // one number per movie on the page: tonight's match and its runners-up carry the newer score (all of
-  // tonight's swipes); a liked card otherwise keeps the score it was dealt with
-  const scored = new Map<number, number>(runnersUp.map((c) => [c.id, c.match_percent]));
-  if (match) scored.set(match.result.movie.id, match.result.match_percent);
+  // one number per movie: the % it was shown with tonight
+  const shown = useShownPercent();
+  // the match and its runners-up are listed above: the liked list leaves them out instead of repeating them
+  const above = new Set(match ? [match.result.movie.id, ...runnersUp.map((c) => c.id)] : []);
+  const alsoLiked = liked.filter((s) => !above.has(s.id));
   const later = seen
     .filter((x) => x.rating === null)
     .map((x) => swipes.find((s) => s.id === x.id)?.card)
@@ -78,7 +80,7 @@ function Tonight() {
               />
             </p>
           </div>
-          <b>{match.result.match_percent}%</b>
+          <b>{shown(match.result.movie.id, match.result.match_percent)}%</b>
         </Link>
       ) : null}
       {runnersUp.length ? (
@@ -96,23 +98,23 @@ function Tonight() {
                       <Liked superliked={swipe.action === "superlike"} />
                     ) : undefined
                   }
-                  percent={c.match_percent}
+                  percent={shown(c.id, c.match_percent)}
                 />
               );
             })}
           </ul>
         </>
       ) : null}
-      {liked.length ? (
+      {alsoLiked.length ? (
         <>
-          <h2 className="when">You liked tonight</h2>
+          <h2 className="when">{match ? "Also liked tonight" : "You liked tonight"}</h2>
           <ul className="lst">
-            {liked.map((s) => (
+            {alsoLiked.map((s) => (
               <MovieRow
                 key={s.id}
                 movie={s.card}
                 icon={<Liked superliked={s.action === "superlike"} />}
-                percent={scored.get(s.id) ?? s.card.match_percent}
+                percent={shown(s.id, s.card.match_percent)}
               />
             ))}
           </ul>
@@ -143,6 +145,7 @@ function Tonight() {
 function Saved() {
   const uid = useAuth((s) => s.user?.uid ?? null);
   const saved = useSaved();
+  const shown = useShownPercent();
   const history = useQuery({
     queryKey: ["history", uid],
     queryFn: () => getApi().history(),
@@ -205,7 +208,7 @@ function Saved() {
                 key={i.movie.id}
                 movie={i.movie}
                 icon={i.source === "superlike" ? <Liked superliked /> : undefined}
-                percent={i.movie.match_percent}
+                percent={shown(i.movie.id, i.movie.match_percent)}
               />
             ))}
           </ul>

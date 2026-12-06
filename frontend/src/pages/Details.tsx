@@ -17,6 +17,7 @@ import { useSaved } from "@/hooks/useSaved";
 import { useSwipeAction, type DetailsState } from "@/hooks/useSwipe";
 import { useYouTube } from "@/hooks/useYouTube";
 import { clock, genreLabel, initials, moviePath, movieIdOf, runtimeText } from "@/lib/format";
+import { useShownPercent } from "@/lib/percent";
 import { shareLink, shareToast } from "@/lib/share";
 import { youtubeWatchUrl } from "@/lib/youtube";
 import { getApi } from "@/services";
@@ -409,12 +410,13 @@ function Body({
 }) {
   const navigate = useNavigate();
   const hasMoods = useSession((s) => s.moods.length > 0);
+  const shown = useShownPercent();
   const { stream, rent, buy } = movie.providers;
   const ratings = (
     <Section title="Ratings" quiet>
       <div className="rts">
         <div className="rt me">
-          Your match<b>{movie.ratings.match_percent}%</b>
+          Your match<b>{shown(movie.id, movie.ratings.match_percent)}%</b>
         </div>
         <div className="rt">
           IMDb<b>{movie.ratings.imdb != null ? movie.ratings.imdb.toFixed(1) : "–"}</b>
@@ -508,7 +510,7 @@ function Body({
             <Link key={c.id} to={moviePath(c)} className="mp">
               <b>
                 {c.poster_url ? <img src={c.poster_url} alt="" loading="lazy" /> : null}
-                <span>{c.match_percent}%</span>
+                <span>{shown(c.id, c.match_percent)}%</span>
               </b>
               <strong>{c.title}</strong>
               <small>
@@ -598,6 +600,7 @@ export default function Details() {
   const swipe = useSwipeAction();
   const fromDeck = (location.state as DetailsState | null)?.fromDeck === true;
   const top = useDeck((s) => s.cards[0]);
+  const shown = useShownPercent();
 
   const query = useQuery({
     queryKey: ["movie", id, moods.join(), services.join()],
@@ -672,13 +675,13 @@ export default function Details() {
       const { url } = await getApi().share({
         movie_id: movie.id,
         moods: s.moods.length ? s.moods : ["cozy"],
-        match_percent: movie.match_percent,
+        match_percent: shown(movie.id, movie.match_percent),
       });
       const note = shareToast(
         await shareLink(
           {
             title: `${movie.title} on VibeSpace`,
-            text: `${movie.title} (${movie.match_percent}% match)`,
+            text: `${movie.title} (${shown(movie.id, movie.match_percent)}% match)`,
             url,
           },
           !laptop,
@@ -753,7 +756,7 @@ export default function Details() {
           </button>
           <div>
             <strong>{movie.title}</strong>
-            <small>{movie.match_percent}% match</small>
+            <small>{shown(movie.id, movie.match_percent)}% match</small>
           </div>
           <button
             type="button"

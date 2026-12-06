@@ -203,6 +203,32 @@ def test_match_picks_a_liked_movie_and_super_likes_win(client: TestClient) -> No
     assert body["availability_text"].startswith(("On ", "Rent it on", "Not streaming"))
 
 
+def test_why_theme_word_comes_from_the_titles_it_names(
+    client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The theme word in "like the X stories you liked" is one the named titles share, never one from another like."""
+    import dataclasses
+
+    from app.api import scoring
+
+    # movie 2 is "like" liked movie 4 (named next to the sentence); liked movie 6 is not, but shares a keyword
+    monkeypatch.setattr(scoring, "related_titles", lambda *a, **k: [(4, "Near Movie", "liked")])
+    keywords = {2: ("heist",), 4: ("robot",), 6: ("heist",)}
+    real_get = svc.details.get
+
+    def get(movie_id: int) -> Any:
+        facts = real_get(movie_id)
+        return dataclasses.replace(facts, keywords=keywords[movie_id]) if facts and movie_id in keywords else facts
+
+    monkeypatch.setattr(svc.details, "get", get)
+    why = client.post("/api/movies/2", json=session(liked=[4, 6])).json()["why"]
+    assert "heist" not in why["text"] and "a lot like Near Movie, which you liked tonight" in why["text"]
+    assert [t["title"] for t in why["related_titles"]] == ["Near Movie"]
+    keywords[4] = ("heist",)  # now the named title shares it: the sentence may use it
+    why = client.post("/api/movies/2", json=session(liked=[4, 6])).json()["why"]
+    assert "like the heist stories you liked tonight" in why["text"]
+
+
 def test_match_without_likes_fills_from_the_deck(client: TestClient) -> None:
     body = client.post("/api/match", json=session()).json()
     assert body["movie"]["id"] and len(body["runners_up"]) == 3 and body["why"]["basis"] == "Based on your mood"

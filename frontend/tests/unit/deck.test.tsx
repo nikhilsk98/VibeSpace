@@ -82,6 +82,37 @@ describe("deck store", () => {
     await retry();
     expect(useDeck.getState().cards).toHaveLength(6);
   });
+
+  it("keeps the queue for the tab: a reload shows the same top card, never one already swiped", async () => {
+    const api = fakeApi();
+    setServices({ api });
+    await refill();
+    const [first, second] = useDeck.getState().cards;
+    // a reload: the in-memory deck is gone, the tab's copy comes back
+    const saved = sessionStorage.getItem("vibespace-deck");
+    resetDeck();
+    sessionStorage.setItem("vibespace-deck", saved as string);
+    await useDeck.persist.rehydrate();
+    expect(useDeck.getState().cards[0]?.id).toBe(first?.id);
+    await refill();
+    expect(api.recommendations).toHaveBeenCalledTimes(1);
+    // the top card was swiped in another tab: it does not come back
+    useSession.getState().swipe(first as NonNullable<typeof first>, "like", 0);
+    sessionStorage.setItem("vibespace-deck", saved as string);
+    await useDeck.persist.rehydrate();
+    expect(useDeck.getState().cards[0]?.id).toBe(second?.id);
+  });
+
+  it("keeps the deck when the same services arrive in another order", async () => {
+    const api = fakeApi();
+    setServices({ api });
+    useSettings.setState({ services: [8, 15] });
+    await refill();
+    useSettings.setState({ services: [15, 8] });
+    await refill();
+    expect(api.recommendations).toHaveBeenCalledTimes(1);
+    expect(useDeck.getState().cards).toHaveLength(6);
+  });
 });
 
 describe("signed-in swipe sync", () => {
@@ -186,15 +217,20 @@ describe("Swipe page", () => {
     const { api } = page();
     const top = await screen.findByTestId("top-card");
     const id = Number(top.dataset.movieId);
+    expect(screen.getByRole("link", { name: "Shortlist, no movies" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Like" }));
     await waitFor(() => expect(useSession.getState().swipes).toHaveLength(1));
     expect(useSession.getState().swipes[0]).toMatchObject({ id, action: "like", position: 0 });
     expect(api.event).toHaveBeenCalledWith(
       expect.objectContaining({ movie_id: id, action: "like", position: 0 }),
     );
-    expect(screen.getByRole("button", { name: /^Match 4%, open the match meter$/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Shortlist, 1 movies" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Taste read 4%, open the taste meter$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Shortlist, 1 movie" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("top-card").dataset.movieId).not.toBe(String(id)));
+    fireEvent.click(screen.getByRole("button", { name: "Like" }));
+    await waitFor(() => expect(useSession.getState().swipes).toHaveLength(2));
+    expect(screen.getByRole("link", { name: "Shortlist, 2 movies" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(useSession.getState().swipes).toHaveLength(0);
     expect(screen.getByTestId("top-card").dataset.movieId).toBe(String(id));
@@ -248,11 +284,13 @@ describe("Swipe page", () => {
   it("the meter sheet reveals now or keeps swiping", async () => {
     page();
     await screen.findByTestId("top-card");
-    fireEvent.click(screen.getByRole("button", { name: /^Match 0%, open the match meter$/ }));
-    expect(screen.getByRole("dialog", { name: "Match meter" })).toHaveTextContent("Your match is 0% ready");
+    fireEvent.click(screen.getByRole("button", { name: /^Taste read 0%, open the taste meter$/ }));
+    expect(screen.getByRole("dialog", { name: "Taste read" })).toHaveTextContent(
+      "We've read 0% of your taste",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Keep swiping" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /open the match meter/ }));
+    fireEvent.click(screen.getByRole("button", { name: /open the taste meter/ }));
     fireEvent.click(screen.getByRole("button", { name: "Reveal my match now" }));
     expect(await screen.findByText("match")).toBeInTheDocument();
   });
@@ -307,7 +345,7 @@ describe("Swipe page on a laptop", () => {
     const liked = screen.getByRole("region", { name: "You liked tonight" });
     expect(liked.querySelectorAll("a.it")).toHaveLength(2);
     expect(liked).toHaveTextContent("Super liked");
-    expect(screen.getByRole("progressbar", { name: "Match meter" })).toHaveAttribute("aria-valuenow", "12");
+    expect(screen.getByRole("progressbar", { name: "Taste read" })).toHaveAttribute("aria-valuenow", "12");
     fireEvent.click(reveal);
     expect(await screen.findByText("match")).toBeInTheDocument();
   });

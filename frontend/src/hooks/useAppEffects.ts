@@ -1,5 +1,6 @@
 /** App-wide effects: theme on <html>, sign-in state, guest -> signed-in sync, server settings. */
 import { useEffect } from "react";
+import { shownPercent } from "@/lib/percent";
 import { getApi, getAuth, initAuth } from "@/services";
 import { useAuth } from "@/store/auth";
 import { useSession } from "@/store/session";
@@ -47,7 +48,7 @@ export async function syncAfterSignIn(uid: string): Promise<void> {
       ? {
           movie_id: session.match.result.movie.id,
           moods: session.match.moods,
-          match_percent: session.match.result.match_percent,
+          match_percent: shownPercent(session.match.result.movie.id, session.match.result.match_percent),
           ...(session.feeling ? { feeling: session.feeling } : {}),
         }
       : null;

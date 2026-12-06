@@ -164,7 +164,7 @@ test("sweep: every guest screen and state", async ({ page, context }, info) => {
   await s.check("deck", { allow: GUEST_401 });
   for (let i = 0; i < 3; i++) await key(page, "ArrowRight");
   await key(page, "ArrowUp");
-  await visible(page.getByRole("button", { name: /^Match \d+%, open the match meter$/ })).click();
+  await visible(page.getByRole("button", { name: /^Taste read \d+%, open the taste meter$/ })).click();
   await s.check("meter sheet", { allow: GUEST_401 });
   await page.getByRole("dialog").getByRole("button", { name: "Keep swiping" }).click();
 

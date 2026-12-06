@@ -6,6 +6,7 @@ afterEach(() => {
   cleanup();
   media.clear();
   localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });

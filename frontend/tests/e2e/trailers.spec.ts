@@ -31,7 +31,7 @@ test("30 cards: one muted player behind the top card, unloaded on every swipe", 
         const src = (await trailer.locator("iframe").getAttribute("src")) ?? "";
         expect(src).toContain("mute=1");
         await expect(
-          topCard(page).getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ }),
+          topCard(page).getByRole("button", { name: /^Trailer playing.*\. Pause the .+ trailer$/ }),
         ).toContainText("Trailer playing, muted");
       } else {
         await expect(topCard(page).locator("img").first()).toBeVisible();
@@ -97,7 +97,7 @@ test("no sound without the setting and a gesture", async ({ page, context }) => 
   await expect(trailer).toHaveAttribute("data-state", "playing");
   expect(await trailer.locator("iframe").getAttribute("src")).toContain("mute=1");
   await expect(
-    topCard(page).getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ }),
+    topCard(page).getByRole("button", { name: /^Trailer playing.*\. Pause the .+ trailer$/ }),
   ).toContainText("Trailer playing, muted");
   // the details preview is opened by a tap (a gesture): with the setting on, it plays with sound
   await topCard(page).locator("h2").click();
