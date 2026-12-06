@@ -160,6 +160,17 @@ def in_batch_loss(
     return (per_row * example_weights).sum() / example_weights.sum()
 
 
+def hard_negative_window(value: Any) -> tuple[int, int]:
+    """``hard_negative_ranks`` as ``(first, stop)`` ranks, checked: ``0 <= first < stop``."""
+    try:
+        first, stop = (int(x) for x in value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"hard_negative_ranks must be two integers [first, stop], got {value!r}") from exc
+    if not 0 <= first < stop:
+        raise ValueError(f"hard_negative_ranks must satisfy 0 <= first < stop, got {value!r}")
+    return first, stop
+
+
 def mine_hard_negatives(
     model: TwoTowerModel,
     x_movies: torch.Tensor,
@@ -329,7 +340,7 @@ def train_two_tower(
         None if example_weights is None else torch.from_numpy(example_weights.astype(np.float32)).to(device)
     )
     n_hard = int(params.get("hard_negatives", 0) or 0)
-    hard_ranks = tuple(params.get("hard_negative_ranks", [10, 200]))
+    hard_ranks = hard_negative_window(params.get("hard_negative_ranks", [10, 200]))
     hard_start = int(params.get("hard_negative_start_epoch", 2))
     hard_negs: torch.Tensor | None = None
     if n_hard:
@@ -357,7 +368,7 @@ def train_two_tower(
                 exclude_keys,
                 len(movie_inputs),
                 n_hard,
-                hard_ranks,  # type: ignore[arg-type]
+                hard_ranks,
                 generator,
             )
         model.train()

@@ -329,3 +329,23 @@ def test_extra_users_focus_on_underserved_groups(cfg) -> None:
     assert every["userId"].nunique() >= focus["userId"].nunique()
     with pytest.raises(ValueError, match="extra_train_focus"):
         training_frame(ctx, {"extra_train_users": 5, "extra_train_focus": "odd"})
+
+
+def test_report_without_variants(cfg) -> None:
+    """Regression (mypy arg-type at the decision): the no-variant decision keeps a list of reasons."""
+    base = ex.reports_v21(cfg)
+    champ = {"version": "v1", "split_hash": "abc" * 10, "metrics": _summary("c", 0.46)["metrics"]}
+    (base / "champion.json").write_text(json.dumps(champ))
+    out = ex.write_report(cfg)
+    assert out["rows"] == 1 and out["decision"] == {"adopt": False, "reasons": ["no variant trained"]}
+    assert "no variant trained" in (cfg.paths.reports_dir / "v21" / "results.md").read_text()
+
+
+@pytest.mark.parametrize("bad", [[10], [200, 10], [-1, 5], "ab", None])
+def test_hard_negative_window_validation(bad: Any) -> None:
+    """Regression (unused type-ignore): the rank window is parsed into a checked (first, stop) pair."""
+    from vibespace_recsys.two_tower import hard_negative_window
+
+    assert hard_negative_window([10, 200]) == (10, 200) and hard_negative_window(("3", 7.0)) == (3, 7)
+    with pytest.raises(ValueError, match="hard_negative_ranks"):
+        hard_negative_window(bad)

@@ -432,7 +432,8 @@ def write_report(cfg: RecsysConfig, candidate: str | None = None) -> dict[str, A
     pick = next((v for v in variants if v["name"] == candidate), None) if candidate else None
     if pick is None and variants:
         pick = max(variants, key=lambda v: v["metrics"]["val_recall_at_100"])
-    decision = adoption(champion, pick) if pick else {"adopt": False, "reasons": ["no variant trained"]}
+    no_variant: dict[str, Any] = {"adopt": False, "reasons": ["no variant trained"]}
+    decision = adoption(champion, pick) if pick else no_variant
     (base / "decision.json").write_text(json.dumps(decision, indent=2), encoding="utf-8")
     cols = list(table.columns)
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
