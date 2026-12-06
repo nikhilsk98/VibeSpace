@@ -34,6 +34,17 @@ DEFAULT_TIERS = (DeckTier(True, 50), DeckTier(False, 50), DeckTier(False, 10), D
 
 
 @dataclass
+class KeywordBoost:
+    """Complexity keyword signal in the deck (contract D1): rank boosts and per-mood DNA weight scales."""
+
+    moods: dict[str, float] = field(default_factory=dict)  # mood -> boost x complexity_kw_score (averaged over moods)
+    feelings: dict[str, float] = field(default_factory=dict)  # feeling -> boost (negative = avoid) x score
+    weight_scale: dict[str, dict[str, float]] = field(default_factory=dict)  # mood -> dimension -> weight factor
+    candidate_factor: int = 3  # candidates per card for keyword moods (more room for the boost to work)
+    keywords_file: Path | None = None  # D1 complexity_keywords.yaml; None = the built-in list (app/signals.py)
+
+
+@dataclass
 class ApiSettings:
     """Resolved settings."""
 
@@ -51,6 +62,7 @@ class ApiSettings:
     superlike_bonus: float = 0.03
     calibration: MatchCalibration = field(default_factory=MatchCalibration)
     runners_up: int = 3
+    keyword_boost: KeywordBoost = field(default_factory=KeywordBoost)
     match_pool: str = "liked"  # liked | fresh: where the match winner comes from (app/exclusion.py)
     more_like_this: int = 4
     similar_default: int = 8
@@ -84,6 +96,8 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
     images = raw.get("images") or {}
     deck = raw.get("deck") or {}
     match = raw.get("match") or {}
+    kw = raw.get("keyword_boost") or {}
+    kw_file = env.get("COMPLEXITY_KEYWORDS_FILE") or kw.get("keywords_file")
     details = raw.get("details") or {}
     limits = raw.get("rate_limits") or {}
     tiers = [DeckTier(bool(t.get("playable_only")), int(t.get("min_votes", 0))) for t in deck.get("tiers") or []]
@@ -106,6 +120,16 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
         ),
         runners_up=int(match.get("runners_up", 3)),
         match_pool=str(match.get("pool", "liked")),
+        keyword_boost=KeywordBoost(
+            moods={str(k): float(v) for k, v in (kw.get("moods") or {}).items()},
+            feelings={str(k): float(v) for k, v in (kw.get("feelings") or {}).items()},
+            weight_scale={
+                str(m): {str(d): float(x) for d, x in (dims or {}).items()}
+                for m, dims in (kw.get("weight_scale") or {}).items()
+            },
+            candidate_factor=int(kw.get("candidate_factor", deck.get("candidate_factor", 3))),
+            keywords_file=(base / str(kw_file)) if kw_file else None,
+        ),
         more_like_this=int(details.get("more_like_this", 4)),
         similar_default=int(details.get("similar_default", 8)),
         details_refresh_seconds=float(details.get("refresh_seconds", 600)),

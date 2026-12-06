@@ -30,6 +30,7 @@ from app.api.repo import AppRepository
 from app.api.schemas import OptionalSessionState, SessionState
 from app.events import user_hash
 from app.exclusion import suggestable
+from app.signals import KeywordSignal, keyword_adjustment, load_keyword_list
 from app.v2.auth import AuthUser
 from app.v2.catalog import Catalog
 from app.v2.db.repository import ProfileRecord, UserRecord
@@ -109,6 +110,8 @@ class AppService:
             v2.exclusions = repo.excluded_movies
         self._tier_cache: dict[tuple[Any, ...], tuple[Catalog, RecommendationPipeline]] = {}
         self._posters: tuple[Any, list[str]] | None = None
+        self.keywords = load_keyword_list(settings.keyword_boost.keywords_file)
+        self._kw_cache: dict[int, KeywordSignal] = {}
         self._pending_checks: set[int] = set()
         self._tasks: set[asyncio.Task[Any]] = set()
         self.started = False
@@ -144,7 +147,7 @@ class AppService:
         session = self._session(st)
         moods = session.moods[:3] if st.moods else NEUTRAL_MOODS
         seed = catalog.dna_of(session.seed_movie_id) if session.seed_movie_id else None
-        target = self.moods.resolve(moods, session.feeling, seed)
+        target = self.moods.resolve(moods, session.feeling, seed, self.settings.keyword_boost.weight_scale)
         vector = scoring.session_vector(target.target, scoring.replay_steps(session), catalog.dna_of)
         profile = ProfileRecord(None, 0, None)
         excluded = session.excluded()
@@ -169,6 +172,24 @@ class AppService:
         )
         query = Query(state=state, vector=q, weights=target.weights, limits=target.limits, seen=excluded, k=k)
         return Context(session, target, query, catalog, services, excluded, user is not None)
+
+    # ------------------------------------------------------------------ complexity keyword signal (D1)
+    def signal(self, catalog: Catalog, movie_id: int) -> KeywordSignal:
+        """The movie's complexity keyword signal: the catalog's D1 columns, else computed from its TMDB keywords."""
+        cached = self._kw_cache.get(movie_id)
+        if cached is not None:
+            return cached
+        facts = self.details.get(movie_id)
+        computed = self.keywords.signal(facts.keywords if facts else ())
+        row = catalog.row(movie_id)
+        if row is not None and np.isfinite(catalog.kw_score[row]):
+            computed = KeywordSignal(float(catalog.kw_score[row]), computed.keywords, bool(catalog.mindbend[row]))
+        self._kw_cache[movie_id] = computed
+        return computed
+
+    def _keyword_moods(self, ctx: Context) -> bool:
+        kb = self.settings.keyword_boost
+        return any(m in kb.moods for m in ctx.target.moods) or (ctx.session.feeling or "") in kb.feelings
 
     # ------------------------------------------------------------------ scoring and cards
     def match_score(self, ctx: Context, movie_id: int) -> float:
@@ -284,21 +305,33 @@ class AppService:
         excluded = set(ctx.excluded) | set(extra_excluded or ())
         picked: list[tuple[int, float]] = []
         boost = self.settings.services_boost
+        kb = self.settings.keyword_boost
+        keyword_moods = self._keyword_moods(ctx)
+        factor = kb.candidate_factor if keyword_moods else self.settings.candidate_factor
         for tier in self.settings.tiers:
             need = count - len(picked)
             if need <= 0:
                 break
             _, pipeline = self._tier(ctx.catalog, tier)
-            query = replace(
-                ctx.query, seen=excluded | {m for m, _ in picked}, k=max(need * self.settings.candidate_factor, need)
-            )
+            query = replace(ctx.query, seen=excluded | {m for m, _ in picked}, k=max(need * factor, need))
             rec = await pipeline.recommend(query)
+            adjust = (
+                keyword_adjustment(
+                    ctx.target.moods,
+                    ctx.session.feeling,
+                    [self.signal(ctx.catalog, int(c["movie_id"])).score for c in rec.cards],
+                    kb.moods,
+                    kb.feelings,
+                )
+                if keyword_moods
+                else [0.0] * len(rec.cards)
+            )
             scored = []
-            for card in rec.cards:
+            for card, kw in zip(rec.cards, adjust, strict=True):
                 facts = self.details.get(card["movie_id"])
                 on_service = bool(facts and ctx.services and (facts.stream_ids & ctx.services))
                 scored.append(
-                    (card["rank_score"] + (boost if on_service else 0.0), card["movie_id"], card["match_score"])
+                    (card["rank_score"] + (boost if on_service else 0.0) + kw, card["movie_id"], card["match_score"])
                 )
             scored.sort(key=lambda t: -t[0])
             for _, movie_id, match in scored[:need]:

@@ -53,13 +53,28 @@ class AppMoods:
         """Mapping version (``v1.1``)."""
         return self.mapping.version
 
-    def resolve(self, moods: Sequence[str], feeling: str | None = None, seed: np.ndarray | None = None) -> AppTarget:
-        """Target of 1-3 moods (unique), an optional feeling and an optional seed movie DNA."""
+    def resolve(
+        self,
+        moods: Sequence[str],
+        feeling: str | None = None,
+        seed: np.ndarray | None = None,
+        weight_scale: dict[str, dict[str, float]] | None = None,
+    ) -> AppTarget:
+        """Target of 1-3 moods (unique), an optional feeling and an optional seed movie DNA.
+
+        ``weight_scale`` (mood -> dimension -> factor, from ``keyword_boost.weight_scale``) re-weights a mood's DNA
+        dimensions before the moods are averaged, e.g. less complexity for Mind-blown, whose keywords carry it.
+        """
         if not moods:
             raise ValueError("pick at least one mood")
         dims = self.dimensions
         targets = np.array([[self.mapping.moods[m].target[d] for d in dims] for m in moods], dtype=np.float64)
-        weights = np.array([[self.mapping.moods[m].weights[d] for d in dims] for m in moods], dtype=np.float64)
+        scale = weight_scale or {}
+        weights = np.array(
+            [[self.mapping.moods[m].weights[d] * scale.get(m, {}).get(d, 1.0) for d in dims] for m in moods],
+            dtype=np.float64,
+        )
+        weights = weights / weights.sum(axis=1, keepdims=True)
         target = targets.mean(axis=0)
         w = weights.mean(axis=0)
         w = w / w.sum()

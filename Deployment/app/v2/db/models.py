@@ -93,6 +93,8 @@ class Movie(Base):
     dna: Mapped[Any | None] = mapped_column(Vector(DNA_DIM))
     dna_source: Mapped[str | None] = mapped_column(String(16))
     tower_vec: Mapped[Any | None] = mapped_column(Vector(TOWER_DIM))
+    complexity_kw_score: Mapped[float | None] = mapped_column(Float)  # contract D1 (migration 0003)
+    mindbend_flag: Mapped[bool | None] = mapped_column(Boolean)
     catalog_version: Mapped[str] = mapped_column(String(64), nullable=False)
     updated_at: Mapped[datetime] = _now()
 

@@ -127,6 +127,8 @@ async def test_movies_catalog_and_knn_match_the_memory_repository(repo: SqlRepos
     version, frame = await repo.catalog_snapshot(DIMS)
     assert version == await repo.current_catalog_version() and len(frame) == 240
     assert frame[DIMS].notna().all(axis=1).sum() == 238
+    # migration 0003 (contract D1): the signal columns travel with the snapshot, empty until a load fills them
+    assert frame["complexity_kw_score"].isna().all() and frame["mindbend_flag"].isna().all()
 
     memory = MemoryRepository(movie_frame(), DIMS)
     vector = [0.4] * 12

@@ -42,3 +42,15 @@ rate_limits:
   events: 600/minute
 share:
   token_bytes: 9
+keyword_boost:
+  # Complexity keyword signal (contract D1; built-in keyword list until Data-Pipeline/configs/complexity_keywords.yaml
+  # is merged). Tuned with scripts/tune_keyword_boost.py on the labelled catalog.
+  moods:            # added to the ranker's relevance (0-1) x complexity_kw_score; averaged over the picked moods
+    mind_blown: 1.0
+    thoughtful: 0.35
+  feelings:
+    drained: -0.6   # nothing demanding when drained (outweighs most of a keyword mood's boost)
+  weight_scale:     # DNA weight factors per mood (complexity is weak in mapping v1: lean on the other dimensions)
+    mind_blown: {complexity: 0.3, suspense: 1.3, darkness: 1.2, realism: 1.2, emotional_intensity: 1.2}
+    thoughtful: {complexity: 0.4, realism: 1.3, emotional_intensity: 1.2, darkness: 1.1}
+  candidate_factor: 12   # a wider pool for keyword moods, so the boost has mind-bending films to lift
