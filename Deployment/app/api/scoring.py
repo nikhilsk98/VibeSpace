@@ -66,6 +66,11 @@ VIBE_PHRASES: dict[str, tuple[str, str | None]] = {
 }
 HIGH = 0.62
 LOW = 0.3
+# energy and pace correlate ~0.85 in mapping v1: one card never says both "High-energy" and "Fast-paced"
+DUPLICATE_GROUPS: tuple[frozenset[str], ...] = (frozenset({"energy", "pace"}),)
+# "Mind-bending" needs more than the complexity dimension (weak in v1): the D1 keyword signal or a supporting genre
+MIND_BENDING_GENRES = frozenset({"science_fiction", "mystery", "Sci-Fi", "Science Fiction", "Mystery"})
+KEYWORD_MOODS = frozenset({"mind_blown", "thoughtful"})
 BASIS_SWIPES = "Based on your mood and swipes"
 BASIS_MOOD = "Based on your mood"
 # keywords too generic to say "the ... stories you liked"
@@ -202,22 +207,55 @@ def session_vector(
     return s
 
 
-def vibe_tags(dna: np.ndarray, weights: np.ndarray, dimensions: Sequence[str], n: int = 3) -> list[str]:
-    """2-3 plain words for the movie's strongest dimensions, weighted by what matters for the session."""
-    scored: list[tuple[float, str]] = []
+def mind_bending_ok(signal_mindbend: bool, signal_score: float, genres: Iterable[str], min_score: float = 0.3) -> bool:
+    """May this movie be called "Mind-bending"? Only with the keyword flag, a keyword score or a supporting genre."""
+    return bool(signal_mindbend or signal_score >= min_score or MIND_BENDING_GENRES & set(genres))
+
+
+def _dedupe(
+    scored: list[tuple[float, str, str]], mind_bending: bool, taken: Iterable[str] = ()
+) -> list[tuple[float, str, str]]:
+    """Strongest first; drop a second word from one duplicate group and unsupported "mind-bending".
+
+    ``taken``: dimensions already shown (their duplicate groups are used up).
+    """
+    out: list[tuple[float, str, str]] = []
+    used: set[frozenset[str]] = {g for g in DUPLICATE_GROUPS if g & set(taken)}
+    for item in sorted(scored, key=lambda t: -t[0]):
+        dim = item[2]
+        if dim == "complexity" and item[1].lower().startswith("mind-bending") and not mind_bending:
+            continue
+        group = next((g for g in DUPLICATE_GROUPS if dim in g), None)
+        if group is not None:
+            if group in used:
+                continue
+            used.add(group)
+        out.append(item)
+    return out
+
+
+def vibe_tags(
+    dna: np.ndarray, weights: np.ndarray, dimensions: Sequence[str], n: int = 3, mind_bending: bool = True
+) -> list[str]:
+    """2-3 plain words for the movie's strongest dimensions, weighted by what matters for the session.
+
+    Never both words of one duplicate group (energy / pace); "Mind-bending" only when ``mind_bending`` allows it.
+    """
+    scored: list[tuple[float, str, str]] = []
     for i, d in enumerate(dimensions):
         high, low = VIBE_WORDS[d]
         v = float(dna[i])
         importance = 0.5 + 6.0 * float(weights[i])  # weights sum to 1 over 12 dimensions (mean ~0.083)
         if v >= HIGH:
-            scored.append(((v - 0.5) * importance, high))
+            scored.append(((v - 0.5) * importance, high, d))
         elif low is not None and v <= LOW:
-            scored.append(((0.5 - v) * importance, low))
-    scored.sort(key=lambda t: -t[0])
-    tags = [w for _, w in scored[:n]]
-    if len(tags) < 2:  # a very average movie: name its two strongest dimensions anyway
-        for i in np.argsort(-np.asarray(dna), kind="stable"):
-            word = VIBE_WORDS[dimensions[int(i)]][0]
+            scored.append(((0.5 - v) * importance, low, d))
+    kept = _dedupe(scored, mind_bending)
+    tags = [w for _, w, _ in kept[:n]]
+    if len(tags) < 2:  # a very average movie: name its strongest remaining dimensions anyway
+        shown = {d for _, w, d in kept if w in tags}
+        extra = [(float(dna[i]), VIBE_WORDS[d][0], d) for i, d in enumerate(dimensions) if d not in shown]
+        for _, word, _ in _dedupe(extra, mind_bending, shown):
             if word not in tags:
                 tags.append(word)
             if len(tags) >= 2:
@@ -225,18 +263,19 @@ def vibe_tags(dna: np.ndarray, weights: np.ndarray, dimensions: Sequence[str], n
     return tags
 
 
-def shared_vibes(dna: np.ndarray, target: np.ndarray, weights: np.ndarray, dimensions: Sequence[str]) -> list[str]:
+def shared_vibes(
+    dna: np.ndarray, target: np.ndarray, weights: np.ndarray, dimensions: Sequence[str], mind_bending: bool = True
+) -> list[str]:
     """Up to 3 vibes (sentence phrases) the movie shares with the session target, most important first."""
-    out: list[tuple[float, str]] = []
+    out: list[tuple[float, str, str]] = []
     for i, d in enumerate(dimensions):
         high, low = VIBE_PHRASES[d]
         m, t = float(dna[i]), float(target[i])
         if m >= HIGH and t >= 0.55:
-            out.append((float(weights[i]) * m * t, high))
+            out.append((float(weights[i]) * m * t, high, d))
         elif low is not None and m <= LOW and t <= 0.45:
-            out.append((float(weights[i]) * (1 - m) * (1 - t), low))
-    out.sort(key=lambda x: -x[0])
-    return [p for _, p in out[:3]]
+            out.append((float(weights[i]) * (1 - m) * (1 - t), low, d))
+    return [p for _, p, _ in _dedupe(out, mind_bending)[:3]]
 
 
 def join_words(words: Sequence[str]) -> str:
@@ -311,10 +350,13 @@ def why_text(
     related: Sequence[tuple[int, str, str]],
     keyword: str | None,
     swiped: bool,
+    idea: str | None = None,
 ) -> str:
-    """One sentence from templates."""
+    """One sentence from templates; ``idea`` is the movie's strongest complexity keyword (Mind-blown / Thoughtful)."""
     vibe = join_words(vibes) if vibes else "a strong fit"
     head = vibe[0].upper() + vibe[1:]
+    if idea:
+        head = f"{head}, built around {idea}"
     mood_text = join_words([m.lower() for m in moods])
     if swiped and related:
         verb = "super-liked" if related[0][2] == "superliked" else "liked"
@@ -327,6 +369,16 @@ def why_text(
         return f"{head}: right for any night."
     article = "an" if mood_text[0] in "aeiou" else "a"
     return f"{head}: right for {article} {mood_text} night."
+
+
+def keyword_idea(moods: Iterable[str], keywords: Sequence[str]) -> str | None:
+    """The movie's strongest speakable complexity keyword, for Mind-blown and Thoughtful sessions only."""
+    if not KEYWORD_MOODS & set(moods):
+        return None
+    for k in keywords:  # strongest first (app/signals.py)
+        if speakable(k) and len(k) <= 24:
+            return k
+    return None
 
 
 @dataclass(frozen=True)

@@ -233,11 +233,30 @@ class AppService:
             "backdrop_url": s.image(s.backdrop, facts.backdrop_path if facts else None),
             "trailer": trailer,
             "match_percent": s.calibration.percent(score),
-            "vibe_tags": scoring.vibe_tags(catalog.dna[row], ctx.target.weights, self.dimensions),
+            "vibe_tags": self.vibe_tags(ctx, movie_id),
             "cast": [{"name": n, "photo_url": s.image(s.cast, p)} for n, p in (facts.cast if facts else ())],
             "providers": providers,
             "availability_summary": availability_summary(providers),
         }
+
+    def mind_bending(self, catalog: Catalog, movie_id: int) -> bool:
+        """May this movie be called mind-bending (keyword signal or a supporting genre)?"""
+        row = catalog.row(movie_id)
+        sig = self.signal(catalog, movie_id)
+        genres = catalog.genre_sets[row] if row is not None else frozenset()
+        return scoring.mind_bending_ok(sig.mindbend, sig.score, genres)
+
+    def vibe_tags(self, ctx: Context, movie_id: int) -> list[str]:
+        """The one vibe-tag function: card, details, match, Matches and "why" all show these."""
+        row = ctx.catalog.row(movie_id)
+        if row is None:
+            return []
+        return scoring.vibe_tags(
+            ctx.catalog.dna[row],
+            ctx.target.weights,
+            self.dimensions,
+            mind_bending=self.mind_bending(ctx.catalog, movie_id),
+        )
 
     def why(self, ctx: Context, movie_id: int) -> dict[str, Any]:
         """Template sentence, related liked titles, tags and basis."""
@@ -256,13 +275,15 @@ class AppService:
         facts = self.details.get(movie_id)
         liked_keywords = [f.keywords for f in (self.details.get(m) for m, _ in positives) if f is not None]
         keyword = scoring.shared_keyword(facts.keywords if facts else (), liked_keywords) if related else None
-        vibes = scoring.shared_vibes(dna, ctx.target.target, ctx.target.weights, self.dimensions)
+        ok = self.mind_bending(catalog, movie_id)
+        vibes = scoring.shared_vibes(dna, ctx.target.target, ctx.target.weights, self.dimensions, mind_bending=ok)
         swiped = ctx.session.swiped
         labels = [self.moods.label(m) for m in ctx.target.moods] if len(ctx.target.moods) <= 3 else ["any"]
+        idea = scoring.keyword_idea(ctx.target.moods, self.signal(catalog, movie_id).keywords) if not keyword else None
         return {
-            "text": scoring.why_text(vibes, labels, related, keyword, swiped),
+            "text": scoring.why_text(vibes, labels, related, keyword, swiped, idea),
             "related_titles": [{"id": m, "title": t} for m, t, _ in related],
-            "tags": scoring.vibe_tags(dna, ctx.target.weights, self.dimensions),
+            "tags": self.vibe_tags(ctx, movie_id),
             "basis": scoring.BASIS_SWIPES if swiped else scoring.BASIS_MOOD,
         }
 
