@@ -6,14 +6,14 @@ export type Card = S["CardOut"];
 export type Trailer = S["TrailerOut"];
 export type Provider = S["ProviderOut"];
 export type Providers = S["ProvidersOut"];
-/** The match meter: older APIs send `{ percent, ready, lead }`, newer ones the v2.1 shape (see `lib/meter`). */
-export interface MeterV21 {
+/** The match meter: v2.0 APIs send `{ percent, ready, lead }`; v2.1 adds `reason` and `components` (see `lib/meter`). */
+export interface MeterV20 {
   percent: number;
   ready: boolean;
-  reason: string;
-  components: { fit: number; consistency: number; lead: number };
+  lead: number;
 }
-export type Meter = S["MeterOut"] | MeterV21;
+/** v2.1 (contract D2): the top-level `lead` is deprecated and may be absent. */
+export type Meter = (Omit<S["MeterOut"], "lead"> & { lead?: number }) | MeterV20;
 /** Model versions reported by newer APIs in `/api/health` and `/model-info`. */
 export interface ModelVersions {
   movie_dna?: string | null;
@@ -22,7 +22,8 @@ export interface ModelVersions {
   catalog_dna?: string | null;
   signals?: string | null;
 }
-export type ApiHealth = S["ApiHealthOut"] & { model_versions?: ModelVersions | null };
+/** `model_versions` is optional here: an older API (v2.0) does not send it. */
+export type ApiHealth = Omit<S["ApiHealthOut"], "model_versions"> & { model_versions?: ModelVersions | null };
 export type RecommendationsRequest = S["RecommendationsRequest"];
 export type RecommendationsResponse = Omit<S["RecommendationsOut"], "meter"> & { meter: Meter };
 export type SessionState = S["SessionState"];
