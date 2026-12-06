@@ -81,6 +81,19 @@ CATALOG_COLUMNS: tuple[str, ...] = (
 )
 
 
+def recency_weights(history_len: int, half_life: float | None) -> np.ndarray:
+    """Weight of each history column (front-padded, most recent last): ``0.5 ** (age / half_life)``.
+
+    ``None`` (or 0) = uniform weights, i.e. the plain mean used before v2.1.
+    """
+    if not half_life:
+        return np.ones(history_len, dtype=np.float32)
+    if half_life < 0:
+        raise ValueError(f"recency_half_life must be positive, got {half_life}")
+    age = np.arange(history_len - 1, -1, -1, dtype=np.float64)
+    return (0.5 ** (age / float(half_life))).astype(np.float32)
+
+
 class ServingError(ValueError):
     """A bundle is incomplete or an input does not match the contract."""
 
@@ -209,13 +222,25 @@ class TwoTowerEncoder:
         """Catalog rows of the known ids (unknown ids are dropped)."""
         return np.array([self._index[int(m)] for m in movie_ids if int(m) in self._index], dtype=np.int64)
 
+    def _history_mean(self, rows: np.ndarray) -> np.ndarray:
+        """Mean (recency-weighted when the model was trained so) of the movie inputs of ``rows``."""
+        if not len(rows):
+            return np.zeros(self.movie_inputs.shape[1], dtype=np.float32)
+        half_life = self.meta.get("recency_half_life")
+        if not half_life:
+            return self.movie_inputs[rows].mean(axis=0)
+        w = recency_weights(self.history_len, half_life)[-len(rows) :]
+        return (self.movie_inputs[rows] * w[:, None]).sum(axis=0) / w.sum()
+
     def user_input(self, state: UserState) -> np.ndarray:
-        """User tower input: [mean inputs of the last N likes | of the last N skips | profile DNA]."""
-        width = self.movie_inputs.shape[1]
+        """User tower input: [mean inputs of the last N likes | of the last N skips | profile DNA].
+
+        Models trained with ``recency_half_life`` (``encoder.json``) weight the means towards recent swipes.
+        """
         pos = self.indices(state.positives())[-self.history_len :]
         neg = self.indices(state.skipped_ids)[-self.history_len :]
-        liked = self.movie_inputs[pos].mean(axis=0) if len(pos) else np.zeros(width, dtype=np.float32)
-        skipped = self.movie_inputs[neg].mean(axis=0) if len(neg) else np.zeros(width, dtype=np.float32)
+        liked = self._history_mean(pos)
+        skipped = self._history_mean(neg)
         profile = _vector(state.profile_dna, "profile_dna")
         if profile is None:
             all_pos = self.indices(state.positives())
