@@ -67,6 +67,12 @@ two_tower:
   eval_users: 5000         # validation users scored after each epoch (early stopping)
   time_cap_minutes: 60
   device: auto             # auto | cpu | mps | cuda
+  # v2.1 options (off here; the adopted values live in configs/tuned_params.yaml, see reports/v21/results.md)
+  extra_train_users: 0     # more eligible MovieLens users, training period only (never evaluated)
+  hard_negatives: 0        # near-miss negatives per example, mined from the model's own ranks each epoch
+  hard_negative_ranks: [10, 200]
+  hard_negative_start_epoch: 2
+  recency_half_life: null  # history means weighted 0.5 ** (age / half-life); null = plain mean
 
 ranker:
   candidates: 100
@@ -105,6 +111,10 @@ tuning:
     n_trials: 20
     timeout_minutes: 30
     max_epochs: 6
+  two_tower_v21:           # python -m vibespace_recsys.experiments_v21 tune (local GPU; never in CI)
+    n_trials: 40
+    timeout_minutes: 120
+    max_epochs: 5
   ranker:
     n_trials: 40
     timeout_minutes: 30
