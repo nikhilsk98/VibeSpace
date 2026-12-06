@@ -1766,6 +1766,95 @@ a {
   background: linear-gradient(transparent, var(--bg));
   pointer-events: none;
 }
+/* the trailer in full screen: black, the whole video in view (no cropping), simple controls */
+.dhero.fs,
+.ldet > .dhero.fs {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  background: #000;
+  container-type: size;
+}
+.dhero.fs::after {
+  display: none;
+}
+.dhero.fs > img {
+  display: none;
+}
+.dhero.fs .yt,
+.ldet > .dhero.fs .yt {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: min(100cqw, 177.78cqh);
+  height: min(100cqh, 56.25cqw);
+  transform: translate(-50%, -50%);
+}
+/* iPhone: the trailer covers the page, turned sideways while the phone is upright */
+.dhero.fs-fake,
+.ldet > .dhero.fs-fake {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  width: 100vw;
+  height: 100dvh;
+}
+@media (orientation: portrait) {
+  .dhero.fs-fake,
+  .ldet > .dhero.fs-fake {
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100vw;
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+  }
+}
+.fsbig {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+}
+.fsbig svg {
+  width: 64px;
+  height: 64px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fsx {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 3;
+}
+.fsbar {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 18px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fsbar .prog {
+  flex: 1;
+  margin: 0;
+}
 .dctl {
   position: absolute;
   top: 14px;

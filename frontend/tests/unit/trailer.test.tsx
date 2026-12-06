@@ -1,13 +1,15 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardTrailer } from "@/components/CardTrailer";
 import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
 import { START_TIMEOUT_MS, useYouTube } from "@/hooks/useYouTube";
 import { HANDSHAKE_MS } from "@/lib/youtube";
+import Details from "@/pages/Details";
+import { freshSession, useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
-import { card } from "./fixtures";
+import { at, card, renderAt } from "./fixtures";
 import { media } from "./setup";
 
 type Events = {
@@ -309,5 +311,76 @@ describe("useYouTube preview mode", () => {
     });
     expect(p.seekTo).toHaveBeenCalledWith(10, true);
     expect(p.pauseVideo).not.toHaveBeenCalled();
+  });
+});
+
+describe("Details trailer full screen", () => {
+  async function playing() {
+    useSession.setState({ ...freshSession(), moods: ["hyped"] });
+    renderAt(null, "/movie/1-movie-1-2001", [at("/movie/:idSlug", <Details />)]);
+    await waitFor(() => expect(players).toHaveLength(1));
+    const p = players[0] as Fake;
+    fire(p, "onReady");
+    fire(p, "onStateChange", 1);
+    return p;
+  }
+
+  it("covers the page when the browser has no full screen (iPhone), with play/pause, sound and close only", async () => {
+    const p = await playing();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    const dialog = screen.getByRole("dialog", { name: "Movie 1 trailer, full screen" });
+    expect(dialog).toHaveClass("fs", "fs-fake");
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(
+      within(dialog)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Exit full screen", "Pause", "Turn sound on"]);
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(p.pauseVideo).toHaveBeenCalled();
+    fire(p, "onStateChange", 2);
+    // paused: our own layer covers YouTube's "More videos"
+    const plays = screen.getAllByRole("button", { name: "Play" });
+    expect(plays[0]).toHaveClass("fsbig");
+    fireEvent.click(plays[0] as HTMLElement);
+    expect(p.playVideo).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Turn sound on" }));
+    expect(p.unMute).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.documentElement.style.overflow).toBe("");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Movie 1");
+  });
+
+  it("uses the browser's full screen where there is one, and turns phones sideways", async () => {
+    const lock = vi.fn(async () => undefined);
+    const request = vi.fn(async function (this: HTMLElement) {
+      Object.defineProperty(document, "fullscreenElement", { value: this, configurable: true });
+    });
+    const exit = vi.fn(async () => {
+      Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: exit, configurable: true });
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", { value: request, configurable: true });
+    Object.defineProperty(window.screen, "orientation", {
+      value: { lock, unlock: vi.fn() },
+      configurable: true,
+    });
+    await playing();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveClass("fs"));
+    expect(screen.getByRole("dialog")).not.toHaveClass("fs-fake");
+    expect(request).toHaveBeenCalled();
+    expect(lock).toHaveBeenCalledWith("landscape");
+    fireEvent.click(screen.getByRole("button", { name: "Exit full screen" }));
+    expect(exit).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    for (const name of ["fullscreenEnabled", "exitFullscreen", "fullscreenElement"])
+      Reflect.deleteProperty(document, name);
+    Reflect.deleteProperty(HTMLElement.prototype, "requestFullscreen");
+    Reflect.deleteProperty(window.screen, "orientation");
   });
 });

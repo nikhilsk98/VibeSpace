@@ -51,9 +51,48 @@ function Hero({ movie, onClose }: { movie: MovieDetails; onClose: () => void }) 
   const ended = yt.state === "paused" && shown >= PREVIEW_SECONDS - 1;
   const image = movie.backdrop_url ?? movie.poster_url;
   const live = yt.state === "playing" || yt.state === "paused";
+  const { ref: fullRef, mode: fsMode, enter: enterFs, exit: exitFs } = useFullScreen();
+
+  const progress = live ? (
+    <div
+      className="prog"
+      role="progressbar"
+      aria-label="Trailer preview"
+      aria-valuemin={0}
+      aria-valuemax={PREVIEW_SECONDS}
+      aria-valuenow={Math.round(shown)}
+      aria-valuetext={`${Math.round(shown)} of ${PREVIEW_SECONDS} seconds`}
+    >
+      <i>
+        <b style={{ width: `${(shown / PREVIEW_SECONDS) * 100}%` }} />
+      </i>
+      <span>
+        {clock(shown)} / {clock(PREVIEW_SECONDS)}
+      </span>
+    </div>
+  ) : null;
+  const sound = (
+    <button
+      type="button"
+      className="rb"
+      aria-label={yt.muted ? "Turn sound on" : "Turn sound off"}
+      aria-pressed={!yt.muted}
+      onClick={() => yt.setSound(yt.muted)}
+    >
+      <Icon name={yt.muted ? "mute" : "sound"} />
+    </button>
+  );
+  const playPause = () => (ended ? yt.restart() : yt.toggle());
 
   return (
-    <div className="dhero" data-testid="hero">
+    <div
+      ref={fullRef}
+      className={`dhero${fsMode === "off" ? "" : " fs"}${fsMode === "fake" ? " fs-fake" : ""}`}
+      data-testid="hero"
+      {...(fsMode === "off"
+        ? {}
+        : { role: "dialog", "aria-modal": true, "aria-label": `${movie.title} trailer, full screen` })}
+    >
       {image ? <img src={image} alt="" /> : null}
       {trailer ? (
         <div
@@ -64,73 +103,165 @@ function Hero({ movie, onClose }: { movie: MovieDetails; onClose: () => void }) 
           aria-hidden="true"
         />
       ) : null}
-      <div className="dctl">
-        <button type="button" className="rb phone-only" aria-label="Close" onClick={onClose}>
-          <Icon name="down" />
-        </button>
-        <span style={{ marginLeft: "auto" }}>
-          {trailer && !run ? (
-            <button
-              type="button"
-              className="rb"
-              aria-label="Play the trailer preview"
-              onClick={() => setAsked(true)}
-            >
-              <Icon name="play" />
+      {fsMode === "off" ? (
+        <>
+          <div className="dctl">
+            <button type="button" className="rb phone-only" aria-label="Close" onClick={onClose}>
+              <Icon name="down" />
             </button>
-          ) : null}
-          {trailer && ended ? (
-            <button type="button" className="rb" aria-label="Replay the preview" onClick={yt.restart}>
-              <Icon name="replay" />
-            </button>
-          ) : null}
-          {trailer && run && yt.state !== "failed" ? (
-            <button
-              type="button"
-              className="rb"
-              aria-label={yt.muted ? "Turn sound on" : "Turn sound off"}
-              aria-pressed={!yt.muted}
-              onClick={() => yt.setSound(yt.muted)}
-            >
-              <Icon name={yt.muted ? "mute" : "sound"} />
-            </button>
-          ) : null}
-        </span>
-      </div>
-      <div className="dover">
-        {live ? (
-          <div
-            className="prog"
-            role="progressbar"
-            aria-label="Trailer preview"
-            aria-valuemin={0}
-            aria-valuemax={PREVIEW_SECONDS}
-            aria-valuenow={Math.round(shown)}
-            aria-valuetext={`${Math.round(shown)} of ${PREVIEW_SECONDS} seconds`}
-          >
-            <i>
-              <b style={{ width: `${(shown / PREVIEW_SECONDS) * 100}%` }} />
-            </i>
-            <span>
-              {clock(shown)} / {clock(PREVIEW_SECONDS)}
+            <span style={{ marginLeft: "auto" }}>
+              {trailer && !run ? (
+                <button
+                  type="button"
+                  className="rb"
+                  aria-label="Play the trailer preview"
+                  onClick={() => setAsked(true)}
+                >
+                  <Icon name="play" />
+                </button>
+              ) : null}
+              {trailer && ended ? (
+                <button type="button" className="rb" aria-label="Replay the preview" onClick={yt.restart}>
+                  <Icon name="replay" />
+                </button>
+              ) : null}
+              {trailer && run && yt.state !== "failed" ? (
+                <>
+                  <button type="button" className="rb" aria-label="Full screen" onClick={enterFs}>
+                    <Icon name="expand" />
+                  </button>
+                  {sound}
+                </>
+              ) : null}
             </span>
           </div>
-        ) : null}
-        <div className="vt">
-          {movie.genres.slice(0, 2).map((g) => (
-            <span key={g}>{genreLabel(g)}</span>
-          ))}
-          {movie.certification ? <span>{movie.certification}</span> : null}
-        </div>
-        <h1>{movie.title}</h1>
-        <div className="meta2">
-          {movie.year ? <span>{movie.year}</span> : null}
-          {runtimeText(movie.runtime) ? <span>{runtimeText(movie.runtime)}</span> : null}
-          {movie.director ? <span>{movie.director}</span> : null}
-        </div>
-      </div>
+          <div className="dover">
+            {progress}
+            <div className="vt">
+              {movie.genres.slice(0, 2).map((g) => (
+                <span key={g}>{genreLabel(g)}</span>
+              ))}
+              {movie.certification ? <span>{movie.certification}</span> : null}
+            </div>
+            <h1>{movie.title}</h1>
+            <div className="meta2">
+              {movie.year ? <span>{movie.year}</span> : null}
+              {runtimeText(movie.runtime) ? <span>{runtimeText(movie.runtime)}</span> : null}
+              {movie.director ? <span>{movie.director}</span> : null}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* paused: our own layer over the player, so YouTube's "More videos" never shows */}
+          {yt.state === "playing" ? null : (
+            <button
+              type="button"
+              className="fsbig"
+              aria-label={ended ? "Replay the preview" : "Play"}
+              onClick={playPause}
+            >
+              <Icon name={ended ? "replay" : "play"} filled={!ended} />
+            </button>
+          )}
+          <button type="button" className="rb fsx" aria-label="Exit full screen" onClick={exitFs}>
+            <Icon name="x" />
+          </button>
+          <div className="fsbar">
+            <button
+              type="button"
+              className="rb"
+              aria-label={yt.state === "playing" ? "Pause" : ended ? "Replay the preview" : "Play"}
+              onClick={playPause}
+            >
+              <Icon
+                name={yt.state === "playing" ? "pause" : ended ? "replay" : "play"}
+                filled={yt.state !== "playing" && !ended}
+              />
+            </button>
+            {sound}
+            {progress}
+          </div>
+        </>
+      )}
     </div>
   );
+}
+
+/**
+ * Full screen for the trailer: the browser's own (laptops, Android; phones turn sideways where the browser allows),
+ * otherwise (iPhone Safari, which only gives full screen to its own video player) the trailer covers the page and
+ * turns itself sideways. The same element goes full screen, so the player keeps playing.
+ */
+const FULL_SCREEN_WAIT_MS = 1200;
+
+function useFullScreen() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<"off" | "native" | "fake">("off");
+
+  const enter = () => {
+    const el = ref.current;
+    if (!el) return;
+    if (document.fullscreenEnabled && typeof el.requestFullscreen === "function") {
+      // some embedded browsers never answer: cover the page if full screen has not started within a moment
+      const fallback = window.setTimeout(
+        () => setMode((m) => (m === "off" ? "fake" : m)),
+        FULL_SCREEN_WAIT_MS,
+      );
+      el.requestFullscreen()
+        .then(() => {
+          window.clearTimeout(fallback);
+          setMode("native");
+          const orientation = screen.orientation as ScreenOrientation & {
+            lock?: (o: string) => Promise<void>;
+          };
+          orientation?.lock?.("landscape").catch(() => undefined);
+        })
+        .catch(() => {
+          window.clearTimeout(fallback);
+          setMode("fake");
+        });
+    } else {
+      setMode("fake");
+    }
+  };
+  const exit = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    setMode("off");
+  };
+
+  // the browser's Esc (or back gesture) leaves its full screen
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) {
+        setMode((m) => (m === "native" ? "off" : m));
+        screen.orientation?.unlock?.();
+      }
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, []);
+
+  // the covering version: Esc leaves it, and the page behind does not scroll
+  useEffect(() => {
+    if (mode !== "fake") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMode("off");
+    };
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      root.style.overflow = before;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mode]);
+
+  return { ref, mode, enter, exit };
 }
 
 function Logos({ label, list }: { label: string; list: Provider[] }) {
