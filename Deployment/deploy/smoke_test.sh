@@ -3,7 +3,7 @@
 #
 #   bash Deployment/deploy/smoke_test.sh <base-url> <expected-model-version> [result.json]
 #
-# Calls GET /health (retried while the revision starts), GET /model-info (version must equal the expected
+# Calls GET /health (retried while the revision starts, and while a lazy v1 model is still loading), GET /model-info (version must equal the expected
 # champion), POST /predict and POST /recommend with sample inputs, GET /moods and GET /, the app API
 # (GET /api/health, POST /api/recommendations as a guest), saves every response, and lets deploy/helpers.py judge them. Requests carry X-VibeSpace-Simulation: smoke so the drift
 # monitor ignores them. Exit code 0 when every check passes, 1 otherwise.
@@ -13,6 +13,7 @@ URL="${1:?usage: smoke_test.sh <base-url> <expected-model-version> [result.json]
 EXPECTED="${2:?expected model version required}"
 RESULT_FILE="${3:-}"
 HEALTH_TIMEOUT="${SMOKE_HEALTH_TIMEOUT:-180}"
+HEALTH_INTERVAL="${SMOKE_HEALTH_INTERVAL:-5}"
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON="${PYTHON:-python3}"
 WORK="$(mktemp -d)"
@@ -42,11 +43,12 @@ deadline=$(( $(date +%s) + HEALTH_TIMEOUT ))
 first=1
 while :; do
   call health GET /health
-  if [[ "$(cat "${WORK}/health.code")" == "200" ]]; then break; fi
+  # VIBESPACE_V1=lazy: /health is 200 while the v1 model still loads in the background ("v1-loading"); wait for it
+  if [[ "$(cat "${WORK}/health.code")" == "200" ]] && ! grep -q '"v1-loading"' "${WORK}/health.body"; then break; fi
   if (( $(date +%s) >= deadline )); then echo "  /health did not answer 200 within ${HEALTH_TIMEOUT} s"; break; fi
   if (( first )); then echo "  waiting for the revision to become healthy..."; first=0; fi
   : >"${WORK}/latency.parts"
-  sleep 5
+  sleep "${HEALTH_INTERVAL}"
 done
 
 call model-info GET /model-info
