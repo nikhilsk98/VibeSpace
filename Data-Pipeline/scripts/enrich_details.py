@@ -178,17 +178,40 @@ class DetailsClient(TMDBClient):
 
 
 class VideosClient(TMDBClient):
-    """Second call for movies without a playable trailer: videos in English, no language and ``languages``."""
+    """Second call for movies without a playable trailer: videos in English, no language and the movie's own
+    original language.
 
-    def __init__(self, api_key: str, languages: Iterable[str] = (), **kwargs: Any) -> None:
+    TMDB ignores an ``include_video_language`` list that is too long (a list of every catalog language returns
+    English only), so the list is built per movie from ``languages`` (``{tmdbId: original_language}``).
+    """
+
+    def __init__(self, api_key: str, languages: dict[int, str] | None = None, **kwargs: Any) -> None:
+        self._local = threading.local()
         super().__init__(api_key, **kwargs)
         self._params["append_to_response"] = "videos"
-        langs = ["en", "null", *sorted({str(x) for x in languages if x and str(x) not in ("en", "null")})]
-        self._params["include_video_language"] = ",".join(langs)
+        self.languages = {int(k): str(v) for k, v in (languages or {}).items() if v}
+
+    # per-thread request parameters (TMDBClient.get_movie reads ``self._params``)
+    @property  # type: ignore[override]
+    def _params(self) -> dict[str, str]:
+        return getattr(self._local, "params", None) or self._base_params
+
+    @_params.setter
+    def _params(self, value: dict[str, str]) -> None:
+        self._base_params = value
+
+    def video_languages(self, tmdb_id: int) -> str:
+        """``en,null`` plus the movie's original language."""
+        lang = self.languages.get(int(tmdb_id))
+        return "en,null" + (f",{lang}" if lang and lang not in ("en", "null") else "")
 
     def get_movie(self, tmdb_id: int) -> FetchResult:
         """Fetch one movie's videos and keep only the YouTube ones."""
-        result = super().get_movie(tmdb_id)
+        self._local.params = {**self._base_params, "include_video_language": self.video_languages(tmdb_id)}
+        try:
+            result = super().get_movie(tmdb_id)
+        finally:
+            self._local.params = None
         if result.status == "ok" and result.data is not None:
             result.data = {"id": result.data.get("id"), "original_language": result.data.get("original_language"),
                            "videos": slim_videos(result.data)}
@@ -729,7 +752,8 @@ def run_enrich_catalog_details(
                          max_failure_rate=cfg.tmdb_max_failure_rate, progress_every=2000).to_dict()
     more = needs_more_videos(catalog, previous)
     if videos_client is None:
-        langs = catalog.loc[catalog["tmdbId"].isin(more), "original_language"].dropna().unique().tolist()
+        known = catalog.dropna(subset=["tmdbId", "original_language"])
+        langs = dict(zip(known["tmdbId"].astype(int), known["original_language"].astype(str)))
         videos_client = VideosClient(cfg.tmdb_api_key, languages=langs, base_url=cfg.tmdb_base_url,
                                      rate_limiter=RateLimiter(_rate(os.environ.get("TMDB_DETAILS_RATE_LIMIT"),
                                                                     DEFAULT_RATE, MAX_RATE)),

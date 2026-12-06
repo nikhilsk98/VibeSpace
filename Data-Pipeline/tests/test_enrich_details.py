@@ -462,12 +462,18 @@ def test_videos_client_params_and_trim():
         return FakeResponse(200, {"id": 5, "original_language": "fr", "title": "x",
                                   "videos": {"results": [_v("a", lang="fr"), _v("z", "Bloopers")]}})
 
-    client = ed.VideosClient("k" * 32, languages=["fr", "en", None, "ja", "fr"], session=FakeSession(handler),
+    client = ed.VideosClient("k" * 32, languages={5: "fr", 6: "en", 7: None}, session=FakeSession(handler),
                              rate_limiter=RateLimiter(1e6), sleep=NoSleep())
     result = client.get_movie(5)
     assert seen["url"].endswith("/movie/5")
     assert seen["params"]["append_to_response"] == "videos"
-    assert seen["params"]["include_video_language"] == "en,null,fr,ja"
+    # one language per movie: TMDB ignores a long list (regression: a 116-language list returned English only)
+    assert seen["params"]["include_video_language"] == "en,null,fr"
+    client.get_movie(6)
+    assert seen["params"]["include_video_language"] == "en,null"
+    client.get_movie(7)
+    assert seen["params"]["include_video_language"] == "en,null"
+    assert "include_video_language" not in client._params  # per-request only, the shared params stay clean
     assert result.data == {"id": 5, "original_language": "fr", "videos": [_v("a", lang="fr") | {"name": None}]}
 
 
