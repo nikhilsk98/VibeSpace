@@ -154,6 +154,13 @@ function Logos({ label, list }: { label: string; list: Provider[] }) {
 /** Opened from the deck's top card (laptop): the deck's choices, then back to the deck. */
 type DeckSwipe = (action: Action) => void;
 
+const SWIPED: Record<Action, string> = {
+  like: "Liked",
+  superlike: "Super liked",
+  pass: "Passed",
+  seen: "Seen",
+};
+
 const DECK_ACTIONS: { action: Action; label: string; icon: IconName; color: string }[] = [
   { action: "pass", label: "Pass", icon: "x", color: "var(--pass)" },
   { action: "superlike", label: "Super like", icon: "star", color: "var(--second)" },
@@ -226,14 +233,6 @@ function Actions({ movie, laptop, deck }: { movie: MovieDetails; laptop: boolean
             </button>
           ))}
         </div>
-        <p className="keys2" aria-hidden="true">
-          <span>
-            <kbd>←</kbd> Pass
-          </span>
-          <span>
-            <kbd>→</kbd> Like
-          </span>
-        </p>
       </>
     );
   }
@@ -508,7 +507,10 @@ export default function Details() {
   const deckCard = laptop && fromDeck && movie && top?.id === movie.id ? top : null;
   const onDeck: DeckSwipe | undefined = deckCard
     ? (action) => {
-        if (!swipe(deckCard, action)) close();
+        if (swipe(deckCard, action)) return;
+        // back on the deck the next card is up: say what happened to this one (Seen it asks instead)
+        if (action !== "seen") useUi.getState().showToast(`${SWIPED[action]} ${deckCard.title}`);
+        close();
       }
     : undefined;
   const onDeckRef = useRef(onDeck);

@@ -199,6 +199,7 @@ describe("Details", () => {
       fireEvent.click(within(group).getByRole("button", { name: "Like" }));
       expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "like" }]);
       expect(api.event).toHaveBeenCalledWith(expect.objectContaining({ movie_id: 1, action: "like" }));
+      expect(useUi.getState().toast).toBe("Liked Movie 1");
       expect(await screen.findByText("deck")).toBeInTheDocument();
     });
 
@@ -206,8 +207,10 @@ describe("Details", () => {
       media.add(LAPTOP);
       page(fromDeck);
       await screen.findByRole("group", { name: "Swipe this movie" });
+      expect(screen.queryByText("Pass", { selector: ".keys2 *" })).toBeNull();
       fireEvent.keyDown(window, { key: "ArrowLeft" });
       expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "pass" }]);
+      expect(useUi.getState().toast).toBe("Passed Movie 1");
       expect(await screen.findByText("deck")).toBeInTheDocument();
     });
 
@@ -218,6 +221,7 @@ describe("Details", () => {
       fireEvent.click(within(group).getByRole("button", { name: "Seen it" }));
       expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "seen" }]);
       expect(useUi.getState().seenCard?.id).toBe(1);
+      expect(useUi.getState().toast).toBeNull();
     });
 
     it("has no swipe actions when the movie is not the deck's top card, or on a phone", async () => {
