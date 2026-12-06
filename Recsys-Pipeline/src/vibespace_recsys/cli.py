@@ -110,6 +110,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--skip-prepare", action="store_true", help="use the datasets already in data/")
     p.add_argument("--explain-rows", type=int, default=None)
 
+    p = sub.add_parser(
+        "mood-eval", help="mood-session report of a trained ranker vs the champion (non-blocking)"
+    )
+    p.add_argument("--two-tower-dir", required=True, help="two-tower model/ folder (candidates)")
+    p.add_argument("--ranker-dir", required=True, help="new ranker model/ folder")
+    p.add_argument("--champion-dir", help="champion ranker bundle (default: the registry champion)")
+    p.add_argument("--no-champion", action="store_true", help="report the new ranker alone")
+    p.add_argument("--dry-run", action="store_true", help="registry in a local folder")
+    p.add_argument("--registry-root", help="local registry folder for --dry-run")
+    p.add_argument("--out", default="reports/mood_eval")
+
     p = sub.add_parser("benchmark", help="serving latency (p50/p95) on a bundle, or on synthetic 62k movies")
     p.add_argument("--two-tower-dir")
     p.add_argument("--ranker-dir")
@@ -364,6 +375,11 @@ def cmd_ci_run(cfg: RecsysConfig, args: argparse.Namespace) -> int:
         bias_markdown(out / "bias_report.md", tt["card"], rk["card"])
         bias_ok = tt["card"]["bias_gate"]["passed"] and rk["card"]["bias_gate"]["passed"]
         mark("bias", "passed" if bias_ok else "failed")
+        # non-blocking: new ranker vs the champion *before* promotion, in simulated app sessions
+        mood = mood_eval_report(
+            cfg, args, out / "two_tower" / "model", out / "ranker" / "model", out / "reports" / "mood_eval"
+        )
+        mark("mood_eval", mood["status"], **{k: v for k, v in mood.items() if k != "status"})
         if not bias_ok:
             raise GateError("bias gate failed")
         results = {}
@@ -390,6 +406,51 @@ def cmd_ci_run(cfg: RecsysConfig, args: argparse.Namespace) -> int:
     (out / "job_summary.md").write_text(job_summary(state), encoding="utf-8")
     print(state["headline"])
     return code
+
+
+def champion_scorer(cfg: RecsysConfig, args: argparse.Namespace, champion_dir: str | None, dest: Path) -> Any:
+    """The champion ranker's ``Ranker.score``: ``champion_dir``, else the registry champion (in ``dest``)."""
+    from vibespace_recsys.registry import pull_champion
+    from vibespace_recsys.serving import Ranker
+
+    if champion_dir:
+        return Ranker.load(Path(champion_dir)).score
+    _, root = pull_champion(_registry(cfg, args, "ranker"), dest)
+    return Ranker.load(root).score
+
+
+def mood_eval_report(
+    cfg: RecsysConfig,
+    args: argparse.Namespace,
+    two_tower_dir: Path,
+    ranker_dir: Path,
+    out: Path,
+    champion_dir: str | None = None,
+) -> dict[str, Any]:
+    """Mood-session report (non-blocking): every failure is returned as a status, never raised."""
+    from vibespace_recsys.mood_eval import run_report
+
+    champion = None
+    note = None
+    if not getattr(args, "no_champion", False):
+        try:
+            champion = champion_scorer(cfg, args, champion_dir, out / "_champion")
+        except Exception as exc:  # noqa: BLE001 - no champion yet / no registry access: new ranker alone
+            note = f"champion unavailable: {type(exc).__name__}: {exc}"
+    try:
+        res = run_report(
+            cfg.paths.optional.get("mood_mapping_file"),
+            two_tower_dir,
+            ranker_dir,
+            out,
+            champion,
+            (cfg.raw.get("mood_eval") or {}).get("intent_genres"),
+        )
+    except Exception as exc:  # noqa: BLE001 - a report must never fail the training run
+        res = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
+    if note:
+        res["note"] = note
+    return res
 
 
 def job_summary(state: dict[str, Any]) -> str:
@@ -445,6 +506,12 @@ def run_command(args: argparse.Namespace) -> int:
         return cmd_ci_run(cfg, args)
     if args.command == "benchmark":
         return cmd_benchmark(cfg, args)
+    if args.command == "mood-eval":
+        res = mood_eval_report(
+            cfg, args, Path(args.two_tower_dir), Path(args.ranker_dir), Path(args.out), args.champion_dir
+        )
+        _print(res)
+        return 0
     return cmd_registry(cfg, args)
 
 

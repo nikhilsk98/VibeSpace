@@ -494,7 +494,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - real runs 
 
     ensure_single_openmp()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("action", choices=["champion", "variant", "tune", "report", "export-full"])
+    parser.add_argument("action", choices=["champion", "variant", "tune", "report", "export-full", "ranker"])
     parser.add_argument("--model-dir")
     parser.add_argument("--catalog-dna")
     parser.add_argument("--out")
@@ -505,6 +505,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - real runs 
     parser.add_argument("--minutes", type=float, default=120)
     parser.add_argument("--epochs", type=int, default=6)
     parser.add_argument("--candidate")
+    parser.add_argument("--two-tower-dir", help="ranker: two-tower model folder for the candidates")
+    parser.add_argument("--champion-dir", help="ranker: champion ranker bundle")
     args = parser.parse_args(argv)
     logging.basicConfig(level="INFO", format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
     from vibespace_recsys.cli import DEFAULT_CONFIG
@@ -516,6 +518,20 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - real runs 
     if args.action == "export-full":
         res = export_full_catalog(cfg, Path(args.model_dir), Path(args.catalog_dna), Path(args.out))
         print(json.dumps({k: v for k, v in res.items() if k != "catalog_report"}, indent=2, default=str))
+        return 0
+    if args.action == "ranker":
+        from vibespace_recsys.ranker_v21 import run as run_ranker_v21
+
+        if not args.two_tower_dir or not args.champion_dir:
+            parser.error("ranker needs --two-tower-dir and --champion-dir")
+        decision = run_ranker_v21(
+            cfg,
+            Path(args.two_tower_dir),
+            Path(args.champion_dir),
+            reports_v21(cfg).parent / "ranker",
+            cfg.paths.artifacts_dir / "v21" / "ranker",
+        )
+        print(json.dumps(decision, indent=2, default=str))
         return 0
     ctx = build_context(cfg)
     if args.action == "champion":
