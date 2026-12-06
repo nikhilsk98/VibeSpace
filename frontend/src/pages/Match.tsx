@@ -286,8 +286,15 @@ export default function Match() {
             Yes, let&apos;s watch it
           </button>
           {others.length ? (
-            <button type="button" className="ghost2" onClick={() => setStep("others")}>
-              Show me other picks
+            <button
+              type="button"
+              className="ghost2"
+              aria-label="Show me other picks"
+              onClick={() => setStep("others")}
+            >
+              {/* small phones get the short label so it stays on one line */}
+              <span className="long6">Show me other picks</span>
+              <span className="short6">Other picks</span>
             </button>
           ) : null}
         </div>
@@ -367,7 +374,7 @@ export default function Match() {
           <Wordmark />
           {actions}
         </div>
-        <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", gap: 22 }}>
+        <div className="m6body">
           <h1>It&apos;s a movie match</h1>
           {body}
         </div>
