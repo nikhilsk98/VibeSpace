@@ -745,6 +745,12 @@ a {
     var(--panel);
   color: var(--title);
 }
+/* 3 moods picked: the rest dim until one is removed */
+.mood[aria-disabled="true"] {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
 .mood[aria-pressed="true"]::after {
   content: "✓" / "";
   position: absolute;
