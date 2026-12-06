@@ -229,6 +229,8 @@ mitigation trade-off, adopted only when a gate fails and accuracy drops ≤ 2%.
 **Tuning ([`docs/tuning.md`](docs/tuning.md)).** Optuna TPE (seed 42). CI never tunes; it trains with
 `configs/tuned_params.yaml`.
 
+**Two-tower v2.1 experiments ([`docs/two_tower_v21.md`](docs/two_tower_v21.md), [`reports/v21/results.md`](reports/v21/results.md)).** Optional `two_tower` settings, all off by default: `extra_train_users` (training-period-only users outside the evaluated sample, so the split is unchanged), `hard_negatives` (mined from the model's ranks 10–200), `recency_half_life` (recency-weighted history means, stored in `encoder.json` and applied by serving), `group_reweight` and `extra_train_focus`. `python -m vibespace_recsys.experiments_v21 tune` ran a 40-trial search. The best model reaches validation Recall@100 0.508 against the champion's 0.459, but it fails the bias gate, so it was not adopted and CI keeps the champion recipe.
+
 ## 6. Registry, champions and rollback
 
 Reuses `vibespace_model.registry` (bundle format with SHA-256 checksums, champion history, protected
@@ -343,6 +345,8 @@ Git-ignored: `.venv/`, `artifacts/`, `mlflow/`, `ci-out/`, `data/*.parquet`.
   monitoring (see `docs/bias.md`).
 * Heavy users and users with many non-English likes are served worse (ratios 0.81–0.82 for the two-tower,
   close to the 0.8 gate).
+* The more accurate v2.1 two-tower (more users, hard negatives, recency) improves every user group but
+  widens these ratios to 0.72–0.75, so the bias gate blocks it (see `docs/two_tower_v21.md`).
 * The two-tower tuning used 6-epoch trials, which did not beat the defaults after full training; the
   defaults are kept.
 * Ranker metrics count only queries with at least one relevant candidate (83–85% of queries).
