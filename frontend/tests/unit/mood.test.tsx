@@ -2,9 +2,10 @@ import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { toggleMood } from "@/lib/moods";
 import Mood from "@/pages/Mood";
-import { freshSession, useSession } from "@/store/session";
+import { freshSession, sameMoods, useSession } from "@/store/session";
+import { useUi } from "@/store/ui";
 import { LAPTOP } from "@/hooks/useMedia";
-import { renderAt } from "./fixtures";
+import { card, renderAt } from "./fixtures";
 import { media } from "./setup";
 
 beforeEach(() => useSession.setState(freshSession()));
@@ -57,6 +58,34 @@ describe("Mood check", () => {
     renderAt(<Mood />, "/mood");
     fireEvent.click(screen.getByRole("button", { name: "Start swiping" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/swipe");
+  });
+
+  it("changing the mood after swiping starts tonight over", () => {
+    useSession.setState({ moods: ["hyped", "laughing"], feeling: "bored" });
+    const { swipe, rateSeen } = useSession.getState();
+    swipe(card(1), "like", 0);
+    swipe(card(2), "seen", 1);
+    rateSeen(2, "loved");
+    const before = useSession.getState().sessionId;
+    renderAt(<Mood />, "/mood");
+    fireEvent.click(screen.getByRole("button", { name: "Scared" }));
+    const s = useSession.getState();
+    expect(s.moods).toEqual(["hyped", "laughing", "scared"]);
+    expect(s.swipes).toEqual([]);
+    expect(s.seen).toEqual([]);
+    expect(s.match).toBeNull();
+    expect(s.feeling).toBe("bored");
+    expect(s.sessionId).not.toBe(before);
+    expect(useUi.getState().toast).toMatch(/fresh deck/);
+  });
+
+  it("picking the same moods again keeps tonight's swipes", () => {
+    useSession.setState({ moods: ["cozy"] });
+    useSession.getState().swipe(card(1), "like", 0);
+    useSession.getState().setMoods(["cozy"]);
+    expect(useSession.getState().swipes).toHaveLength(1);
+    expect(sameMoods(["cozy", "scared"], ["scared", "cozy"])).toBe(true);
+    expect(sameMoods(["cozy"], ["scared"])).toBe(false);
   });
 });
 
