@@ -103,6 +103,21 @@ client only through the console; alternatively put an OAuth client id and secret
 `vibespace-web.web.app` and `vibespace-web.firebaseapp.com`. The web app's config (API key, auth domain, app id;
 public values) is `terraform output firebase_web_config`.
 
+**Live state (checked 2026-12-06 with the Identity Toolkit admin API, not through Terraform):** applying
+`firebase.tf` needs the Upstash credentials (`providers.tf`), so the live project was checked directly.
+Authorised domains already include both Cloud Run hosts of production
+(`vibespace-api-jx7ktsdmqa-ue.a.run.app`, `vibespace-api-218127030715.us-east1.run.app`) and staging
+(`vibespace-api-staging-jx7ktsdmqa-ue.a.run.app`, `vibespace-api-staging-218127030715.us-east1.run.app`); email
+link (passwordless) sign-in is on: an `EMAIL_SIGNIN` link is issued for both hosts and refused for an unlisted
+domain. The Google provider was **not** configured (`createAuthUri` for `google.com` answered
+`OPERATION_NOT_ALLOWED`); it is enabled with the console click above. To re-check:
+
+```bash
+T=$(gcloud auth print-access-token)
+curl -s -H "Authorization: Bearer $T" -H "x-goog-user-project: vibespace-mlops" \
+  https://identitytoolkit.googleapis.com/admin/v2/projects/vibespace-mlops/defaultSupportedIdpConfigs   # google.com listed and enabled
+```
+
 ## IAM managed here
 
 | Who | Roles |
