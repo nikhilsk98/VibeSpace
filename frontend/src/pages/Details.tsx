@@ -366,8 +366,8 @@ function Body({ movie, laptop, onClose }: { movie: MovieDetails; laptop: boolean
   if (laptop) {
     return (
       <div className="ldet">
+        <Hero movie={movie} onClose={onClose} />
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <Hero movie={movie} onClose={onClose} />
           <Actions movie={movie} laptop />
           {ratings}
           {why}

@@ -5,16 +5,14 @@ import { useAuth } from "@/store/auth";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 
-/** The VibeSpace logo (design/logo): the horizontal lockup, or just the mark where space is tight (`mark`).
- *  The on-light files are used in light mode; the files themselves are never recolored. */
+/** The VibeSpace logo: the mark (design/logo; the on-light file in light mode, never recolored) and the name
+ *  "VibeSpace" set as text, or just the mark where space is tight (`mark`). */
 export function Wordmark({ to = "/", mark = false }: { to?: string; mark?: boolean }) {
   const tone = useSettings((s) => s.theme) === "light" ? "on-light" : "on-dark";
-  const src = mark
-    ? `/assets/logo/vibespace-mark-color-${tone}.svg`
-    : `/assets/logo/vibespace-lockup-horizontal-${tone}.svg`;
   return (
     <Link to={to} className={mark ? "wm wm-mark" : "wm"} aria-label="VibeSpace home">
-      <img src={src} alt="" />
+      <img src={`/assets/logo/vibespace-mark-color-${tone}.svg`} alt="" />
+      {mark ? null : <span aria-hidden="true">VibeSpace</span>}
     </Link>
   );
 }

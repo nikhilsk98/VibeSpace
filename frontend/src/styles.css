@@ -150,24 +150,28 @@ a {
   flex: none;
   gap: 10px;
 }
-/* The logo (design/logo/vibespace-logo-package). The lockup SVG has 20/240 of its height as built-in padding top and
-   bottom, so the image is 240/200 of the visible logo height: 24px visible on phones (the mark's minimum size) and
-   28px on laptops. The margin plus the row gap keeps the clear space of half the mark's width around it. */
+/* The logo: the mark (design/logo/vibespace-logo-package; 24px on phones, its minimum size, 28px on laptops) and
+   "VibeSpace" in the brand ink colors. The margin plus the row gap keeps the clear space of half the mark's width. */
 .wm {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   flex: none;
   margin-right: 4px;
-  line-height: 0;
   text-decoration: none;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1;
+  color: #f2f2f5;
+}
+:root[data-theme="light"] .wm {
+  color: #121216;
 }
 .wm img {
   display: block;
-  height: 28.8px;
-  width: auto;
-}
-.wm-mark img {
   height: 24px;
+  width: 24px;
 }
 .tabs {
   height: 48px;
@@ -220,8 +224,13 @@ a {
     position: relative;
     z-index: 5;
   }
+  .lhd .wm {
+    font-size: 22px;
+    gap: 9px;
+  }
   .lhd .wm img {
-    height: 33.6px;
+    height: 28px;
+    width: 28px;
   }
   .lhd nav {
     display: flex;
@@ -2096,8 +2105,8 @@ a {
 @media (min-width: 900px) {
   .ldet {
     display: grid;
-    grid-template-columns: 1.1fr 1fr;
-    gap: 32px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: 24px 32px;
     padding: 26px 36px 34px;
     max-width: 1180px;
     margin: 0 auto;
@@ -2106,11 +2115,40 @@ a {
   .ldet .dsc {
     padding: 0;
   }
-  .ldet .dhero {
+  /* the trailer spans the whole row (16:9, kept within the screen); everything else sits underneath */
+  .ldet > .dhero {
+    grid-column: 1 / -1;
     margin: 0;
-    height: 300px;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    max-height: calc(100dvh - 160px);
     border-radius: 16px;
     border: 1px solid var(--line);
+    container-type: size;
+  }
+  .ldet > .dhero .yt {
+    /* cover the hero without letterboxing, whatever its shape */
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: max(100cqw, 177.78cqh);
+    height: max(100cqh, 56.25cqw);
+    transform: translate(-50%, -50%);
+  }
+  .ldet > .dhero .dover {
+    left: 28px;
+    right: 28px;
+    bottom: 22px;
+    gap: 8px;
+  }
+  .ldet > .dhero .dover h1 {
+    font-size: 44px;
+    letter-spacing: -1.2px;
+  }
+  .ldet > .dhero .dctl {
+    top: 18px;
+    left: 18px;
+    right: 18px;
   }
   .dsticky {
     top: 0;
