@@ -150,15 +150,24 @@ a {
   flex: none;
   gap: 10px;
 }
+/* The logo (design/logo/vibespace-logo-package). The lockup SVG has 20/240 of its height as built-in padding top and
+   bottom, so the image is 240/200 of the visible logo height: 24px visible on phones (the mark's minimum size) and
+   28px on laptops. The margin plus the row gap keeps the clear space of half the mark's width around it. */
 .wm {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-right: 4px;
+  line-height: 0;
   text-decoration: none;
 }
-.wm span {
-  color: var(--main);
+.wm img {
+  display: block;
+  height: 28.8px;
+  width: auto;
+}
+.wm-mark img {
+  height: 24px;
 }
 .tabs {
   height: 48px;
@@ -211,8 +220,8 @@ a {
     position: relative;
     z-index: 5;
   }
-  .lhd .wm {
-    font-size: 22px;
+  .lhd .wm img {
+    height: 33.6px;
   }
   .lhd nav {
     display: flex;

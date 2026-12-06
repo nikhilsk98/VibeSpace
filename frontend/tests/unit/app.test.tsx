@@ -36,7 +36,7 @@ describe("App", () => {
     setServices({ api, auth });
     useSettings.setState({ theme: "light" });
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Pick a mood.");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Swipe. Match. Watch.");
     expect(document.documentElement.dataset.theme).toBe("light");
     await waitFor(() => expect(useAuth.getState().ready).toBe(true));
   });

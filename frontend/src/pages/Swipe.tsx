@@ -234,7 +234,7 @@ export default function Swipe() {
     <Frame>
       <div className="page" style={{ padding: "18px 22px 0", gap: 10 }}>
         <div className="bar">
-          <Wordmark />
+          <Wordmark mark />
           <span style={{ marginLeft: "auto", marginRight: 8 }}>
             <MeterButton percent={percent} onClick={() => setMeterOpen(true)} />
           </span>

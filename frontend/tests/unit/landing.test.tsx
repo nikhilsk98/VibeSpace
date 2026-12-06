@@ -12,7 +12,7 @@ import { media } from "./setup";
 describe("Landing", () => {
   it("shows the headline, the guest-mode note, Find my movie and the poster wall", async () => {
     const { api } = renderAt(<Landing />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Pick a mood.We'll pick the movie.");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Swipe. Match. Watch.");
     expect(screen.getByRole("link", { name: "Find my movie" })).toHaveAttribute("href", "/mood");
     expect(screen.getByText(/Starts in/)).toHaveTextContent(
       "Starts in guest mode. Sign in anytime to save your matches.",

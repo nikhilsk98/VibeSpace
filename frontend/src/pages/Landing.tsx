@@ -21,13 +21,11 @@ export default function Landing() {
           <Who />
         </div>
         <div
-          className="mt-auto lap:mt-0"
-          style={laptop ? { padding: "110px 60px", maxWidth: 560 } : undefined}
+          className="mt-auto lap:mb-auto"
+          style={laptop ? { padding: "40px 60px", maxWidth: 560 } : undefined}
         >
           <h1 className="h" style={{ fontSize: laptop ? 48 : 31 }}>
-            Pick a mood.
-            <br />
-            We&apos;ll pick the movie.
+            Swipe. Match. Watch.
           </h1>
           <p style={{ margin: laptop ? "14px 0 28px" : "10px 0 20px", fontSize: laptop ? 16 : 13.5 }}>
             Swipe through trailers matched to how you want to feel.

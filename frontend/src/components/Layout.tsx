@@ -2,12 +2,19 @@
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/store/auth";
+import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 
-export function Wordmark({ to = "/" }: { to?: string }) {
+/** The VibeSpace logo (design/logo): the horizontal lockup, or just the mark where space is tight (`mark`).
+ *  The on-light files are used in light mode; the files themselves are never recolored. */
+export function Wordmark({ to = "/", mark = false }: { to?: string; mark?: boolean }) {
+  const tone = useSettings((s) => s.theme) === "light" ? "on-light" : "on-dark";
+  const src = mark
+    ? `/assets/logo/vibespace-mark-color-${tone}.svg`
+    : `/assets/logo/vibespace-lockup-horizontal-${tone}.svg`;
   return (
-    <Link to={to} className="wm" aria-label="VibeSpace home">
-      Vibe<span>Space</span>
+    <Link to={to} className={mark ? "wm wm-mark" : "wm"} aria-label="VibeSpace home">
+      <img src={src} alt="" />
     </Link>
   );
 }
