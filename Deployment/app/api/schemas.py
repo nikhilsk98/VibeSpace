@@ -184,12 +184,22 @@ class WhyOut(BaseModel):
     basis: Literal["Based on your mood and swipes", "Based on your mood"]
 
 
+class MeterComponentsOut(BaseModel):
+    """Points behind the meter: fit (likes x their match %), consistency (up to 15), lead (up to 20)."""
+
+    fit: float
+    consistency: float
+    lead: float
+
+
 class MeterOut(BaseModel):
-    """Match meter: likes x4 + super likes x8 (cap 100); ready at 75."""
+    """Match meter (contract D2): fit + consistency + lead, capped at 100; ready at 75."""
 
     percent: int = Field(ge=0, le=100)
     ready: bool
-    lead: float
+    lead: float = Field(description="deprecated: top deck score minus the next three (kept for v2 clients)")
+    reason: str = Field(description="one sentence for the meter sheet")
+    components: MeterComponentsOut
 
 
 class RecommendationsOut(BaseModel):
@@ -208,6 +218,7 @@ class MatchOut(BaseModel):
     availability_text: str
     runners_up: list[CardOut]
     meter_percent: int
+    meter: MeterOut
 
 
 class CastFullOut(BaseModel):

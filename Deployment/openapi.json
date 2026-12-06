@@ -5009,6 +5009,9 @@
           "meter_percent": {
             "type": "integer",
             "title": "Meter Percent"
+          },
+          "meter": {
+            "$ref": "#/components/schemas/MeterOut"
           }
         },
         "type": "object",
@@ -5018,7 +5021,8 @@
           "why",
           "availability_text",
           "runners_up",
-          "meter_percent"
+          "meter_percent",
+          "meter"
         ],
         "title": "MatchOut",
         "description": "Tonight's match."
@@ -5373,6 +5377,30 @@
         "title": "MemberOut",
         "description": "A room member as other members see them."
       },
+      "MeterComponentsOut": {
+        "properties": {
+          "fit": {
+            "type": "number",
+            "title": "Fit"
+          },
+          "consistency": {
+            "type": "number",
+            "title": "Consistency"
+          },
+          "lead": {
+            "type": "number",
+            "title": "Lead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fit",
+          "consistency",
+          "lead"
+        ],
+        "title": "MeterComponentsOut",
+        "description": "Points behind the meter: fit (likes x their match %), consistency (up to 15), lead (up to 20)."
+      },
       "MeterOut": {
         "properties": {
           "percent": {
@@ -5387,17 +5415,28 @@
           },
           "lead": {
             "type": "number",
-            "title": "Lead"
+            "title": "Lead",
+            "description": "deprecated: top deck score minus the next three (kept for v2 clients)"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "one sentence for the meter sheet"
+          },
+          "components": {
+            "$ref": "#/components/schemas/MeterComponentsOut"
           }
         },
         "type": "object",
         "required": [
           "percent",
           "ready",
-          "lead"
+          "lead",
+          "reason",
+          "components"
         ],
         "title": "MeterOut",
-        "description": "Match meter: likes x4 + super likes x8 (cap 100); ready at 75."
+        "description": "Match meter (contract D2): fit + consistency + lead, capped at 100; ready at 75."
       },
       "MoodInfo": {
         "properties": {

@@ -343,19 +343,48 @@ class AppService:
         ctx = await self.context(req, user, req.count)
         picked = await self.deck(ctx, req.count, set(req.queued))
         cards = [self.card(ctx, m, s) for m, s in picked]
-        meter = scoring.meter(len(ctx.session.liked), len(ctx.session.superliked), [s for _, s in picked])
-        return {"cards": cards, "meter": meter}
+        return {"cards": cards, "meter": self.meter(ctx, [s for _, s in picked])}
+
+    # ------------------------------------------------------------------ match and meter
+    def match_candidates(self, ctx: Context) -> dict[int, float]:
+        """Movies the match may reveal, scored (super likes win close calls)."""
+        bonus = self.settings.superlike_bonus
+        out: dict[int, float] = {}
+        for movie_id, kind in ctx.session.match_candidates(self.settings.match_pool):
+            if ctx.catalog.row(movie_id) is None:
+                continue
+            out[movie_id] = self.match_score(ctx, movie_id) + (bonus if kind == "superliked" else 0.0)
+        return out
+
+    def meter(self, ctx: Context, deck_scores: list[float] | None = None) -> dict[str, Any]:
+        """The match meter (contract D2) for this session."""
+        session, s = ctx.session, self.settings.meter
+        if s.formula == "counter":
+            return scoring.counter_meter(len(session.liked), len(session.superliked), deck_scores or ())
+        likes = [(m, "superliked") for m in session.superliked]
+        likes += [(m, "liked") for m in session.liked if m not in session.superliked]
+        likes = [(m, k) for m, k in likes if (r := ctx.catalog.row(m)) is not None and ctx.catalog.has_dna[r]]
+        pct = self.settings.calibration.percent
+        rows = [r for m, _ in likes if (r := ctx.catalog.row(m)) is not None]
+        dna = ctx.catalog.dna[rows] if rows else np.zeros((0, len(self.dimensions)))
+        ranked = sorted(self.match_candidates(ctx).items(), key=lambda kv: -kv[1])
+        top_title = None
+        if ranked:
+            top_title = str(ctx.catalog.record(ctx.catalog.row(ranked[0][0]))["title"])  # type: ignore[arg-type]
+        return scoring.smart_meter(
+            [(pct(self.match_score(ctx, m)), k) for m, k in likes],
+            dna,
+            [sc for _, sc in ranked],
+            s,
+            top_title,
+            deck_scores or (),
+        )
 
     # ------------------------------------------------------------------ match
     async def match(self, st: SessionState, user: UserRecord | None) -> dict[str, Any]:
         """``POST /api/match``: the liked movie that best fits the session (super likes win close calls)."""
         ctx = await self.context(st, user)
-        bonus = self.settings.superlike_bonus
-        candidates: dict[int, float] = {}
-        for movie_id, kind in ctx.session.match_candidates(self.settings.match_pool):
-            if ctx.catalog.row(movie_id) is None:
-                continue
-            candidates[movie_id] = self.match_score(ctx, movie_id) + (bonus if kind == "superliked" else 0.0)
+        candidates = self.match_candidates(ctx)
         ranked = sorted(candidates.items(), key=lambda kv: -kv[1])
         need = 1 + self.settings.runners_up
         if len(ranked) < need:  # too few likes yet: fill from fresh candidates only
@@ -370,7 +399,7 @@ class AppService:
         movie = self.card(ctx, top_id, top_score)
         runners = [self.card(ctx, m) for m, _ in ranked[1:need]]
         why = self.why(ctx, top_id)
-        meter = scoring.meter(len(ctx.session.liked), len(ctx.session.superliked))
+        meter = self.meter(ctx)
         return {
             "movie": movie,
             "match_percent": movie["match_percent"],
@@ -378,6 +407,7 @@ class AppService:
             "availability_text": availability_text(movie["providers"]),
             "runners_up": runners,
             "meter_percent": meter["percent"],
+            "meter": meter,
         }
 
     # ------------------------------------------------------------------ details

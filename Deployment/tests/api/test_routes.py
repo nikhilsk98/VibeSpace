@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -84,7 +85,8 @@ def test_attribution_and_health(client: TestClient) -> None:
 def test_deck_cards_have_the_card_fields(client: TestClient) -> None:
     body = deck(client, count=8)
     cards = body["cards"]
-    assert len(cards) == 8 and body["meter"] == {"percent": 0, "ready": False, "lead": body["meter"]["lead"]}
+    assert len(cards) == 8 and body["meter"]["percent"] == 0 and body["meter"]["ready"] is False
+    assert body["meter"]["components"] == {"fit": 0.0, "consistency": 0.0, "lead": 0.0} and body["meter"]["reason"]
     for card in cards:
         assert card["trailer"] is not None and card["trailer"]["playable"] is True  # tier 1: playable only
         assert card["poster_url"].startswith("https://image.tmdb.org/t/p/w342/")
@@ -123,7 +125,8 @@ def test_services_boost_puts_the_users_service_first(client: TestClient) -> None
     assert on_netflix[0]["availability_summary"].startswith("Netflix ✓")
 
 
-def test_meter_counts_likes_and_super_likes(client: TestClient) -> None:
+def test_counter_meter_counts_likes_and_super_likes(client: TestClient) -> None:
+    client.app.state.api.settings.meter = replace(client.app.state.api.settings.meter, formula="counter")  # type: ignore[attr-defined]
     ids = [c["id"] for c in deck(client, count=12)["cards"]]
     meter = deck(client, liked=ids[:5], superliked=ids[5:7])["meter"]
     assert meter["percent"] == 5 * 4 + 2 * 8 and meter["ready"] is False
@@ -198,7 +201,10 @@ def test_match_picks_a_liked_movie_and_super_likes_win(client: TestClient) -> No
     ids = [c["id"] for c in deck(client, count=10)["cards"]]
     body = client.post("/api/match", json=session(liked=ids[:4], superliked=[ids[4]])).json()
     assert body["movie"]["id"] in ids[:5] and len(body["runners_up"]) == 3
-    assert body["match_percent"] == body["movie"]["match_percent"] and body["meter_percent"] == 24
+    assert (
+        body["match_percent"] == body["movie"]["match_percent"]
+        and body["meter_percent"] == body["meter"]["percent"] > 0
+    )
     assert body["why"]["basis"] == "Based on your mood and swipes" and body["why"]["text"].endswith(".")
     assert body["availability_text"].startswith(("On ", "Rent it on", "Not streaming"))
 

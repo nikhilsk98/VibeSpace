@@ -15,7 +15,8 @@ same session, so the match %, the vibe tags and the "why" are always the same.
   session (2-3 per card).
 - **Why.** Templates only: the top vibes the movie shares with the session target, keywords it shares with the
   movies liked or super-liked tonight, and the liked titles most similar to it.
-- **Match meter.** likes x4 + super likes x8, capped at 100; ready at 75.
+- **Match meter** (contract D2): fit (each like's match %) + consistency (liked DNA clusters) + lead (a clear
+  winner), ready at 75; ``meter.formula: counter`` keeps the v2 likes x4 + super likes x8.
 """
 
 from __future__ import annotations
@@ -121,9 +122,13 @@ class MatchCalibration:
 
     def percent(self, score: float) -> int:
         """0-100, monotonic in ``score``."""
+        return int(round(self.exact(score)))
+
+    def exact(self, score: float) -> float:
+        """The match % before rounding (the meter's lead compares close candidates)."""
         span = max(self.hi - self.lo, 1e-9)
         x = min(max((float(score) - self.lo) / span, 0.0), 1.0)
-        return int(round(100.0 * x**self.gamma))
+        return 100.0 * x**self.gamma
 
 
 @dataclass
@@ -324,12 +329,100 @@ def why_text(
     return f"{head}: right for {article} {mood_text} night."
 
 
-def meter(n_liked: int, n_superliked: int, scores: Sequence[float] = ()) -> dict[str, Any]:
-    """Match meter: likes x4 + super likes x8 (cap 100), ready at 75; ``lead`` = top score minus runners-up."""
+@dataclass(frozen=True)
+class MeterSettings:
+    """Match meter (contract D2): ``smart`` = fit + consistency + lead; ``counter`` = v2's likes x4 + super likes x8."""
+
+    formula: str = "smart"
+    ready_at: int = 75
+    fit_per_like: float = 4.0  # each like adds fit_per_like x (its match % / fit_ref_percent)
+    fit_ref_percent: float = 80.0
+    superlike_factor: float = 2.0
+    consistency_max: float = 15.0  # liked Movie DNA clusters (mean absolute deviation from the centroid)
+    spread_full: float = 0.08  # spread at or below this earns the full consistency (tight sessions about 0.06)
+    spread_zero: float = 0.20  # spread at or above this earns none (random likes about 0.22)
+    consistency_full_at: int = 4  # likes needed before consistency counts fully (ramps from 2)
+    lead_max: float = 20.0  # top candidate's match score vs the mean of the next three
+    lead_span: float = 0.006  # a lead of this much match score earns the full lead_max (likes in a consistent
+    # session lead by about 0.005-0.015; the match % saturates at 100, so raw scores are compared)
+
+
+def counter_meter(n_liked: int, n_superliked: int, scores: Sequence[float] = ()) -> dict[str, Any]:
+    """The v2 meter: likes x4 + super likes x8 (cap 100), ready at 75 (``meter.formula: counter``)."""
     percent = min(100, 4 * int(n_liked) + 8 * int(n_superliked))
+    return {
+        "percent": percent,
+        "ready": percent >= 75,
+        "lead": _score_lead(scores),
+        "reason": meter_reason(percent >= 75, int(n_liked) + int(n_superliked), 0.0, 0.0, None),
+        "components": {"fit": percent, "consistency": 0, "lead": 0},
+    }
+
+
+def _score_lead(scores: Sequence[float]) -> float:
+    """Top score minus the mean of the next three (0 with fewer than two)."""
+    if len(scores) < 2:
+        return 0.0
+    rest = [float(s) for s in scores[1:4]]
+    return round(float(scores[0]) - sum(rest) / len(rest), 4)
+
+
+def liked_spread(dna: np.ndarray) -> float:
+    """Mean absolute deviation of liked movies' DNA from their centroid (0 = identical)."""
+    if len(dna) < 2:
+        return 0.0
+    return float(np.abs(dna - dna.mean(axis=0)).mean())
+
+
+def meter_reason(ready: bool, n_likes: int, consistency: float, lead: float, top_title: str | None) -> str:
+    """One sentence for the meter sheet (template, no free text)."""
+    if n_likes == 0:
+        return "Like a few movies and the meter starts to fill."
+    if ready:
+        return f"Ready: your likes agree and {top_title} stands out." if top_title else "Ready to reveal your match."
+    if n_likes >= 3 and consistency < 5:
+        return "Your likes point in different directions; a few more will sharpen the picture."
+    if n_likes >= 4 and lead < 5:
+        return "Close call between your top picks; keep swiping to break the tie."
+    return f"Getting there: {n_likes} {'like fits' if n_likes == 1 else 'likes fit'} tonight's mood."
+
+
+def smart_meter(
+    likes: Sequence[tuple[int, str]],
+    liked_dna: np.ndarray,
+    candidate_scores: Sequence[float],
+    settings: MeterSettings,
+    top_title: str | None = None,
+    scores: Sequence[float] = (),
+) -> dict[str, Any]:
+    """Match meter from how well tonight's likes fit, how consistent they are and how clear the winner is.
+
+    ``likes``: (match %, "liked" | "superliked") per liked movie; ``liked_dna``: their DNA rows;
+    ``candidate_scores``: match candidates' match scores (with the super-like bonus), best first.
+    """
+    s = settings
+    fit = sum(
+        s.fit_per_like * (pct / s.fit_ref_percent) * (s.superlike_factor if kind == "superliked" else 1.0)
+        for pct, kind in likes
+    )
+    n = len(likes)
+    consistency = 0.0
+    if n >= 2:
+        span = max(s.spread_zero - s.spread_full, 1e-9)
+        tight = min(max((s.spread_zero - liked_spread(liked_dna)) / span, 0.0), 1.0)
+        ramp = min(1.0, (n - 1) / max(s.consistency_full_at - 1, 1))
+        consistency = s.consistency_max * tight * ramp
     lead = 0.0
-    if len(scores) >= 2:
-        top = float(scores[0])
-        rest = [float(s) for s in scores[1:4]]
-        lead = round(top - sum(rest) / len(rest), 4)
-    return {"percent": percent, "ready": percent >= 75, "lead": lead}
+    if len(candidate_scores) >= 2:
+        top, rest = candidate_scores[0], list(candidate_scores[1:4])
+        gap = top - sum(rest) / len(rest)
+        lead = s.lead_max * min(max(gap / s.lead_span, 0.0), 1.0) * min(1.0, len(rest) / 3)
+    percent = int(min(100, round(fit + consistency + lead)))
+    ready = percent >= s.ready_at
+    return {
+        "percent": percent,
+        "ready": ready,
+        "lead": _score_lead(scores),
+        "reason": meter_reason(ready, n, consistency, lead, top_title),
+        "components": {"fit": round(fit, 1), "consistency": round(consistency, 1), "lead": round(lead, 1)},
+    }

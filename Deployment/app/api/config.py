@@ -17,7 +17,7 @@ from typing import Any
 
 import yaml
 
-from app.api.scoring import MatchCalibration
+from app.api.scoring import MatchCalibration, MeterSettings
 
 DEPLOYMENT_DIR = Path(__file__).resolve().parents[2]
 
@@ -63,6 +63,7 @@ class ApiSettings:
     calibration: MatchCalibration = field(default_factory=MatchCalibration)
     runners_up: int = 3
     keyword_boost: KeywordBoost = field(default_factory=KeywordBoost)
+    meter: MeterSettings = field(default_factory=MeterSettings)
     match_pool: str = "liked"  # liked | fresh: where the match winner comes from (app/exclusion.py)
     more_like_this: int = 4
     similar_default: int = 8
@@ -97,6 +98,10 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
     deck = raw.get("deck") or {}
     match = raw.get("match") or {}
     kw = raw.get("keyword_boost") or {}
+    meter = raw.get("meter") or {}
+    meter_fields = {k: type(getattr(MeterSettings, k))(v) for k, v in meter.items() if hasattr(MeterSettings, k)}
+    if env.get("METER_FORMULA"):  # smart | counter
+        meter_fields["formula"] = env["METER_FORMULA"]
     kw_file = env.get("COMPLEXITY_KEYWORDS_FILE") or kw.get("keywords_file")
     details = raw.get("details") or {}
     limits = raw.get("rate_limits") or {}
@@ -120,6 +125,7 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
         ),
         runners_up=int(match.get("runners_up", 3)),
         match_pool=str(match.get("pool", "liked")),
+        meter=MeterSettings(**meter_fields),
         keyword_boost=KeywordBoost(
             moods={str(k): float(v) for k, v in (kw.get("moods") or {}).items()},
             feelings={str(k): float(v) for k, v in (kw.get("feelings") or {}).items()},

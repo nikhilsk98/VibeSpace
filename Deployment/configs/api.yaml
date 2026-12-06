@@ -54,3 +54,16 @@ keyword_boost:
     mind_blown: {complexity: 0.3, suspense: 1.3, darkness: 1.2, realism: 1.2, emotional_intensity: 1.2}
     thoughtful: {complexity: 0.4, realism: 1.3, emotional_intensity: 1.2, darkness: 1.1}
   candidate_factor: 12   # a wider pool for keyword moods, so the boost has mind-bending films to lift
+meter:
+  # contract D2: percent = fit + consistency + lead (cap 100), ready at 75; formula: counter = v2 likes x4 + super x8
+  formula: smart
+  ready_at: 75
+  fit_per_like: 4.0         # each like adds 4 x (its match % / 80); super likes x2
+  fit_ref_percent: 80.0
+  superlike_factor: 2.0
+  consistency_max: 15.0     # liked DNA spread (mean |x - centroid|): <= 0.08 full, >= 0.20 none (random likes ~0.22)
+  spread_full: 0.08
+  spread_zero: 0.20
+  consistency_full_at: 4
+  lead_max: 20.0            # top candidate's match score minus the mean of the next three: 0.006 = full
+  lead_span: 0.006          # (consistent sessions lead by ~0.005-0.015; raw scores, since match % caps at 100)
