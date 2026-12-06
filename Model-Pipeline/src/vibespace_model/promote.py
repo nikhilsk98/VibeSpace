@@ -258,11 +258,20 @@ def evaluate_against_champion(
     candidate = evaluate_bundle_dir(cfg, prep, candidate_dir, "candidate", baseline)
     champion_meta = registry.get_champion()
     champion = None
+    missing = None
+    if champion_meta and registry.locate(champion_meta["version"]) is None:
+        # the pointer names a version no store holds any more: promote as if there were no champion
+        missing = champion_meta["version"]
+        LOGGER.warning("Champion %s is not in the registry; treating it as no champion", missing)
+        champion_meta = None
     if champion_meta:
         root = registry.pull(champion_meta["version"], workdir / "champion")
         champion = evaluate_bundle_dir(cfg, prep, root, f"champion {champion_meta['version']}", baseline)
     tolerance = float(cfg.registry.get("promotion_tolerance", 0.002))
     decision = decide(candidate, champion, champion_meta["version"] if champion_meta else None, tolerance)
+    if missing:
+        note = f"current champion {missing} not found in the registry: treated as no champion"
+        decision.reasons.insert(0, note)
     return decision, candidate, champion, champion_meta
 
 

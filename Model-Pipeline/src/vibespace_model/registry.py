@@ -42,6 +42,7 @@ CHAMPION_KEY = "champion.json"
 HISTORY_KEY = "champion_history.jsonl"
 VERSIONS_PREFIX = "versions/"
 CHAMPIONS_PREFIX = "champions/"
+BACKUP_PREFIX = "champions/bundles/"  # full bundle copy of every champion in the bucket
 CHECKSUMS_MEMBER = "checksums.sha256"
 DEFAULT_CHAMPION_PACKAGE = "movie-dna-champions"
 
@@ -535,17 +536,82 @@ class ReadOnlyBackend(Backend):
 class ModelRegistry:
     """Versioned bundles, version metadata, champion pointer and champion history."""
 
-    def __init__(self, backend: Backend, champion_package: str = DEFAULT_CHAMPION_PACKAGE) -> None:
+    def __init__(
+        self, backend: Backend, champion_package: str = DEFAULT_CHAMPION_PACKAGE, bucket_backup: bool = True
+    ) -> None:
         self.backend = backend
         self.champion_package = champion_package
+        # protect() also copies the full bundle to ``champions/bundles/<version>/`` in the bucket, so a
+        # champion survives even if its Artifact Registry versions are deleted
+        self.bucket_backup = bucket_backup
 
     def locate(self, version: str) -> str | None:
-        """Package holding ``version``: the regular package first, then the protected champion store."""
+        """Where ``version`` is: the regular package, then the protected package, then the bucket backup."""
         if self.backend.bundle_exists(version):
             return "regular"
         if self.backend.bundle_exists(version, self.champion_package):
             return "protected"
+        if self.has_backup(version):
+            return "backup"
         return None
+
+    # bucket backup ------------------------------------------------------------
+    def _backup_key(self, version: str, name: str) -> str:
+        return f"{BACKUP_PREFIX}{version}/{name}"
+
+    def has_backup(self, version: str) -> bool:
+        """True when the bucket holds the full archive and checksum of ``version``."""
+        if not self.bucket_backup:
+            return False
+        keys = set(self.backend.list_keys(f"{BACKUP_PREFIX}{version}/"))
+        names = (f"{version}.tar.gz", f"{version}.tar.gz.sha256")
+        return {self._backup_key(version, name) for name in names} <= keys
+
+    def backup(self, version: str, files: list[Path]) -> None:
+        """Copy the archive and checksum of ``version`` to the bucket (no-op when backups are off)."""
+        if not self.bucket_backup:
+            return
+        for file in files:
+            self.backend.upload_file(self._backup_key(version, file.name), file)
+        LOGGER.info("Backed up champion %s to %s", version, BACKUP_PREFIX)
+
+    def backfill_backups(self) -> dict[str, str]:
+        """Copy every past champion that has no bucket backup yet (TEST entries skipped)."""
+        outcome: dict[str, str] = {}
+        for entry in self.history():
+            version = entry["version"]
+            if version in outcome:
+                continue
+            if is_test_entry(entry):
+                outcome[version] = "skipped (TEST entry)"
+            elif self.has_backup(version):
+                outcome[version] = "already backed up"
+            elif self.locate(version) is None:
+                outcome[version] = "missing (no copy left)"
+            else:
+                with tempfile.TemporaryDirectory() as tmp:
+                    files = self._download(version, Path(tmp))
+                    verify_archive(*files)
+                    self.backup(version, list(files))
+                outcome[version] = "copied"
+        return outcome
+
+    def _download(self, version: str, dest: Path) -> tuple[Path, Path]:
+        """Archive and checksum of ``version`` from wherever it is (see :meth:`locate`)."""
+        where = self.locate(version)
+        if where is None:
+            raise RegistryError(f"version {version} not found in {self.backend.description}")
+        names = (f"{version}.tar.gz", f"{version}.tar.gz.sha256")
+        if where == "backup":
+            files = [self.backend.download_file(self._backup_key(version, n), dest / n) for n in names]
+        else:
+            package = self.champion_package if where == "protected" else None
+            files = self.backend.download_bundle(version, dest, package)
+        archive = next((f for f in files if f.name == names[0]), None)
+        checksum = next((f for f in files if f.name == names[1]), None)
+        if archive is None or checksum is None:
+            raise ChecksumError(f"version {version} is missing its archive or checksum file")
+        return archive, checksum
 
     # versions -----------------------------------------------------------------
     def push(self, bundle: BundleFile, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -564,17 +630,8 @@ class ModelRegistry:
         return meta
 
     def pull(self, version: str, dest: Path) -> Path:
-        """Download, verify and unpack ``version`` into ``dest`` (protected store as fallback)."""
-        where = self.locate(version)
-        if where is None:
-            raise RegistryError(f"version {version} not found in {self.backend.description}")
-        download = dest / "_download"
-        package = self.champion_package if where == "protected" else None
-        files = self.backend.download_bundle(version, download, package)
-        archive = next((f for f in files if f.name == f"{version}.tar.gz"), None)
-        checksum = next((f for f in files if f.name == f"{version}.tar.gz.sha256"), None)
-        if archive is None or checksum is None:
-            raise ChecksumError(f"version {version} is missing its archive or checksum file")
+        """Download, verify and unpack ``version`` into ``dest`` (protected store, then bucket backup)."""
+        archive, checksum = self._download(version, dest / "_download")
         meta = self.version_meta(version)
         if meta and meta.get("sha256") and meta["sha256"] != verify_archive(archive, checksum):
             raise ChecksumError(f"version {version} does not match the SHA-256 recorded in its metadata")
@@ -624,6 +681,7 @@ class ModelRegistry:
             if meta.get("sha256") and meta["sha256"] != digest:
                 raise ChecksumError(f"version {version} does not match the SHA-256 recorded in its metadata")
             self.backend.upload_bundle(version, [archive, checksum], self.champion_package)
+            self.backup(version, [archive, checksum])
         self.backend.write_text(
             f"{CHAMPIONS_PREFIX}{version}.json",
             json.dumps({**meta, "protected_at": utc_now(), "sha256": digest}, indent=2, default=str),
@@ -695,7 +753,10 @@ class ModelRegistry:
         if where is None:
             raise RegistryError(f"cannot make {version} champion: it is not in {self.backend.description}")
         if where == "regular":
-            self.protect(version)  # no-op when it is already protected
+            self.protect(version)  # no-op when it is already protected (also writes the bucket backup)
+        elif not self.has_backup(version) and self.bucket_backup:
+            with tempfile.TemporaryDirectory() as tmp:
+                self.backup(version, list(self._download(version, Path(tmp))))
         previous = self.get_champion()
         champion = {
             "version": version,
