@@ -743,6 +743,55 @@ a {
   box-shadow: none;
   cursor: not-allowed;
 }
+/* mood check: a picked mood takes its own color (unpicked ones stay cobalt) */
+.mood[aria-pressed="true"][data-mood="hyped"] {
+  --mc: #ff8a5b;
+}
+.mood[aria-pressed="true"][data-mood="cozy"] {
+  --mc: #f2b866;
+}
+.mood[aria-pressed="true"][data-mood="inspired"] {
+  --mc: #4fd1a5;
+}
+.mood[aria-pressed="true"][data-mood="scared"] {
+  --mc: #f06a6a;
+}
+.mood[aria-pressed="true"][data-mood="laughing"] {
+  --mc: #f5d45e;
+}
+.mood[aria-pressed="true"][data-mood="mind_blown"] {
+  --mc: #a88bff;
+}
+.mood[aria-pressed="true"][data-mood="in_love"] {
+  --mc: #ff7aae;
+}
+.mood[aria-pressed="true"][data-mood="thoughtful"] {
+  --mc: #6fb6ff;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="hyped"] {
+  --mc: #e0632b;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="cozy"] {
+  --mc: #c0841a;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="inspired"] {
+  --mc: #1c9a72;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="scared"] {
+  --mc: #d24343;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="laughing"] {
+  --mc: #a98a0b;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="mind_blown"] {
+  --mc: #7656dc;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="in_love"] {
+  --mc: #d4437b;
+}
+:root[data-theme="light"] .mood[aria-pressed="true"][data-mood="thoughtful"] {
+  --mc: #2c7ad0;
+}
 .mood[aria-pressed="true"]::after {
   content: "✓" / "";
   position: absolute;

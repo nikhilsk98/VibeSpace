@@ -56,6 +56,7 @@ export default function Mood() {
                 key={m.id}
                 type="button"
                 className="mood"
+                data-mood={m.id}
                 aria-pressed={picked}
                 // still focusable and tappable, so tapping it can say why nothing happened
                 aria-disabled={full && !picked ? true : undefined}
