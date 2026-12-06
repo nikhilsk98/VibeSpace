@@ -78,6 +78,7 @@ def test_replay_order_and_super_like_weight() -> None:
     assert scoring.replay_steps(s) == [(3, "skip"), (1, "like"), (2, "love"), (4, "like"), (5, "skip")]
     assert s.excluded() == {1, 2, 3, 4, 5, 6} and s.swiped
     assert s.positive() == [(2, "superliked"), (1, "liked"), (4, "liked")]
+    assert s.match_candidates() == [(2, "superliked"), (1, "liked")]  # seen films shape taste, never the match
     start = np.full(12, 0.5)
     dna = {1: np.ones(12), 2: np.ones(12)}
     like = scoring.session_vector(start, [(1, "like")], dna.get)

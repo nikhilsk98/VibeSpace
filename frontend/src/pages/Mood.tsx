@@ -4,7 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { Frame, LaptopHeader, Who, Wordmark } from "@/components/Layout";
 import { LAPTOP, useMedia } from "@/hooks/useMedia";
 import { FEELINGS, MOODS, toggleMood } from "@/lib/moods";
+import { useDeck } from "@/store/deck";
 import { useSession } from "@/store/session";
+import { useUi } from "@/store/ui";
 
 export default function Mood() {
   const laptop = useMedia(LAPTOP);
@@ -45,7 +47,14 @@ export default function Mood() {
               type="button"
               className="mood"
               aria-pressed={moods.includes(m.id)}
-              onClick={() => setMoods(toggleMood(moods, m.id))}
+              onClick={() => {
+                const hadSwipes = useSession.getState().swipes.length > 0;
+                setMoods(toggleMood(moods, m.id));
+                if (hadSwipes && useSession.getState().swipes.length === 0) {
+                  useDeck.setState({ cards: [], key: "" });
+                  useUi.getState().showToast("New mood, fresh deck: tonight's swipes start over");
+                }
+              }}
             >
               {m.label}
             </button>

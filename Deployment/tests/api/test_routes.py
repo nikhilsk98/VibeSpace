@@ -203,6 +203,16 @@ def test_match_picks_a_liked_movie_and_super_likes_win(client: TestClient) -> No
     assert body["availability_text"].startswith(("On ", "Rent it on", "Not streaming"))
 
 
+def test_match_never_reveals_a_movie_already_seen(client: TestClient) -> None:
+    ids = [c["id"] for c in deck(client, count=10)["cards"]]
+    seen = [{"id": i, "rating": "loved"} for i in ids[:5]]
+    body = client.post("/api/match", json=session(seen=seen)).json()
+    revealed = {body["movie"]["id"], *(r["id"] for r in body["runners_up"])}
+    assert not revealed & set(ids[:5])
+    body = client.post("/api/match", json=session(liked=ids[5:7], seen=seen)).json()
+    assert body["movie"]["id"] in ids[5:7]
+
+
 def test_match_without_likes_fills_from_the_deck(client: TestClient) -> None:
     body = client.post("/api/match", json=session()).json()
     assert body["movie"]["id"] and len(body["runners_up"]) == 3 and body["why"]["basis"] == "Based on your mood"

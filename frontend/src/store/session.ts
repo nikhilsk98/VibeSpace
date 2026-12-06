@@ -86,7 +86,15 @@ export const useSession = create<SessionStore>()(
   persist(
     (set, get) => ({
       ...freshSession(),
-      setMoods: (moods) => set({ moods, lastActive: Date.now() }),
+      setMoods: (moods) => {
+        const s = get();
+        // A different mood is a new evening: tonight's swipes, seen answers and match belong to the old one.
+        if ((s.swipes.length || s.seen.length) && !sameMoods(s.moods, moods)) {
+          set({ ...freshSession(), moods, feeling: s.feeling, syncedUid: s.syncedUid });
+          return;
+        }
+        set({ moods, lastActive: Date.now() });
+      },
       setFeeling: (feeling) => set({ feeling }),
       setSeed: (card) => set({ seedMovieId: card?.id ?? null, seedTitle: card?.title ?? null }),
       swipe: (card, action, position) =>
@@ -128,6 +136,11 @@ export const useSession = create<SessionStore>()(
     { name: "vibespace-session", version: 1 },
   ),
 );
+
+/** True when both lists hold the same moods, in any order. */
+export function sameMoods(a: readonly MoodId[], b: readonly MoodId[]): boolean {
+  return a.length === b.length && a.every((m) => b.includes(m));
+}
 
 /** Movie ids by action. */
 export function idsOf(swipes: readonly SwipeRecord[], action: Action): number[] {
