@@ -324,7 +324,7 @@ def create_app(
             CORSMiddleware,
             allow_origins=v2_settings.cors_allow_origins,
             allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+            allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Session-ID"],
             expose_headers=EXPOSED_HEADERS,
             allow_credentials=False,
             max_age=600,

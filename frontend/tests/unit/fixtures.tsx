@@ -107,6 +107,17 @@ export function matchResult(id = 1): MatchResponse {
 export function fakeApi(over: Partial<ApiClient> = {}): ApiClient {
   let next = 100;
   const api: ApiClient = {
+    health: vi.fn(async () => ({
+      status: "ok" as const,
+      catalog_size: 10,
+      deck_movies: 10,
+      playable_trailers: 10,
+      details_version: "v-test",
+      mood_mapping: "v1",
+      retriever: ["two_tower"],
+      ranker: "lightgbm",
+      imdb_ratings: false,
+    })),
     config: vi.fn(async () => ({ firebase: null, auth_emulator_host: null })),
     moods: vi.fn(async () => ({ moods: [], feelings: [] })),
     services: vi.fn(async () => ({

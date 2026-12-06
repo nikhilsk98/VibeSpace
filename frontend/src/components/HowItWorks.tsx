@@ -1,11 +1,21 @@
 /** "How VibeSpace works": four steps, the gesture guide, the data credits and "Show the tutorial again". */
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Sheet } from "@/components/Sheet";
+import { aboutLine } from "@/lib/format";
+import { getApi } from "@/services";
 import { useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 
 export function HowItWorks({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const health = useQuery({
+    queryKey: ["api-health"],
+    queryFn: () => getApi().health(),
+    staleTime: 600_000,
+    retry: false,
+  });
+  const about = aboutLine(health.data);
   const tutorialAgain = () => {
     useSettings.getState().setTutorialSeen(false);
     onClose();
@@ -53,6 +63,9 @@ export function HowItWorks({ onClose }: { onClose: () => void }) {
       <p className="credit">
         Movie data and images from TMDB. Streaming availability by JustWatch. IMDb ratings via OMDb. This
         product uses the TMDB API but is not endorsed or certified by TMDB.
+      </p>
+      <p className="credit about" data-testid="about-models">
+        About: {about ?? "Movie DNA mapping v1"}
       </p>
       <button type="button" className="cta" onClick={onClose}>
         Got it

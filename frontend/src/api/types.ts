@@ -6,9 +6,25 @@ export type Card = S["CardOut"];
 export type Trailer = S["TrailerOut"];
 export type Provider = S["ProviderOut"];
 export type Providers = S["ProvidersOut"];
-export type Meter = S["MeterOut"];
+/** The match meter: older APIs send `{ percent, ready, lead }`, newer ones the v2.1 shape (see `lib/meter`). */
+export interface MeterV21 {
+  percent: number;
+  ready: boolean;
+  reason: string;
+  components: { fit: number; consistency: number; lead: number };
+}
+export type Meter = S["MeterOut"] | MeterV21;
+/** Model versions reported by newer APIs in `/api/health` and `/model-info`. */
+export interface ModelVersions {
+  movie_dna?: string | null;
+  two_tower?: string | null;
+  ranker?: string | null;
+  catalog_dna?: string | null;
+  signals?: string | null;
+}
+export type ApiHealth = S["ApiHealthOut"] & { model_versions?: ModelVersions | null };
 export type RecommendationsRequest = S["RecommendationsRequest"];
-export type RecommendationsResponse = S["RecommendationsOut"];
+export type RecommendationsResponse = Omit<S["RecommendationsOut"], "meter"> & { meter: Meter };
 export type SessionState = S["SessionState"];
 export type OptionalSessionState = S["OptionalSessionState"];
 export type MatchResponse = S["MatchOut"];

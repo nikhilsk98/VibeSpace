@@ -1,4 +1,4 @@
-import type { Card, Provider } from "@/api/types";
+import type { ApiHealth, Card, Provider } from "@/api/types";
 
 /** 118 -> "1h 58m", 120 -> "2h", 45 -> "45m". */
 export function runtimeText(minutes: number | null | undefined): string | null {
@@ -82,4 +82,34 @@ export function genreLabel(genre: string): string {
     .split(/\s+/)
     .map((w) => GENRE_WORDS[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
+}
+
+const MODEL_LABELS = [
+  ["movie_dna", "Movie DNA"],
+  ["two_tower", "two-tower"],
+  ["ranker", "ranker"],
+  ["catalog_dna", "catalog DNA"],
+  ["signals", "signals"],
+] as const;
+
+/**
+ * The "About" line in "How VibeSpace works": the model versions from `/api/health` (`model_versions` on newer APIs;
+ * older ones report the mood mapping, the ranker and the details version instead). Null when nothing is known.
+ */
+export function aboutLine(health: ApiHealth | null | undefined): string | null {
+  if (!health) return null;
+  const versions = health.model_versions;
+  const parts: string[] = [];
+  if (versions) {
+    for (const [key, label] of MODEL_LABELS) {
+      const v = versions[key];
+      if (v) parts.push(`${label} ${v}`);
+    }
+  }
+  if (!parts.length) {
+    if (health.mood_mapping) parts.push(`Movie DNA mapping ${health.mood_mapping}`);
+    if (health.ranker) parts.push(`ranker ${health.ranker}`);
+    if (health.details_version) parts.push(`catalog ${health.details_version}`);
+  }
+  return parts.length ? parts.join(" · ") : null;
 }
