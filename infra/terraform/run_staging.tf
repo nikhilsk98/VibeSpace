@@ -40,7 +40,7 @@ resource "google_cloud_run_v2_service" "staging" {
       dynamic "env" {
         for_each = merge({
           VIBESPACE_ENV       = "staging"
-          VIBESPACE_V1        = "auto"
+          VIBESPACE_V1        = "lazy" # v1 model loads after /api and /v2 are up (shorter cold starts)
           FIREBASE_PROJECT_ID = var.project_id
           TRACING             = "cloud_trace"
           TRACE_SAMPLE_RATIO  = "0.1"

@@ -36,6 +36,7 @@ export function card(id: number, over: Partial<Card> = {}): Card {
           short_name: "Netflix",
           logo_url: "https://image.tmdb.org/t/p/w92/n.jpg",
           is_user_service: true,
+          tier: "major_subscription",
         },
         {
           id: 1899,
@@ -43,6 +44,7 @@ export function card(id: number, over: Partial<Card> = {}): Card {
           short_name: "Max",
           logo_url: "https://image.tmdb.org/t/p/w92/m.jpg",
           is_user_service: false,
+          tier: "major_subscription",
         },
       ],
       rent: [
@@ -52,6 +54,7 @@ export function card(id: number, over: Partial<Card> = {}): Card {
           short_name: "Apple",
           logo_url: "https://image.tmdb.org/t/p/w92/a.jpg",
           is_user_service: false,
+          tier: "other",
         },
       ],
       buy: [],
@@ -101,6 +104,13 @@ export function matchResult(id = 1): MatchResponse {
     availability_text: "On Netflix ✓ and Max",
     runners_up: [card(21), card(22), card(23)],
     meter_percent: 76,
+    meter: {
+      percent: 76,
+      ready: true,
+      lead: 0,
+      reason: "Ready to reveal your match.",
+      components: { fit: 41, consistency: 15, lead: 20 },
+    },
   };
 }
 
@@ -122,7 +132,13 @@ export function fakeApi(over: Partial<ApiClient> = {}): ApiClient {
     })),
     recommendations: vi.fn(async (body) => ({
       cards: Array.from({ length: body.count ?? 10 }, () => card(next++)),
-      meter: { percent: 0, ready: false, lead: 0 },
+      meter: {
+        percent: 0,
+        ready: false,
+        lead: 0,
+        reason: "Like a few movies and the meter starts to fill.",
+        components: { fit: 0, consistency: 0, lead: 0 },
+      },
     })),
     match: vi.fn(async () => matchResult()),
     movie: vi.fn(async (v) => details(Number(String(v).split("-")[0]))),

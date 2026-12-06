@@ -126,10 +126,11 @@ def test_related_titles_keyword_and_why_templates() -> None:
     )
 
 
-def test_meter() -> None:
-    assert scoring.meter(0, 0) == {"percent": 0, "ready": False, "lead": 0.0}
-    assert scoring.meter(30, 0)["percent"] == 100
-    assert scoring.meter(1, 0, [0.9, 0.8, 0.7])["lead"] == pytest.approx(0.15)
+def test_counter_meter() -> None:
+    assert scoring.counter_meter(0, 0)["percent"] == 0 and scoring.counter_meter(0, 0)["ready"] is False
+    assert scoring.counter_meter(30, 0)["percent"] == 100
+    assert scoring.counter_meter(1, 0, [0.9, 0.8, 0.7])["lead"] == pytest.approx(0.15)
+    assert scoring.counter_meter(5, 2)["components"] == {"fit": 36, "consistency": 0, "lead": 0}
 
 
 # ---------------------------------------------------------------------------- providers

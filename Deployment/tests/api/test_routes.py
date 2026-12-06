@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -78,13 +79,21 @@ def test_attribution_and_health(client: TestClient) -> None:
     assert health.status_code == 200 and body["status"] == "ok"
     assert body["catalog_size"] == 240 and body["deck_movies"] == 238 and body["playable_trailers"] > 100
     assert body["mood_mapping"] == "v1.1" and body["imdb_ratings"] is True
+    assert body["model_versions"] == {
+        "movie_dna": "dna-v3",  # no v1 bundle: the model behind the catalog DNA
+        "two_tower": None,
+        "ranker": "ranker-v2",
+        "catalog_dna": "dna-v3",
+        "signals": "keywords:builtin-v1",
+    }
 
 
 # ---------------------------------------------------------------------------- deck
 def test_deck_cards_have_the_card_fields(client: TestClient) -> None:
     body = deck(client, count=8)
     cards = body["cards"]
-    assert len(cards) == 8 and body["meter"] == {"percent": 0, "ready": False, "lead": body["meter"]["lead"]}
+    assert len(cards) == 8 and body["meter"]["percent"] == 0 and body["meter"]["ready"] is False
+    assert body["meter"]["components"] == {"fit": 0.0, "consistency": 0.0, "lead": 0.0} and body["meter"]["reason"]
     for card in cards:
         assert card["trailer"] is not None and card["trailer"]["playable"] is True  # tier 1: playable only
         assert card["poster_url"].startswith("https://image.tmdb.org/t/p/w342/")
@@ -123,7 +132,8 @@ def test_services_boost_puts_the_users_service_first(client: TestClient) -> None
     assert on_netflix[0]["availability_summary"].startswith("Netflix ✓")
 
 
-def test_meter_counts_likes_and_super_likes(client: TestClient) -> None:
+def test_counter_meter_counts_likes_and_super_likes(client: TestClient) -> None:
+    client.app.state.api.settings.meter = replace(client.app.state.api.settings.meter, formula="counter")  # type: ignore[attr-defined]
     ids = [c["id"] for c in deck(client, count=12)["cards"]]
     meter = deck(client, liked=ids[:5], superliked=ids[5:7])["meter"]
     assert meter["percent"] == 5 * 4 + 2 * 8 and meter["ready"] is False
@@ -198,7 +208,10 @@ def test_match_picks_a_liked_movie_and_super_likes_win(client: TestClient) -> No
     ids = [c["id"] for c in deck(client, count=10)["cards"]]
     body = client.post("/api/match", json=session(liked=ids[:4], superliked=[ids[4]])).json()
     assert body["movie"]["id"] in ids[:5] and len(body["runners_up"]) == 3
-    assert body["match_percent"] == body["movie"]["match_percent"] and body["meter_percent"] == 24
+    assert (
+        body["match_percent"] == body["movie"]["match_percent"]
+        and body["meter_percent"] == body["meter"]["percent"] > 0
+    )
     assert body["why"]["basis"] == "Based on your mood and swipes" and body["why"]["text"].endswith(".")
     assert body["availability_text"].startswith(("On ", "Rent it on", "Not streaming"))
 
@@ -312,13 +325,23 @@ def test_events_are_logged_in_the_monitoring_contract(client: TestClient, log_st
         line = [x for x in logs(log_stream) if x.get("event") == "swipe"][-1]
         assert line["action"] == v2_action and line["ui_action"] == action and line["session_id"] == sid
         assert line["feeling"] == "drained" and line["model_version"] == "dna-v3" and line["signed_in"] is False
+        # guests are anonymous: no user field, no IP; session, moods, movie, match % and model versions are there
+        assert line["guest"] is True and "user" not in line and not {"ip", "client_ip", "remote_addr"} & set(line)
+        assert line["moods"] == ["cozy"] and line["movie_id"] == 2 and line["match_percent"] == 81
+        assert line["model_versions"]["ranker"] == "ranker-v2" and line["model_versions"]["signals"]
     client.post(
         "/api/events",
         headers=ALICE,
         json={"session_id": sid, "moods": ["cozy"], "movie_id": 2, "action": "like", "position": 0},
     )
     line = [x for x in logs(log_stream) if x.get("event") == "swipe"][-1]
-    assert line["signed_in"] is True and "alice" not in str(line).lower() and "simulation" not in line
+    assert (
+        line["signed_in"] is True
+        and line["guest"] is False
+        and line["user"]
+        and "alice" not in str(line).lower()
+        and "simulation" not in line
+    )
     client.post(
         "/api/events",
         headers={"X-VibeSpace-Simulation": "locust"},
@@ -446,7 +469,7 @@ def test_seen_clear_tonight_reset_and_delete(client: TestClient, app_repo: Memor
     assert client.delete("/api/swipes/tonight", headers=ALICE).status_code == 204
     assert not [s for s in app_repo.v2.swipes if s["user_id"] == user.id] and user.id not in app_repo.v2.profiles
     assert client.delete("/api/me/taste", headers=ALICE).status_code == 204
-    assert user.id not in app_repo.seen
+    assert set(app_repo.seen[user.id].values()) == {None}  # ratings forgotten, "seen it" marks kept
     assert client.delete("/api/me", headers=ALICE).status_code == 204
     assert app_repo.v2.by_uid("alice") is None
 

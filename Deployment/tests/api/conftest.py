@@ -74,7 +74,7 @@ def build_service(
     log: Any = None,
 ) -> AppService:
     """AppService on fakes."""
-    providers = ProviderCatalog.load(settings.providers_file)
+    providers = ProviderCatalog.load(settings.providers_file, settings.provider_tiers_file)
     return AppService(
         v2,
         repo,  # type: ignore[arg-type]

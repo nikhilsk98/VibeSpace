@@ -213,7 +213,8 @@ class MemoryAppRepository:
 
     async def excluded_movies(self, user_id: uuid.UUID) -> set[int]:
         swiped = {int(s["movie_id"]) for s in self.v2.swipes if s["user_id"] == user_id}
-        return swiped | set(self.seen.get(user_id, {}))
+        matched = {int(m.movie_id) for m in self.matches.get(user_id, [])}
+        return swiped | set(self.seen.get(user_id, {})) | matched
 
     def _tonight(self, user_id: uuid.UUID, now: datetime | None) -> list[uuid.UUID]:
         since = (now or datetime.now(UTC)) - timedelta(hours=TONIGHT_HOURS)
@@ -240,7 +241,7 @@ class MemoryAppRepository:
 
     async def reset_taste(self, user_id: uuid.UUID) -> None:
         self.v2.profiles.pop(user_id, None)
-        self.seen.pop(user_id, None)
+        self.seen[user_id] = dict.fromkeys(self.seen.get(user_id, {}))  # marks stay (excluded), ratings go
 
 
 @dataclass

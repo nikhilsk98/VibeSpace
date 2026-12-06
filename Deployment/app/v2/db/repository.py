@@ -530,6 +530,15 @@ class SqlRepository:
             "catalog_version": row.catalog_version,
         }
 
+    @staticmethod
+    async def _has_signal_columns(s: AsyncSession) -> bool:
+        """True once ``movies`` has the D1 signal columns (a database not yet migrated to 0003 still works)."""
+        stmt = text(
+            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'movies' "
+            "AND column_name IN ('complexity_kw_score', 'mindbend_flag')"
+        )
+        return int(await s.scalar(stmt) or 0) == 2
+
     async def _supports_iterative_scan(self, s: AsyncSession) -> bool:
         if self.iterative_scan is None:
             version = await s.scalar(text("SELECT extversion FROM pg_extension WHERE extname = 'vector'"))
@@ -591,6 +600,8 @@ class SqlRepository:
             Movie.dna,
         ]
         async with self._sm() as s:
+            if await self._has_signal_columns(s):  # migration 0003 applied (contract D1)
+                cols += [Movie.complexity_kw_score, Movie.mindbend_flag]
             version = await s.scalar(select(CatalogVersion.version).where(CatalogVersion.is_current.is_(True)))
             rows = (await s.execute(select(*cols).order_by(Movie.movie_id))).all()
         frame = pd.DataFrame(rows, columns=[c.key for c in cols])

@@ -66,6 +66,8 @@ def test_upload_writes_latest_and_dated_copies(tmp_path: Path, monkeypatch: pyte
     assert targets == [
         "gs://bucket/feedback/app_ratings.csv",
         "gs://bucket/feedback/daily/2026-12-01/app_ratings.csv",
+        "gs://bucket/feedback/app_ratings_flags.csv",
+        "gs://bucket/feedback/daily/2026-12-01/app_ratings_flags.csv",
         "gs://bucket/feedback/manifest.json",
         "gs://bucket/feedback/daily/2026-12-01/manifest.json",
     ]
@@ -84,3 +86,85 @@ def test_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Ca
     monkeypatch.setattr(ex, "upload", lambda out, when: uploaded.append(out))
     assert ex.main(["--out", str(tmp_path), "--upload"]) == 0
     assert uploaded == [tmp_path] and json.loads(capsys.readouterr().out)["n_swipes"] == 1
+
+
+GUEST_LINES = [
+    {
+        "event": "swipe",
+        "guest": True,
+        "session_id": "s1",
+        "movie_id": 5,
+        "action": "love",
+        "time": "2026-12-01T10:00:00Z",
+    },
+    {
+        "event": "swipe",
+        "guest": True,
+        "session_id": "s1",
+        "movie_id": 6,
+        "action": "skip",
+        "time": "2026-12-01T10:01:00",
+    },
+    {
+        "event": "swipe",
+        "guest": True,
+        "session_id": "s2",
+        "movie_id": 5,
+        "action": "seen",
+        "time": "2026-12-01T10:02:00Z",
+    },
+    {
+        "event": "swipe",
+        "guest": True,
+        "session_id": "s3",
+        "movie_id": 7,
+        "action": "like",
+        "time": "2026-12-01T10:03:00Z",
+        "simulation": "smoke",
+    },
+    {
+        "event": "swipe",
+        "guest": False,
+        "user": "h",
+        "session_id": "s4",
+        "movie_id": 8,
+        "action": "like",
+        "time": "2026-12-01T10:04:00Z",
+    },
+    {"event": "request", "guest": True},
+]
+
+
+def test_guest_swipes_are_anonymous_sessions_with_their_own_id_range(tmp_path: Path) -> None:
+    rows = ex.guest_swipes(GUEST_LINES)
+    assert [(u, m, a) for u, m, a, _ in rows] == [("guest:s1", 5, "love"), ("guest:s1", 6, "skip")]
+    assert ex.guest_user_id("s1") == ex.guest_user_id("s1") != ex.guest_user_id("s2")
+    assert ex.GUEST_USER_OFFSET <= ex.guest_user_id("s1") < 2**31
+    frame = ex.to_ratings([("u1", 1, "like", at(1)), *rows], [])
+    manifest = ex.write(frame, tmp_path, T0, n_swipes=3)
+    assert manifest["n_guest_ratings"] == 2 and manifest["n_guest_sessions"] == 1 and manifest["n_users"] == 2
+    assert (tmp_path / "app_ratings.csv").read_text().splitlines()[0] == "userId,movieId,rating,timestamp"
+    flags = (tmp_path / "app_ratings_flags.csv").read_text().splitlines()
+    assert flags[0] == "userId,movieId,rating,timestamp,guest" and sum(x.endswith(",True") for x in flags) == 2
+
+
+def test_main_adds_guest_swipes_from_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://x/y")
+
+    async def fake_read(url: str) -> tuple[list[Any], list[Any]]:
+        return [("u1", 1, "love", T0)], []
+
+    monkeypatch.setattr(ex, "read", fake_read)
+    events = tmp_path / "guest.jsonl"
+    events.write_text("\n".join(json.dumps(e) for e in GUEST_LINES))
+    assert ex.main(["--out", str(tmp_path / "o"), "--guest-events", str(events)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["n_swipes"] == 3 and out["n_guest_ratings"] == 2
+    import monitoring.recsys_quality as rq
+
+    seen: list[str] = []
+    monkeypatch.setattr(rq, "fetch_events", lambda service, since, limit: seen.append(service) or GUEST_LINES)
+    assert ex.main(["--out", str(tmp_path / "p"), "--guest-days", "30", "--guest-service", "svc"]) == 0
+    assert seen == ["svc"]
