@@ -92,6 +92,6 @@ Rollback by hand: `gcloud run services update-traffic vibespace-api --region us-
 | Item | Needs |
 |---|---|
 | Google sign-in in production | the Google provider needs an OAuth client created by the project owner in the console; email-link sign-in and guest mode work without it |
-| Unused table `catalog_movies` | v2.1 cleanup: back it up to `gs://vibespace-model-registry-nsk/backups/`, then drop it with `Deployment/scripts/drop_catalog_movies.py --confirm`, run by the project owner through the Cloud SQL Auth Proxy. API v2 reads `movies` |
+| Unused table `catalog_movies` (deferred) | left in `vibespace-db` (13,666 rows, from an early Part 5 load); API v2 reads `movies`. Deferred in v2.1. When it is picked up, back it up to `gs://vibespace-model-registry-nsk/backups/`, then run `Deployment/scripts/drop_catalog_movies.py --confirm` through the Cloud SQL Auth Proxy |
 | Team alert address | re-run `bash Deployment/deploy/setup_monitoring.sh --email <team address>`; the alerts still use the original channel until then |
 | Unused scaffold files (audit F16) | remove after the team confirms in the release pull request |
