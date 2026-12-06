@@ -696,6 +696,7 @@ export interface components {
       ranker: string;
       /** Imdb Ratings */
       imdb_ratings: boolean;
+      model_versions: components["schemas"]["ModelVersionsOut"];
     };
     /**
      * AttributionOut
@@ -1280,6 +1281,22 @@ export interface components {
        */
       reason: string;
       components: components["schemas"]["MeterComponentsOut"];
+    };
+    /**
+     * ModelVersionsOut
+     * @description Versions served (None = not served): Movie DNA model, two-tower, ranker, catalog DNA, keyword signals.
+     */
+    ModelVersionsOut: {
+      /** Movie Dna */
+      movie_dna: string | null;
+      /** Two Tower */
+      two_tower: string | null;
+      /** Ranker */
+      ranker: string | null;
+      /** Catalog Dna */
+      catalog_dna: string | null;
+      /** Signals */
+      signals: string | null;
     };
     /**
      * MoodInfo
