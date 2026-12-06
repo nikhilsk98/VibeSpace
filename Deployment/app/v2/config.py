@@ -17,7 +17,9 @@ Environment variables (all optional; the YAML holds the defaults):
 ``TRACING``                    ``off``, ``cloud_trace`` or ``console``; ``TRACE_SAMPLE_RATIO``
 ``VIBESPACE_ENV``              ``dev``, ``test``, ``staging`` or ``production`` (shown by ``/v2/health``)
 ``VIBESPACE_V1``               ``on`` (default: load the v1 model at startup), ``auto`` (only when the champion
-                               bundle is present) or ``off`` (v2 only; v1 routes answer 503)
+                               bundle is present), ``lazy`` (like ``auto``, but loaded in the background after
+                               ``/v2`` and ``/api`` are up: shorter cold starts; v1 routes answer 503 meanwhile)
+                               or ``off`` (v2 only; v1 routes answer 503)
 =============================  =====================================================================
 """
 
@@ -34,7 +36,7 @@ DEPLOYMENT_DIR = Path(__file__).resolve().parents[2]
 RETRIEVERS = ("two_tower", "dna")
 RANKERS = ("lightgbm", "score")
 TRACING_EXPORTERS = ("off", "cloud_trace", "console")
-V1_MODES = ("on", "auto", "off")
+V1_MODES = ("on", "auto", "off", "lazy")
 
 
 class ConfigError(ValueError):

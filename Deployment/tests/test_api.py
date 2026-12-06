@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -148,3 +149,62 @@ def test_fault_injection_fails_after_warmup(services: Services, log_buffer: io.S
     assert codes == [200, 200, 200, 500, 200, 500]
     errors = [line for line in log_lines(log_buffer) if line.get("error", {}).get("type") == "injected_fault"]
     assert len(errors) == 2
+
+
+def test_lazy_v1_serves_first_and_loads_in_the_background(
+    settings,
+    monkeypatch: pytest.MonkeyPatch,
+    log_buffer: io.StringIO,  # noqa: ANN001
+) -> None:
+    """VIBESPACE_V1=lazy: /health is ok at once (v1-loading), v1 routes answer 503 until the model is loaded."""
+    import threading
+
+    from app.v2.config import load_v2_settings
+    from tests.fixtures.factory import FakeEncoder
+
+    gate = threading.Event()
+    real = load_services
+
+    def slow_load(s):  # noqa: ANN001, ANN202
+        gate.wait(10)
+        return real(s)
+
+    monkeypatch.setattr("app.main.load_encoder", lambda _path: FakeEncoder())
+    monkeypatch.setattr("app.main.load_services", slow_load)
+    monkeypatch.setattr("app.main.load_settings", lambda: settings)
+    monkeypatch.setattr("app.main.configure_logging", lambda: None)
+    v2_settings = load_v2_settings({"VIBESPACE_V1": "lazy"})
+    with TestClient(create_app(log=JsonLogger(stream=log_buffer), v2_settings=v2_settings)) as client:
+        assert client.get("/health").json() == {"status": "ok", "model_version": "v1-loading", "catalog_size": 0}
+        assert client.get("/model-info").status_code == 503
+        gate.set()
+        for _ in range(100):
+            if client.get("/health").json()["model_version"] == VERSION:
+                break
+            time.sleep(0.05)
+        assert client.get("/model-info").json()["model_versions"]["movie_dna"] == VERSION
+    startup = [line for line in log_lines(log_buffer) if line.get("event") == "startup"]
+    assert startup and startup[-1]["lazy"] is True
+
+
+def test_lazy_v1_failure_keeps_the_rest_serving(
+    settings,
+    monkeypatch: pytest.MonkeyPatch,
+    log_buffer: io.StringIO,  # noqa: ANN001
+) -> None:
+    from app.v2.config import load_v2_settings
+
+    def broken(_s):  # noqa: ANN001, ANN202
+        raise RuntimeError("bundle unreadable")
+
+    monkeypatch.setattr("app.main.load_services", broken)
+    monkeypatch.setattr("app.main.load_settings", lambda: settings)
+    monkeypatch.setattr("app.main.configure_logging", lambda: None)
+    v2_settings = load_v2_settings({"VIBESPACE_V1": "lazy"})
+    with TestClient(create_app(log=JsonLogger(stream=log_buffer), v2_settings=v2_settings)) as client:
+        for _ in range(100):
+            if client.get("/health").json()["model_version"] == "v1-disabled":
+                break
+            time.sleep(0.05)
+        assert client.get("/health").status_code == 200 and client.get("/model-info").status_code == 503
+    assert any(line.get("event") == "startup_v1_failed" for line in log_lines(log_buffer))

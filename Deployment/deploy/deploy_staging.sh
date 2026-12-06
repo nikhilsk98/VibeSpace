@@ -234,8 +234,10 @@ if [[ -n "${firebase_web}" ]]; then
 else
   echo "    WARNING: no Firebase web config found: sign-in stays off on this revision"
 fi
+# cold starts: startup CPU boost, and the v1 model loads in the background (VIBESPACE_V1=lazy) so /api and /v2
+# serve as soon as they are up (as in infra/terraform/run_staging.tf)
 run gcloud run services update "${SERVICE}" --image "${IMAGE}" ${FIREBASE_ENV[@]+"${FIREBASE_ENV[@]}"} --region "${REGION}" \
-  --project "${PROJECT_ID}" --quiet \
+  --cpu-boost --update-env-vars "VIBESPACE_V1=${STAGING_V1_MODE:-lazy}" --project "${PROJECT_ID}" --quiet \
   || DEPLOYED=0  # a revision that fails its startup probe never gets traffic: the previous one keeps serving
 URL="$(gcloud run services describe "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \
   --format='value(status.url)')"

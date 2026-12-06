@@ -211,3 +211,15 @@ def test_production_concurrency_matches_staging() -> None:
     staged = int(re.search(r"max_instance_request_concurrency = (\d+)", staging).group(1))  # type: ignore[union-attr]
     assert production == staged >= 40
     assert "--min-instances 0 --max-instances 2" in script  # scales to zero: no cost when idle
+
+
+def test_demo_mode_dry_run_and_bad_arguments() -> None:
+    script = str(DEPLOY_DIR / "demo_mode.sh")
+    on = subprocess.run(["bash", script, "on", "--dry-run"], capture_output=True, text=True)
+    assert on.returncode == 0 and "--min-instances 1" in on.stdout and "vibespace-api " in on.stdout
+    off = subprocess.run(
+        ["bash", script, "off", "--service", "vibespace-api-staging", "--dry-run"], capture_output=True, text=True
+    )
+    assert off.returncode == 0 and "vibespace-api-staging" in off.stdout and "--min-instances 0" in off.stdout
+    assert subprocess.run(["bash", script], capture_output=True, text=True).returncode == 2
+    assert subprocess.run(["bash", script, "on", "--nope"], capture_output=True, text=True).returncode == 2

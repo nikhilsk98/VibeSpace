@@ -152,8 +152,8 @@ class FaultInjector:
 
 
 def v1_enabled(settings: Settings, mode: str) -> bool:
-    """Whether to load the v1 model: ``on`` always, ``off`` never, ``auto`` when the champion bundle is present."""
-    if mode == "auto":
+    """Whether to load the v1 model: ``on`` always, ``off`` never, ``auto`` / ``lazy`` when the bundle is present."""
+    if mode in ("auto", "lazy"):
         return (settings.model_dir / "model_card.json").is_file() and (settings.catalog_file).is_file()
     return mode == "on"
 
@@ -206,18 +206,47 @@ def create_app(
         v2_settings.rate_limits_enabled,
     )
 
+    async def load_v1_later(settings_v1: Settings) -> None:
+        """``VIBESPACE_V1=lazy``: load the v1 model in a worker thread while /v2 and /api already serve."""
+        started = time.perf_counter()
+        try:
+            loaded = await asyncio.to_thread(load_services, settings_v1)
+        except Exception as exc:  # noqa: BLE001 - v1 stays unavailable (503); /v2 and /api keep serving
+            app.state.v1_enabled = False
+            app.state.v1_lazy = False
+            log.emit("ERROR", "v1 model failed to load", event="startup_v1_failed", error=f"{exc}"[:300])
+            return
+        app.state.services = loaded
+        app.state.v1_lazy = False
+        if app.state.v2 is not None:
+            app.state.v2.versions["movie_dna"] = loaded.model_version
+        log.emit(
+            "INFO",
+            "startup complete",
+            event="startup",
+            lazy=True,
+            model_version=loaded.model_version,
+            startup_seconds=loaded.startup_seconds,
+            waited_seconds=round(time.perf_counter() - started, 2),
+        )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         started_v2 = False
         api_retry: asyncio.Task[int] | None = None
+        v1_task: asyncio.Task[None] | None = None
         load_v1 = app.state.services is None and app.state.v1_enabled
+        lazy_v1 = load_v1 and v2_settings.v1_mode == "lazy"
+        app.state.v1_lazy = False
         if load_v1 or (app.state.v2 is None and v2_settings.configured):
             configure_logging()
         current_settings: Settings | None = app.state.settings
         if load_v1:
             current_settings = current_settings or load_settings()
             app.state.settings = current_settings
-            if v1_enabled(current_settings, v2_settings.v1_mode):
+            if lazy_v1 and v1_enabled(current_settings, v2_settings.v1_mode):
+                app.state.v1_lazy = True  # loaded below, once /v2 and /api are up
+            elif v1_enabled(current_settings, v2_settings.v1_mode):
                 loaded = load_services(current_settings)
                 app.state.services = loaded
                 log.emit(
@@ -289,9 +318,13 @@ def create_app(
                         error=f"{type(exc).__name__}: {exc}"[:300],
                     )
                     api_retry = asyncio.create_task(keep_starting(api, api_ready, log))
+        if app.state.v1_lazy and app.state.settings is not None:
+            v1_task = asyncio.create_task(load_v1_later(app.state.settings))
         try:
             yield
         finally:
+            if v1_task is not None and not v1_task.done():
+                v1_task.cancel()
             if api_retry is not None:  # pragma: no cover - real clients
                 api_retry.cancel()
             if started_v2 and app.state.v2 is not None:  # pragma: no cover - real clients
@@ -309,6 +342,7 @@ def create_app(
     app.state.settings = settings
     app.state.services = services
     app.state.v1_enabled = True
+    app.state.v1_lazy = False
     app.state.v2_settings = v2_settings
     app.state.v2 = v2_services
     app.state.api = api_service
@@ -455,7 +489,8 @@ def create_app(
         if settings_now is not None and settings_now.fail_health:
             return JSONResponse({"status": "failing (VIBESPACE_FAIL_HEALTH=1)"}, status_code=503)
         v2: V2Services | None = app.state.v2
-        if app.state.v1_enabled and (current is None or not current.ready):
+        lazy = bool(getattr(app.state, "v1_lazy", False))  # v1 still loading in the background: serve the rest
+        if app.state.v1_enabled and (current is None or not current.ready) and not lazy:
             return JSONResponse({"status": "loading"}, status_code=503)
         if v2 is None and v2_settings.configured:
             return JSONResponse({"status": "loading"}, status_code=503)
@@ -468,7 +503,11 @@ def create_app(
                 }
             )
         return JSONResponse(
-            {"status": "ok", "model_version": "v1-disabled", "catalog_size": len(v2.catalog) if v2 else 0}
+            {
+                "status": "ok",
+                "model_version": "v1-loading" if lazy else "v1-disabled",
+                "catalog_size": len(v2.catalog) if v2 else 0,
+            }
         )
 
     @app.get("/model-info")

@@ -739,6 +739,21 @@ on 2026-12-04: billing budget "VibeSpace MLOps budget" $10/month; no Compute Eng
 registry bucket under 1 MB. Cloud SQL is the item that can push the month over the $10 budget. To stop all costs,
 delete the service (`gcloud run services delete vibespace-api --region us-east1`) and the alert policies.
 
+### Demo mode and cold starts (v2.1)
+
+A new instance needs about a minute before it answers (container start and imports about 25 s, the v1 model
+about 15 s, the catalog about 6 s, the card facts about 12 s). Startup CPU boost is on for production and staging
+(`deploy.sh --cpu-boost`, Terraform `startup_cpu_boost`). With `VIBESPACE_V1=lazy` (staging since v2.1;
+production through the next canary) the v1 model loads in a background thread after `/v2` and `/api` are up, so the
+app is not held back by a model it does not use; v1 routes answer 503 until it is loaded and `/health` reports
+`model_version: "v1-loading"` meanwhile. For a live demo keep one instance warm and switch it back afterwards:
+
+```bash
+bash Deployment/deploy/demo_mode.sh on        # min instances 1 on vibespace-api (about $0.10-0.20 per hour)
+bash Deployment/deploy/demo_mode.sh off       # back to 0 after the demo
+bash Deployment/deploy/demo_mode.sh status    # --service vibespace-api-staging for staging; --dry-run prints only
+```
+
 ---
 
 ## Troubleshooting
