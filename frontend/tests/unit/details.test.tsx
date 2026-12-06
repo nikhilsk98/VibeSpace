@@ -224,21 +224,40 @@ describe("Details", () => {
       expect(useUi.getState().toast).toBeNull();
     });
 
-    it("has no swipe actions when the movie is not the deck's top card, or on a phone", async () => {
+    it("has no swipe actions when the movie is not the deck's top card", async () => {
       media.add(LAPTOP);
       useDeck.setState({ cards: [card(3)] });
-      const first = page(fromDeck);
+      page(fromDeck);
       await screen.findByRole("heading", { level: 1 });
       expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
       fireEvent.keyDown(window, { key: "ArrowRight" });
       expect(useSession.getState().swipes).toEqual([]);
-      first.unmount();
+    });
 
-      media.delete(LAPTOP);
-      useDeck.setState({ cards: [card(1)] });
-      page(fromDeck);
+    it("on a phone, the four choices sit in a bar at the bottom; Save stays with the trailer", async () => {
+      const { api } = page(fromDeck);
+      const bar = await screen.findByRole("group", { name: "Swipe this movie" });
+      expect(bar).toHaveClass("dbar");
+      expect(
+        within(bar)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["Pass", "Super like", "Like", "Seen it"]);
+      // Seen it is only in the bar (no second one next to Save)
+      expect(screen.getAllByRole("button", { name: "Seen it" })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "+ Save" })).toBeInTheDocument();
+      fireEvent.click(within(bar).getByRole("button", { name: "Super like" }));
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "superlike" }]);
+      expect(api.event).toHaveBeenCalledWith(expect.objectContaining({ movie_id: 1, action: "superlike" }));
+      expect(useUi.getState().toast).toBe("Super liked Movie 1");
+      expect(await screen.findByText("deck")).toBeInTheDocument();
+    });
+
+    it("on a phone opened from somewhere else: no bar, Save and Seen it as before", async () => {
+      page();
       await screen.findByRole("heading", { level: 1 });
       expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Seen it" })).toBeInTheDocument();
     });
 
     it("has no swipe actions when opened from somewhere else", async () => {

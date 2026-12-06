@@ -376,6 +376,23 @@ function Actions({ movie, laptop, deck }: { movie: MovieDetails; laptop: boolean
       </div>
     );
   }
+  if (deck) {
+    // phone, opened from the deck: Seen it is in the swipe bar at the bottom
+    return (
+      <>
+        {watch}
+        <button
+          type="button"
+          className="ghost2"
+          aria-pressed={isSaved}
+          disabled={saved.pending}
+          onClick={() => saved.toggle(movie.id)}
+        >
+          {isSaved ? "Saved ✓" : "+ Save"}
+        </button>
+      </>
+    );
+  }
   return (
     <>
       {watch}
@@ -575,14 +592,31 @@ function Body({
     );
   }
   return (
-    <div className="dsc">
+    <div className={deck ? "dsc has-dbar" : "dsc"}>
       <Hero movie={movie} onClose={onClose} />
-      <Actions movie={movie} laptop={false} />
+      <Actions movie={movie} laptop={false} deck={deck} />
       {ratings}
       {why}
       {story}
       {more}
       {tail}
+      {deck ? (
+        // phone, opened from the deck: the deck's four choices stay at the bottom while the page scrolls
+        <div className="dbar" role="group" aria-label="Swipe this movie">
+          {DECK_ACTIONS.map((a) => (
+            <button
+              key={a.action}
+              type="button"
+              className="dact"
+              style={{ color: a.color }}
+              onClick={() => deck(a.action)}
+            >
+              <Icon name={a.icon} />
+              {a.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -638,7 +672,7 @@ export default function Details() {
     else navigate("/swipe");
   };
   // laptop, opened from the deck and still its top card: swipe it here, then back to the deck (or on to the match)
-  const deckCard = laptop && fromDeck && movie && top?.id === movie.id ? top : null;
+  const deckCard = fromDeck && movie && top?.id === movie.id ? top : null;
   const onDeck: DeckSwipe | undefined = deckCard
     ? (action) => {
         if (swipe(deckCard, action)) return;
