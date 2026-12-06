@@ -26,28 +26,29 @@
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --main: #6b93ff;
-  --second: #c4b5fd;
-  --bg: #03050c;
-  --text: #a6aab5;
-  --muted: #62656e;
-  --title: #c9cdd6;
+  /* Cobalt, brighter: the same blue family, lifted off pitch-black, with clearer text, borders and glows */
+  --main: #7ba0ff;
+  --second: #cfc3ff;
+  --bg: #070b16;
+  --text: #c3c8d4;
+  --muted: #7c8291;
+  --title: #eef1f7;
   --btntext: #000000;
-  --pass: #e8857a;
-  --seen: #9a9ea8;
-  --line: rgba(107, 147, 255, 0.2);
-  --panel: #070b18;
-  --panel2: #0c1224;
-  --hi: #afc4ff;
-  --sheet: #060a16;
-  --glow: rgba(107, 147, 255, 0.4);
-  --scrim: rgba(3, 5, 12, 0.72);
-  --tint: rgba(107, 147, 255, 0.12);
+  --pass: #f0907f;
+  --seen: #aeb3be;
+  --line: rgba(123, 160, 255, 0.3);
+  --panel: #0d1428;
+  --panel2: #131c36;
+  --hi: #c4d4ff;
+  --sheet: #0c1224;
+  --glow: rgba(123, 160, 255, 0.5);
+  --scrim: rgba(7, 11, 22, 0.72);
+  --tint: rgba(123, 160, 255, 0.16);
   --onmain: #000000;
-  /* the muted text is darker than WCAG asks on the dark panels; small text uses --muted-text */
-  --muted-text: #7d818b;
+  /* small text on the panels (WCAG AA on --panel2 and darker) */
+  --muted-text: #9aa1b0;
   /* small Cobalt text on tinted chips and circles */
-  --ink: #6b93ff;
+  --ink: #8aabff;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -659,11 +660,11 @@ a {
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(3, 5, 12, 0.6) 0%,
-    rgba(3, 5, 12, 0.15) 24%,
-    rgba(3, 5, 12, 0.2) 40%,
-    rgba(3, 5, 12, 0.94) 64%,
-    #03050c 78%
+    rgba(7, 11, 22, 0.6) 0%,
+    rgba(7, 11, 22, 0.15) 24%,
+    rgba(7, 11, 22, 0.2) 40%,
+    rgba(7, 11, 22, 0.94) 64%,
+    #070b16 78%
   );
   pointer-events: none;
 }
