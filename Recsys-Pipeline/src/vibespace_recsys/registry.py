@@ -10,10 +10,11 @@ Layout (contract C3):
   protected champion copies) and, for the two-tower champion, ``<version>/movie_vectors.npy`` +
   ``<version>/movie_ids.parquet``.
 
-Why a bucket copy: the repository's cleanup policy keeps only ``movie-dna*`` packages, so ``two-tower``
-and ``ranker`` versions older than one day would be deleted. ``pull`` and ``rollback`` fall back to the bucket
-copy, which the bucket's versioning protects. (A Keep rule for the recsys packages is a follow-up for the
-platform owner.)
+Champion copies: a promoted version is also uploaded to the Artifact Registry package
+``<package>-champions`` (kept forever by the repository's cleanup policy) and its full bundle stays in
+the bucket under ``bundles/<package>-champions/``. Reads try the registry package, then the protected
+package, then the bucket copies, so a champion is never lost when a registry version is deleted.
+Promotion treats a champion that no store holds as "no champion" (see :func:`push_and_promote`).
 """
 
 from __future__ import annotations
@@ -150,16 +151,28 @@ class RecsysBackend(Backend):
     def upload_bundle(self, version: str, files: list[Path], package: str | None = None) -> None:
         if package in (None, self.package):
             self.inner.upload_bundle(version, files, self.package)
+        elif package == self.champion_package:
+            # protected registry copy (kept by the cleanup policy); the bucket copy below is the backstop
+            try:
+                self.inner.upload_bundle(version, files, self.champion_package)
+            except RegistryError as exc:
+                LOGGER.warning("Protected registry copy of %s failed (%s); bucket copy only", version, exc)
         for file in files:
             self.mirror.put(file, self._bundle_key(version, file.name, package))
 
     def download_bundle(self, version: str, dest: Path, package: str | None = None) -> list[Path]:
-        if package in (None, self.package):
+        registry_package = self.package if package in (None, self.package) else package
+        if registry_package in (self.package, self.champion_package):
             try:
-                return self.inner.download_bundle(version, dest, self.package)
+                files = self.inner.download_bundle(version, dest, registry_package)
+                if files:
+                    return files
             except RegistryError as exc:
                 LOGGER.warning(
-                    "Artifact Registry download of %s failed (%s); using the bucket copy", version, exc
+                    "Artifact Registry download of %s (%s) failed (%s); using the bucket copy",
+                    version,
+                    registry_package,
+                    exc,
                 )
         dest.mkdir(parents=True, exist_ok=True)
         files = []
@@ -179,7 +192,10 @@ class RecsysBackend(Backend):
             self.mirror.delete(self._bundle_key(version, name, package))
 
     def bundle_exists(self, version: str, package: str | None = None) -> bool:
-        if package in (None, self.package) and self.inner.bundle_exists(version, self.package):
+        registry_package = self.package if package in (None, self.package) else package
+        if registry_package in (self.package, self.champion_package) and self.inner.bundle_exists(
+            version, registry_package
+        ):
             return True
         return self.mirror.exists(self._bundle_key(version, f"{version}.tar.gz", package))
 
@@ -221,7 +237,8 @@ def build_registry(
         )
         inner, mirror = gcp, GcsMirror(gcp)
     backend = RecsysBackend(inner, mirror, settings["prefix"], settings["package"])
-    return ModelRegistry(backend, champion_package=backend.champion_package)
+    # the protected package already keeps a full copy in the bucket (bundles/<package>-champions/)
+    return ModelRegistry(backend, champion_package=backend.champion_package, bucket_backup=False)
 
 
 def mirror_of(registry: ModelRegistry) -> RecsysBackend:
@@ -298,10 +315,18 @@ def push_and_promote(
 ) -> dict[str, Any]:
     """Push the bundle, apply the promotion rule, set the champion when it passes."""
     champion = registry.get_champion()
+    missing = None
+    if champion is not None and registry.locate(champion["version"]) is None:
+        # the pointer names a version no store holds any more: promote as if there were no champion
+        missing = champion["version"]
+        LOGGER.warning("Champion %s is not in the registry; treating it as no champion", missing)
+        champion = None
     champ_meta = registry.version_meta(champion["version"]) if champion else None
     if champ_meta is not None and champion is not None:
         champ_meta = {**champ_meta, "gate_metric_value": champion.get("gate_metric_value")}
     decision = decide(card, champ_meta, metric, tolerance)
+    if missing and decision["promote"]:
+        decision["reason"] = f"current champion {missing} not found in the registry: treated as no champion"
     gate_value = float(card["metrics"][metric])
     meta = registry.push(
         bundle,
