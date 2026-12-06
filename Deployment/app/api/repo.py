@@ -360,11 +360,12 @@ class SqlAppRepository:
             return [(int(m), r) for m, r in (await s.execute(stmt)).all()]
 
     async def excluded_movies(self, user_id: uuid.UUID) -> set[int]:
-        """Movies the user has already swiped or rated in any session (never recommended again)."""
+        """Movies the user swiped, rated as seen or was matched with in any session (never suggested again)."""
         async with self._sm() as s:
             swiped = (await s.scalars(select(Swipe.movie_id).where(Swipe.user_id == user_id))).all()
             seen = (await s.scalars(select(SeenRating.movie_id).where(SeenRating.user_id == user_id))).all()
-        return {int(m) for m in swiped} | {int(m) for m in seen}
+            matched = (await s.scalars(select(Match.movie_id).where(Match.user_id == user_id))).all()
+        return {int(m) for m in [*swiped, *seen, *matched]}
 
     async def tonight_session(self, user_id: uuid.UUID, now: datetime | None = None) -> uuid.UUID | None:
         """The user's app session of tonight (started in the last 12 hours), if any."""
@@ -409,7 +410,7 @@ class SqlAppRepository:
         return removed
 
     async def reset_taste(self, user_id: uuid.UUID) -> None:
-        """Forget the long-term profile and the seen answers (swipe history stays for exclusion)."""
+        """Forget the long-term profile and the seen ratings; swipes and "seen it" marks stay, so they stay excluded."""
         async with self._sm() as s, s.begin():
             await s.execute(delete(Profile).where(Profile.user_id == user_id))
-            await s.execute(delete(SeenRating).where(SeenRating.user_id == user_id))
+            await s.execute(update(SeenRating).where(SeenRating.user_id == user_id).values(rating=None))

@@ -10,6 +10,8 @@
 #   --image-tag TAG               image tag (default <champion version>-<git sha>)
 #   --skip-build                  deploy an existing image (with --image-tag, or the default tag when it exists)
 #   --skip-catalog                do not run the catalog loader (it is a no-op when the content is unchanged)
+#   --skip-migrations             do not run alembic (staging shares vibespace-db with production: use this when the
+#                                 schema must not change yet; the API works on a database one migration behind)
 #   --dry-run                     print the plan; nothing is pulled, built, migrated, loaded or deployed
 #
 # Steps: 1 prerequisites -> 2 image (champion bundle + DVC data -> staged context -> Cloud Build or buildx ->
@@ -46,6 +48,7 @@ BUILDER="cloudbuild"
 DRY_RUN=0
 SKIP_BUILD=0
 SKIP_CATALOG=0
+SKIP_MIGRATIONS=0
 IMAGE_TAG=""
 
 usage() { sed -n '2,22p' "$0"; }
@@ -55,6 +58,7 @@ while [[ $# -gt 0 ]]; do
     --image-tag) IMAGE_TAG="$2"; shift 2 ;;
     --skip-build) SKIP_BUILD=1; shift ;;
     --skip-catalog) SKIP_CATALOG=1; shift ;;
+    --skip-migrations) SKIP_MIGRATIONS=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -187,7 +191,9 @@ fi
 
 # ------------------------------------------------------------------ 4. migrations
 step "4/8 Database migrations (alembic upgrade head)"
-if (( DRY_RUN )); then
+if (( SKIP_MIGRATIONS )); then
+  echo "    skipped (--skip-migrations)"
+elif (( DRY_RUN )); then
   printf '    [dry-run] DATABASE_URL=<secret %s via proxy> %s -m alembic upgrade head\n' "${DB_SECRET}" "${PYTHON}"
 else
   (cd "${SERVING_DIR}" && DATABASE_URL="${DB_URL}" "${PYTHON}" -m alembic upgrade head)
@@ -227,15 +233,17 @@ DB_URL=""
 step "6/8 New revision of ${SERVICE} (image only)"
 DEPLOYED=1
 # the public Firebase web config for GET /api/config (as deploy.sh does); without it the app runs guest-only
-FIREBASE_ENV=()
+# cold starts: the v1 model loads in the background (VIBESPACE_V1=lazy) so /api and /v2 serve as soon as they are
+# up (as in infra/terraform/run_staging.tf); one --update-env-vars flag carries every variable
+ENV_VARS="VIBESPACE_V1=${STAGING_V1_MODE:-lazy}"
 firebase_web="$(PROJECT_ID="${PROJECT_ID}" bash "${DEPLOY_DIR}/firebase_web.sh")"
 if [[ -n "${firebase_web}" ]]; then
-  FIREBASE_ENV=(--update-env-vars "${firebase_web}")
+  ENV_VARS="${ENV_VARS},${firebase_web}"
 else
   echo "    WARNING: no Firebase web config found: sign-in stays off on this revision"
 fi
-run gcloud run services update "${SERVICE}" --image "${IMAGE}" ${FIREBASE_ENV[@]+"${FIREBASE_ENV[@]}"} --region "${REGION}" \
-  --project "${PROJECT_ID}" --quiet \
+run gcloud run services update "${SERVICE}" --image "${IMAGE}" --update-env-vars "${ENV_VARS}" --cpu-boost \
+  --region "${REGION}" --project "${PROJECT_ID}" --quiet \
   || DEPLOYED=0  # a revision that fails its startup probe never gets traffic: the previous one keeps serving
 URL="$(gcloud run services describe "${SERVICE}" --region "${REGION}" --project "${PROJECT_ID}" \
   --format='value(status.url)')"

@@ -62,6 +62,11 @@ class SessionState(_Request):
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
     seed_movie_id: MovieId | None = None
+    exclude: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="ids from earlier evenings never to suggest again (seen, passed, liked, past matches)",
+    )
 
     @field_validator("moods")
     @classmethod
@@ -87,6 +92,11 @@ class OptionalSessionState(_Request):
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
     seed_movie_id: MovieId | None = None
+    exclude: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="ids from earlier evenings never to suggest again (seen, passed, liked, past matches)",
+    )
 
     @field_validator("moods")
     @classmethod
@@ -111,6 +121,9 @@ class ProviderOut(BaseModel):
     short_name: str
     logo_url: str
     is_user_service: bool
+    tier: str = Field(
+        default="other", description="major_subscription | other | free_ad_supported | library (contract D1)"
+    )
 
 
 class ProvidersOut(BaseModel):
@@ -174,12 +187,22 @@ class WhyOut(BaseModel):
     basis: Literal["Based on your mood and swipes", "Based on your mood"]
 
 
+class MeterComponentsOut(BaseModel):
+    """Points behind the meter: fit (likes x their match %), consistency (up to 15), lead (up to 20)."""
+
+    fit: float
+    consistency: float
+    lead: float
+
+
 class MeterOut(BaseModel):
-    """Match meter: likes x4 + super likes x8 (cap 100); ready at 75."""
+    """Match meter (contract D2): fit + consistency + lead, capped at 100; ready at 75."""
 
     percent: int = Field(ge=0, le=100)
     ready: bool
-    lead: float
+    lead: float = Field(description="deprecated: top deck score minus the next three (kept for v2 clients)")
+    reason: str = Field(description="one sentence for the meter sheet")
+    components: MeterComponentsOut
 
 
 class RecommendationsOut(BaseModel):
@@ -198,6 +221,7 @@ class MatchOut(BaseModel):
     availability_text: str
     runners_up: list[CardOut]
     meter_percent: int
+    meter: MeterOut
 
 
 class CastFullOut(BaseModel):
@@ -320,6 +344,16 @@ class ClientConfigOut(BaseModel):
     auth_emulator_host: str | None = None
 
 
+class ModelVersionsOut(BaseModel):
+    """Versions served (None = not served): Movie DNA model, two-tower, ranker, catalog DNA, keyword signals."""
+
+    movie_dna: str | None
+    two_tower: str | None
+    ranker: str | None
+    catalog_dna: str | None
+    signals: str | None
+
+
 class ApiHealthOut(BaseModel):
     """Readiness of the /api layer."""
 
@@ -332,6 +366,7 @@ class ApiHealthOut(BaseModel):
     retriever: list[str]
     ranker: str
     imdb_ratings: bool
+    model_versions: ModelVersionsOut
 
 
 class EventIn(_Request):
