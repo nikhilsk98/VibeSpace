@@ -121,6 +121,9 @@ class ProviderOut(BaseModel):
     short_name: str
     logo_url: str
     is_user_service: bool
+    tier: str = Field(
+        default="other", description="major_subscription | other | free_ad_supported | library (contract D1)"
+    )
 
 
 class ProvidersOut(BaseModel):

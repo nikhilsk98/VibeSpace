@@ -25,7 +25,7 @@ from app.api.config import ApiSettings, DeckTier
 from app.api.details import CardFacts, DetailsStore, slugify
 from app.api.external import OmdbClient, TrailerChecker
 from app.api.moods import MOOD_IDS, AppMoods, AppTarget
-from app.api.providers import ProviderCatalog, availability_summary, availability_text
+from app.api.providers import ProviderCatalog, availability_summary, availability_text, major_ids
 from app.api.repo import AppRepository
 from app.api.schemas import OptionalSessionState, SessionState
 from app.events import user_hash
@@ -111,6 +111,7 @@ class AppService:
         self._tier_cache: dict[tuple[Any, ...], tuple[Catalog, RecommendationPipeline]] = {}
         self._posters: tuple[Any, list[str]] | None = None
         self.keywords = load_keyword_list(settings.keyword_boost.keywords_file)
+        self.majors = major_ids(providers)
         self._kw_cache: dict[int, KeywordSignal] = {}
         self._pending_checks: set[int] = set()
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -350,10 +351,11 @@ class AppService:
             scored = []
             for card, kw in zip(rec.cards, adjust, strict=True):
                 facts = self.details.get(card["movie_id"])
-                on_service = bool(facts and ctx.services and (facts.stream_ids & ctx.services))
-                scored.append(
-                    (card["rank_score"] + (boost if on_service else 0.0) + kw, card["movie_id"], card["match_score"])
-                )
+                if ctx.services:
+                    service_boost = boost if facts and facts.stream_ids & ctx.services else 0.0
+                else:  # no services picked: a small preference for the major subscriptions
+                    service_boost = self.settings.major_boost if facts and facts.stream_ids & self.majors else 0.0
+                scored.append((card["rank_score"] + service_boost + kw, card["movie_id"], card["match_score"]))
             scored.sort(key=lambda t: -t[0])
             for _, movie_id, match in scored[:need]:
                 picked.append((int(movie_id), float(match)))

@@ -50,6 +50,7 @@ class ApiSettings:
 
     mood_mapping_file: Path
     providers_file: Path
+    provider_tiers_file: Path | None = None  # contract D1 provider_tiers.yaml (overrides tiers in providers_us.yaml)
     image_base_url: str = "https://image.tmdb.org/t/p"
     poster_card: str = "w342"
     poster_details: str = "w500"
@@ -59,6 +60,7 @@ class ApiSettings:
     candidate_factor: int = 3
     memory_candidates: int = 400
     services_boost: float = 0.15
+    major_boost: float = 0.04  # no services picked: a small preference for movies on a major subscription
     superlike_bonus: float = 0.03
     calibration: MatchCalibration = field(default_factory=MatchCalibration)
     runners_up: int = 3
@@ -83,6 +85,14 @@ class ApiSettings:
     def image(self, size: str, path: str | None) -> str | None:
         """TMDB image URL of ``path`` at ``size`` (None without a path)."""
         return f"{self.image_base_url}/{size}{path}" if path else None
+
+
+def _provider_tiers_file(env: dict[str, str]) -> Path | None:
+    """``PROVIDER_TIERS_FILE``, else Data-Pipeline/configs/provider_tiers.yaml when it exists (D1), else None."""
+    if env.get("PROVIDER_TIERS_FILE"):
+        return Path(env["PROVIDER_TIERS_FILE"])
+    default = DEPLOYMENT_DIR.parent / "Data-Pipeline" / "configs" / "provider_tiers.yaml"
+    return default if default.is_file() else None
 
 
 def load_api_settings(env: dict[str, str] | None = None, config_file: Path | None = None) -> ApiSettings:
@@ -110,6 +120,7 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
     return ApiSettings(
         mood_mapping_file=base / str(raw.get("mood_mapping", "mood_mapping_ui.yaml")),
         providers_file=base / str(raw.get("providers", "providers_us.yaml")),
+        provider_tiers_file=_provider_tiers_file(env),
         image_base_url=str(images.get("base_url", "https://image.tmdb.org/t/p")).rstrip("/"),
         poster_card=str(images.get("poster_card", "w342")),
         poster_details=str(images.get("poster_details", "w500")),
@@ -119,6 +130,7 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
         candidate_factor=int(deck.get("candidate_factor", 3)),
         memory_candidates=int(deck.get("memory_candidates", 400)),
         services_boost=float(deck.get("services_boost", 0.15)),
+        major_boost=float(deck.get("major_boost", 0.04)),
         superlike_bonus=float(deck.get("superlike_bonus", 0.03)),
         calibration=MatchCalibration(
             float(match.get("lo", 0.70)), float(match.get("hi", 0.97)), float(match.get("gamma", 0.6))

@@ -6295,6 +6295,12 @@
           "is_user_service": {
             "type": "boolean",
             "title": "Is User Service"
+          },
+          "tier": {
+            "type": "string",
+            "title": "Tier",
+            "description": "major_subscription | other | free_ad_supported | library (contract D1)",
+            "default": "other"
           }
         },
         "type": "object",

@@ -18,6 +18,7 @@ deck:
   candidate_factor: 3        # ask the pipeline for count x this, then boost and cut
   memory_candidates: 400     # in-memory DNA neighbours added to the candidates of every tier
   services_boost: 0.15       # added to the ranker's relevance (0-1) when the movie streams on a user service
+  major_boost: 0.04          # no services picked: added when the movie streams on a major subscription (tiers)
   superlike_bonus: 0.03      # match pick: super likes win close calls
 match:
   # match % = 100 * clip((score - lo) / (hi - lo), 0, 1) ** gamma; calibrated by scripts/calibrate_match.py
