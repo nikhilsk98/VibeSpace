@@ -326,7 +326,7 @@ async def test_omdb_batch_job(migrated: str, tmp_path: Path) -> None:
     assert out["picked"] == 20 and out["asked"] == 12 and out["daily_limit_reached"] is True
     assert out["errors"] >= 1 and out["stored"] == out["asked"] - out["errors"]
     cov = out["coverage"]
-    assert cov["answered"] == out["stored"] and cov["with_rating"] <= cov["answered"] < cov["eligible"]
+    assert cov["answered"] == cov["fresh"] == out["stored"] and cov["with_rating"] <= cov["answered"] < cov["eligible"]
     assert cov["missing"] == cov["eligible"] - cov["answered"] and cov["days_to_full"] >= 1
     engine = make_engine(migrated, pool_size=1, max_overflow=0)
     app = SqlAppRepository(make_sessionmaker(engine))
@@ -338,6 +338,10 @@ async def test_omdb_batch_job(migrated: str, tmp_path: Path) -> None:
     )
     assert not set(seen) & set(stored) and nxt["stored"] == 0  # cached answers are not asked again
     assert nxt["coverage"]["answered"] == cov["answered"]  # a dry run stores nothing
+    old = await ob.run(  # every answer is older than max_age_days now: still covered, no longer fresh
+        migrated, "k", limit=0, max_age_days=-1, dry_run=True, transport=httpx.MockTransport(omdb), rate=1000
+    )
+    assert old["coverage"]["answered"] == cov["answered"] and old["coverage"]["fresh"] == 0
     await engine.dispose()
     assert ob.main([]) == 2
 

@@ -114,7 +114,9 @@ jobs:
           if cov:
               print(f"\ncoverage: {cov['answered']:,} of {cov['eligible']:,} eligible movies answered"
                     f" ({cov['answered_pct']}%), {cov['with_rating']:,} with an IMDb rating;"
-                    f" {cov['missing']:,} left, about {cov['days_to_full']} days at {cov['daily_budget']} a day")
+                    f" {cov['missing']:,} left, about {cov['days_to_full']} days at {cov['daily_budget']} a day;"
+                    f" {cov['fresh']:,} answered in the last 30 days, full re-ask pass every"
+                    f" {cov['refresh_cycle_days']} days")
           PY
               echo; echo '```json'; cat "${RUNNER_TEMP}/omdb.json"; echo '```'
             else

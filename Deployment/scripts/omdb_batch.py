@@ -9,8 +9,9 @@ reached; network errors are not cached.
 
     DATABASE_URL=... OMDB_API_KEY=... python scripts/omdb_batch.py [--limit N] [--dry-run]
 
-The output also reports ``coverage``: eligible movies (deck movies with an IMDb id), how many have a fresh answer
-and a rating, and ``days_to_full`` at ``--daily-budget`` requests a day (default 900, both runs together).
+The output also reports ``coverage``: eligible movies (deck movies with an IMDb id), how many have an answer, a
+fresh answer and a rating, ``days_to_full`` (until every movie has an answer) and ``refresh_cycle_days`` (one
+full re-ask pass) at ``--daily-budget`` requests a day (default 900, both runs together).
 
 Run daily through ``deploy/with_db.sh`` (Cloud SQL Auth Proxy).
 """
@@ -75,18 +76,28 @@ async def fetch_all(
     return answers, False
 
 
-def coverage_summary(eligible: int, answered: int, with_rating: int, daily_budget: int) -> dict[str, Any]:
-    """Coverage of the eligible movies and the days left to answer the rest at ``daily_budget`` requests a day."""
+def coverage_summary(
+    eligible: int, answered: int, with_rating: int, daily_budget: int, fresh: int | None = None
+) -> dict[str, Any]:
+    """Coverage of the eligible movies and the days left to answer the rest at ``daily_budget`` requests a day.
+
+    ``answered`` counts movies OMDb has answered at least once (rating or "not found"); ``fresh`` those answered
+    within ``--max-age-days``. Missing movies are asked first, so ``days_to_full`` is the time until every movie
+    has an answer; after that the runs re-ask the oldest answers, one full pass every ``refresh_cycle_days``.
+    """
     missing = max(eligible - answered, 0)
+    per_day = daily_budget if daily_budget > 0 else None
     return {
         "eligible": eligible,
         "answered": answered,
+        "fresh": answered if fresh is None else fresh,
         "with_rating": with_rating,
         "missing": missing,
         "answered_pct": round(100 * answered / eligible, 1) if eligible else 100.0,
         "rating_pct": round(100 * with_rating / eligible, 1) if eligible else 0.0,
         "daily_budget": daily_budget,
-        "days_to_full": math.ceil(missing / daily_budget) if daily_budget > 0 else None,
+        "days_to_full": math.ceil(missing / per_day) if per_day else None,
+        "refresh_cycle_days": math.ceil(eligible / per_day) if per_day else None,
     }
 
 
@@ -148,12 +159,13 @@ async def run(
                         },
                     )
                 )
-        fresh = OmdbRating.fetched_at >= stale
+        answered = func.count(func.distinct(OmdbRating.imdb_id))
         cov_stmt = (
             select(
                 func.count(func.distinct(MovieDetails.imdb_id)),
-                func.count(func.distinct(OmdbRating.imdb_id)).filter(fresh),
-                func.count(func.distinct(OmdbRating.imdb_id)).filter(fresh, OmdbRating.imdb_rating.is_not(None)),
+                answered,
+                answered.filter(OmdbRating.imdb_rating.is_not(None)),
+                answered.filter(OmdbRating.fetched_at >= stale),
             )
             .select_from(MovieDetails)
             .join(Movie, Movie.movie_id == MovieDetails.movie_id)
@@ -161,7 +173,7 @@ async def run(
             .where(*eligible)
         )
         async with sm() as s:
-            n_eligible, n_answered, n_rated = (await s.execute(cov_stmt)).one()
+            n_eligible, n_answered, n_rated, n_fresh = (await s.execute(cov_stmt)).one()
         return {
             "picked": len(ids),
             "asked": len(answers),
@@ -170,7 +182,7 @@ async def run(
             "errors": sum(1 for a in answers.values() if a.status == "error"),
             "daily_limit_reached": limited,
             "status": "dry run" if dry_run else "ok",
-            "coverage": coverage_summary(int(n_eligible), int(n_answered), int(n_rated), daily_budget),
+            "coverage": coverage_summary(int(n_eligible), int(n_answered), int(n_rated), daily_budget, int(n_fresh)),
         }
     finally:
         await engine.dispose()

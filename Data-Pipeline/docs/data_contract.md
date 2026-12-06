@@ -324,9 +324,11 @@ unchanged; prefer the details table for playback.
 IMDb ratings are not in the DVC data. They live in the Cloud SQL table `omdb_ratings` (`imdb_id`,
 `imdb_rating`, `imdb_votes`, `status` `ok` | `not_found`, `fetched_at`), joined to movies on
 `movie_details.imdb_id`. Two daily GitHub Actions runs fill it (`refresh-providers.yml` 06:15 UTC and
-`omdb-fill.yml` 18:40 UTC, 450 OMDb lookups each, most popular movies without an answer first, answers older
-than 30 days re-asked); the API fills the rest on the first details request. Each run's summary reports the
-coverage and the days left to full coverage. A missing rating means "not fetched yet", not "no rating".
+`omdb-fill.yml` 18:40 UTC, 450 OMDb lookups each, most popular movies without an answer first, then the
+oldest answers); the API fills the rest on the first details request. At 900 a day, the ~60,800 eligible movies
+(IMDb id, poster, not adult) take about 68 days to fill once, and after that each rating is refreshed about
+every 68 days. Each run's summary reports the coverage and the days left. A missing rating means "not fetched
+yet", not "no rating".
 
 ### 6.6 Loading (Parts B and C)
 

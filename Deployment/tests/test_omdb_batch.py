@@ -15,12 +15,20 @@ WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 
 
 def test_coverage_summary():
-    cov = ob.coverage_summary(eligible=10_000, answered=2_500, with_rating=2_300, daily_budget=950)
-    assert cov["missing"] == 7_500 and cov["days_to_full"] == 8  # ceil(7500 / 950)
-    assert cov["answered_pct"] == 25.0 and cov["rating_pct"] == 23.0
-    empty = ob.coverage_summary(0, 0, 0, 950)
-    assert empty["answered_pct"] == 100.0 and empty["days_to_full"] == 0
-    assert ob.coverage_summary(5, 9, 1, 0)["missing"] == 0 and ob.coverage_summary(5, 1, 1, 0)["days_to_full"] is None
+    cov = ob.coverage_summary(eligible=10_000, answered=2_500, with_rating=2_300, daily_budget=900, fresh=2_000)
+    assert cov["missing"] == 7_500 and cov["days_to_full"] == 9  # ceil(7500 / 900)
+    assert cov["refresh_cycle_days"] == 12  # ceil(10000 / 900): one re-ask pass over every movie
+    assert cov["answered_pct"] == 25.0 and cov["rating_pct"] == 23.0 and cov["fresh"] == 2_000
+    empty = ob.coverage_summary(0, 0, 0, 900)
+    assert empty["answered_pct"] == 100.0 and empty["days_to_full"] == 0 and empty["fresh"] == 0
+    assert ob.coverage_summary(5, 9, 1, 0)["missing"] == 0
+    assert ob.coverage_summary(5, 1, 1, 0)["days_to_full"] is None
+
+
+def test_answers_older_than_max_age_still_count_as_coverage():
+    """Regression: 900 a day can keep at most ~27,000 answers under 30 days old, so coverage counts every answer."""
+    cov = ob.coverage_summary(eligible=60_786, answered=60_786, with_rating=55_000, daily_budget=900, fresh=27_000)
+    assert cov["missing"] == 0 and cov["days_to_full"] == 0 and cov["refresh_cycle_days"] == 68
 
 
 def _limits(name: str) -> list[int]:
