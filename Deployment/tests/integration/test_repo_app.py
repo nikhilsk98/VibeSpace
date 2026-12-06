@@ -201,6 +201,28 @@ async def test_tonight_clear_and_reset(repos: tuple[SqlAppRepository, SqlReposit
     assert await app.get_settings(user.id) is None
 
 
+async def test_matches_stay_newest_first_when_the_app_clock_is_ahead(
+    repos: tuple[SqlAppRepository, SqlRepository], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: an updated match was stamped with the app's clock, a new one with the database's. With the app an
+    hour ahead, re-revealing tonight's match made it look newer than a match revealed after it."""
+    import app.api.repo as repo_module
+
+    class Ahead(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            return datetime.now(tz) + timedelta(hours=1)
+
+    monkeypatch.setattr(repo_module, "datetime", Ahead)
+    app, v2 = repos
+    user = await v2.upsert_user(f"it-{uuid.uuid4().hex[:8]}", None)
+    first = await app.add_match(user.id, 7, ["cozy"], None, 88)
+    again = await app.add_match(user.id, 7, ["cozy"], None, 95)
+    assert again.id == first.id
+    await app.add_match(user.id, 9, ["cozy"], None, 70)
+    assert [(x.movie_id, x.match_percent) for x in await app.list_matches(user.id)] == [(9, 70), (7, 95)]
+
+
 async def test_drop_catalog_movies_script(migrated: str) -> None:
     import asyncpg
 
