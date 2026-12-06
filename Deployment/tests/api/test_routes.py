@@ -229,6 +229,16 @@ def test_why_theme_word_comes_from_the_titles_it_names(
     assert "like the heist stories you liked tonight" in why["text"]
 
 
+def test_earlier_rounds_are_never_dealt_or_matched_again(client: TestClient) -> None:
+    """A new round tonight sends the first round's movies as ``earlier``: excluded everywhere, no effect on taste."""
+    first = [c["id"] for c in deck(client, count=6)["cards"]]
+    again = [c["id"] for c in deck(client, count=6, earlier=first)["cards"]]
+    assert again and not set(again) & set(first)
+    body = client.post("/api/match", json=session(earlier=first)).json()
+    assert body["movie"]["id"] not in first and not {c["id"] for c in body["runners_up"]} & set(first)
+    assert body["why"]["basis"] == "Based on your mood"  # earlier rounds are not this round's swipes
+
+
 def test_match_without_likes_fills_from_the_deck(client: TestClient) -> None:
     body = client.post("/api/match", json=session()).json()
     assert body["movie"]["id"] and len(body["runners_up"]) == 3 and body["why"]["basis"] == "Based on your mood"

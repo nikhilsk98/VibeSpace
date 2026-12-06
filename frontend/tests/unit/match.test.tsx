@@ -5,7 +5,7 @@ import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
 import { shareLink, shareToast } from "@/lib/share";
 import Match from "@/pages/Match";
 import { useAuth } from "@/store/auth";
-import { freshSession, useSession } from "@/store/session";
+import { freshSession, sessionState, useSession } from "@/store/session";
 import { useUi } from "@/store/ui";
 import { at, card, fakeApi, matchResult, renderAt } from "./fixtures";
 import { media } from "./setup";
@@ -24,7 +24,13 @@ function page(api = fakeApi()) {
   return renderAt(
     null,
     "/match",
-    [at("/match", <Match />), at("/swipe", <p>deck</p>), at("/movie/:idSlug", <p>details</p>)],
+    [
+      at("/match", <Match />),
+      at("/swipe", <p>deck</p>),
+      at("/movie/:idSlug", <p>details</p>),
+      at("/mood", <p>mood</p>),
+      at("/", <p>home</p>),
+    ],
     api,
   );
 }
@@ -41,15 +47,69 @@ describe("Match", () => {
     );
     expect(screen.getByText("Hopeful, high-energy and full of heart.")).toBeInTheDocument();
     expect(screen.getByText("Netflix ✓")).toHaveStyle({ fontWeight: "700" });
-    expect(screen.getByRole("link", { name: "Watch full trailer" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Not sure? Watch the full trailer" })).toHaveAttribute(
       "href",
       "https://www.youtube.com/watch?v=yt1",
     );
     expect(api.match).toHaveBeenCalledWith(expect.objectContaining({ moods: ["hyped", "inspired"] }));
     expect(useSession.getState().match).toMatchObject({ moods: ["hyped", "inspired"], likes: 0 });
     expect(api.addMatch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Keep swiping" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(await screen.findByText("deck")).toBeInTheDocument();
+  });
+
+  it("asks if you'll watch it: yes, then a new round with the same mood keeps tonight's match", async () => {
+    const s = useSession.getState();
+    s.swipe(card(1), "like", 0);
+    s.swipe(card(4), "pass", 1);
+    s.swipe(card(3), "seen", 2);
+    const before = s.sessionId;
+    page();
+    await screen.findByRole("img", { name: `${card(1).match_percent}% match` });
+    expect(screen.getByRole("heading", { name: "Will you watch it tonight?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, let's watch it" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Enjoy Movie 1! It's saved in Matches.");
+    expect(screen.getByRole("heading", { name: "What next?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep swiping same mood" }));
+    expect(await screen.findByText("deck")).toBeInTheDocument();
+    const after = useSession.getState();
+    expect(after.swipes.map((r) => r.id)).toEqual([3]); // seen-it answers stay
+    expect(after.earlier).toEqual([1, 4]);
+    expect(after.moods).toEqual(["hyped", "inspired"]);
+    expect(after.match?.result.movie.id).toBe(1);
+    expect(after.sessionId).not.toBe(before);
+    expect(sessionState(after, []).earlier).toEqual([1, 4]);
+  });
+
+  it("not this one: the other two top picks, one can be picked instead; or a different mood", async () => {
+    useSession.getState().swipe(card(1), "like", 0);
+    page();
+    await screen.findByRole("img", { name: `${card(1).match_percent}% match` });
+    fireEvent.click(screen.getByRole("button", { name: "Show me other picks" }));
+    const picks = screen.getByRole("region", { name: "Tonight's other top picks" });
+    expect(
+      within(picks)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([expect.stringContaining("Movie 21"), expect.stringContaining("Movie 22")]);
+    expect(screen.getByRole("heading", { name: "None of these?" })).toBeInTheDocument();
+    fireEvent.click(within(picks).getByRole("button", { name: "Watch this one: Movie 22" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Enjoy Movie 22! It's saved in Matches.");
+    const match = useSession.getState().match?.result;
+    expect(match?.movie.id).toBe(22);
+    expect(match?.runners_up.map((c) => c.id)).toEqual([1, 21, 23]);
+    fireEvent.click(screen.getByRole("button", { name: "Different mood pick again" }));
+    expect(await screen.findByText("mood")).toBeInTheDocument();
+    expect(useSession.getState().moods).toEqual(["hyped", "inspired"]);
+  });
+
+  it("done for tonight ends the round and goes home", async () => {
+    page();
+    await screen.findByRole("img", { name: "92% match" });
+    fireEvent.click(screen.getByRole("button", { name: "Yes, let's watch it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done for tonight end the session" }));
+    expect(await screen.findByText("home")).toBeInTheDocument();
+    expect(useUi.getState().toast).toBe("Enjoy the movie! Tonight's match is in Matches.");
   });
 
   it("highlights where to watch on a phone too, with no Replay the reveal", async () => {
@@ -77,10 +137,11 @@ describe("Match", () => {
     const api = fakeApi();
     vi.mocked(api.match).mockResolvedValue({ ...matchResult(2), movie: card(2) });
     page(api);
-    expect(await screen.findByRole("link", { name: "See the details" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /^Movie 2 .*details$/ })).toHaveAttribute(
       "href",
       "/movie/2-movie-2-2001",
     );
+    expect(screen.queryByRole("link", { name: /Watch the full trailer/ })).toBeNull();
     await waitFor(() =>
       expect(api.addMatch).toHaveBeenCalledWith({
         movie_id: 2,

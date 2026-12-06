@@ -61,6 +61,11 @@ class SessionState(_Request):
     superliked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
+    earlier: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="movies from earlier rounds tonight (before a new round): never shown again, no effect on taste",
+    )
     seed_movie_id: MovieId | None = None
 
     @field_validator("moods")
@@ -70,7 +75,7 @@ class SessionState(_Request):
             raise ValueError("moods must not repeat")
         return value
 
-    @field_validator("services", "liked", "superliked", "passed")
+    @field_validator("services", "liked", "superliked", "passed", "earlier")
     @classmethod
     def _dedupe(cls, value: list[int]) -> list[int]:
         return _unique(value)
@@ -86,6 +91,11 @@ class OptionalSessionState(_Request):
     superliked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
+    earlier: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="movies from earlier rounds tonight (before a new round): never shown again, no effect on taste",
+    )
     seed_movie_id: MovieId | None = None
 
     @field_validator("moods")

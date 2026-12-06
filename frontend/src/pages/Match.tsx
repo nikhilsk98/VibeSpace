@@ -1,16 +1,18 @@
 /**
  * Page 6: "It's a movie match". The mood bubble and the movie bubble slide together, the score counts up below them,
- * then one line on why, where to watch, the full trailer and "Keep swiping". Share sits top right. Where to watch is a
- * highlighted card with the services' logos: going there and pressing play is the next step.
+ * then one line on why and where to watch (a highlighted card with the services' logos). Then "Will you watch it
+ * tonight?": yes, or the other two top picks (one can be picked instead); then what next: keep swiping with the same
+ * mood (a new round), a different mood, or done for tonight. Share sits top right.
  */
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import type { MatchResponse, Provider } from "@/api/types";
+import type { Card, MatchResponse, Provider } from "@/api/types";
 import { AvailabilityLine } from "@/components/AvailabilityLine";
-import { Icon, PlayIcon } from "@/components/Icons";
+import { Icon } from "@/components/Icons";
 import { LaptopHeader, Wordmark } from "@/components/Layout";
+import { MovieRow } from "@/components/MovieRow";
 import { ErrorState, Skeleton } from "@/components/States";
 import { LAPTOP, REDUCED_MOTION, useMedia } from "@/hooks/useMedia";
 import { moviePath } from "@/lib/format";
@@ -107,6 +109,7 @@ export default function Match() {
   const result = fresh?.result ?? query.data ?? null;
   // the % this movie was shown with tonight (the same number on every screen)
   const shown = useShownPercent();
+  const [step, setStep] = useState<"ask" | "yes" | "others">("ask");
   const matchPercent = result ? shown(result.movie.id, result.match_percent) : 0;
 
   // remember a signed-in person's match (once per result)
@@ -233,36 +236,117 @@ export default function Match() {
   }
 
   const trailer = result?.movie.trailer;
-  const buttons = (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        alignItems: "center",
-        width: laptop ? 320 : "100%",
-      }}
-    >
-      {result && trailer ? (
-        <a
-          className="cta"
-          href={youtubeWatchUrl(trailer.youtube_key)}
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          <PlayIcon />
-          Watch full trailer
-        </a>
-      ) : result ? (
-        <Link className="cta" to={moviePath(result.movie)}>
-          See the details
-        </Link>
-      ) : null}
+  // after the match: watch it, or see the other top picks; then what next (a new round, a new mood, or done)
+  const s = useSession.getState;
+  const next = (where: "/swipe" | "/mood" | "/") => {
+    s().newRound();
+    if (where === "/") useUi.getState().showToast("Enjoy the movie! Tonight's match is in Matches.");
+    navigate(where);
+  };
+  const pick = (c: Card) => {
+    const stored = s().match;
+    if (!stored) return;
+    s().setMatch({
+      ...stored,
+      result: {
+        ...stored.result,
+        movie: c,
+        match_percent: shown(c.id, c.match_percent),
+        availability_text: c.availability_summary.charAt(0).toUpperCase() + c.availability_summary.slice(1),
+        runners_up: [stored.result.movie, ...stored.result.runners_up.filter((r) => r.id !== c.id)],
+        why: { ...stored.result.why, text: "Your pick from tonight's top picks.", related_titles: [] },
+      },
+    });
+    setStep("yes");
+  };
+  const whatNext = (title: string) => (
+    <section className="next6" aria-labelledby="next6-title">
+      <h2 id="next6-title">{title}</h2>
+      <div className="opts6">
+        <button type="button" className="ghost2" onClick={() => next("/swipe")}>
+          Keep swiping <small>same mood</small>
+        </button>
+        <button type="button" className="ghost2" onClick={() => next("/mood")}>
+          Different mood <small>pick again</small>
+        </button>
+        <button type="button" className="ghost2" onClick={() => next("/")}>
+          Done for tonight <small>end the session</small>
+        </button>
+      </div>
+    </section>
+  );
+  const others = result?.runners_up.slice(0, 2) ?? [];
+  let buttons: ReactNode = null;
+  if (result && step === "ask") {
+    buttons = (
+      <section className="next6" aria-labelledby="ask6-title">
+        <h2 id="ask6-title">Will you watch it tonight?</h2>
+        <div className="row6">
+          <button type="button" className="cta" onClick={() => setStep("yes")}>
+            Yes, let&apos;s watch it
+          </button>
+          {others.length ? (
+            <button type="button" className="ghost2" onClick={() => setStep("others")}>
+              Show me other picks
+            </button>
+          ) : null}
+        </div>
+        {trailer ? (
+          <a
+            className="link"
+            href={youtubeWatchUrl(trailer.youtube_key)}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            Not sure? Watch the full trailer
+          </a>
+        ) : null}
+      </section>
+    );
+  } else if (result && step === "yes") {
+    buttons = (
+      <>
+        <p className="enjoy6" role="status">
+          Enjoy <b>{result.movie.title}</b>! It&apos;s saved in Matches.
+        </p>
+        {whatNext("What next?")}
+      </>
+    );
+  } else if (result && step === "others") {
+    buttons = (
+      <>
+        <section className="next6" aria-labelledby="others6-title">
+          <h2 id="others6-title">Tonight&apos;s other top picks</h2>
+          <ul className="lst others6">
+            {others.map((c) => (
+              <MovieRow
+                key={c.id}
+                movie={c}
+                percent={shown(c.id, c.match_percent)}
+                action={
+                  <button
+                    type="button"
+                    className="ghost2 rate"
+                    aria-label={`Watch this one: ${c.title}`}
+                    onClick={() => pick(c)}
+                  >
+                    Watch this
+                  </button>
+                }
+              />
+            ))}
+          </ul>
+        </section>
+        {whatNext("None of these?")}
+      </>
+    );
+  } else if (!result) {
+    buttons = (
       <button type="button" className="s5later" onClick={close}>
         Keep swiping
       </button>
-    </div>
-  );
+    );
+  }
 
   if (laptop) {
     return (

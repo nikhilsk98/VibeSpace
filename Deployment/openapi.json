@@ -6105,6 +6105,17 @@
             "maxItems": 1000,
             "title": "Seen"
           },
+          "earlier": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Earlier",
+            "description": "movies from earlier rounds tonight (before a new round): never shown again, no effect on taste"
+          },
           "seed_movie_id": {
             "anyOf": [
               {
@@ -6688,6 +6699,17 @@
             "type": "array",
             "maxItems": 1000,
             "title": "Seen"
+          },
+          "earlier": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Earlier",
+            "description": "movies from earlier rounds tonight (before a new round): never shown again, no effect on taste"
           },
           "seed_movie_id": {
             "anyOf": [
@@ -7456,6 +7478,17 @@
             "type": "array",
             "maxItems": 1000,
             "title": "Seen"
+          },
+          "earlier": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Earlier",
+            "description": "movies from earlier rounds tonight (before a new round): never shown again, no effect on taste"
           },
           "seed_movie_id": {
             "anyOf": [

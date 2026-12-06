@@ -46,6 +46,8 @@ export interface SessionData {
   autoRevealed: boolean;
   syncedUid: string | null;
   lastActive: number;
+  /** movies swiped in earlier rounds tonight (before "keep swiping" after a match): never dealt again */
+  earlier: number[];
 }
 
 export interface SessionStore extends SessionData {
@@ -59,6 +61,9 @@ export interface SessionStore extends SessionData {
   setAutoRevealed(value: boolean): void;
   markSynced(uid: string | null): void;
   clearTonight(): void;
+  /** After a match: a new round with the same mood. The meter and liked list start over, tonight's match and the
+   *  seen-it answers stay, and this round's movies are never dealt again. */
+  newRound(): void;
   expireIfIdle(now?: number): void;
 }
 
@@ -79,6 +84,7 @@ export function freshSession(): SessionData {
     autoRevealed: false,
     syncedUid: null,
     lastActive: Date.now(),
+    earlier: [],
   };
 }
 
@@ -119,6 +125,32 @@ export const useSession = create<SessionStore>()(
       markSynced: (syncedUid) => set({ syncedUid }),
       clearTonight: () =>
         set({ ...freshSession(), moods: get().moods, feeling: get().feeling, syncedUid: get().syncedUid }),
+      newRound: () =>
+        set((s) => {
+          // tonight's match keeps the % it was shown with (the swipes that held them are about to go)
+          const pct = (id: number, live: number) =>
+            s.swipes.find((r) => r.id === id)?.card.match_percent ?? live;
+          const match = s.match && {
+            ...s.match,
+            result: {
+              ...s.match.result,
+              match_percent: pct(s.match.result.movie.id, s.match.result.match_percent),
+              runners_up: s.match.result.runners_up.map((c) => ({
+                ...c,
+                match_percent: pct(c.id, c.match_percent),
+              })),
+            },
+          };
+          const played = s.swipes.filter((r) => r.action !== "seen").map((r) => r.id);
+          return {
+            sessionId: newSessionId(),
+            swipes: s.swipes.filter((r) => r.action === "seen"),
+            earlier: [...new Set([...s.earlier, ...played])],
+            match,
+            autoRevealed: false,
+            lastActive: Date.now(),
+          };
+        }),
       expireIfIdle: (now = Date.now()) => {
         if (get().swipes.length && now - get().lastActive > SESSION_IDLE_MS) {
           set({ ...freshSession(), moods: get().moods, feeling: get().feeling });
@@ -143,7 +175,7 @@ export function meterPercent(swipes: readonly SwipeRecord[]): number {
 
 /** The request body for this session (moods default to the API's neutral mix when none are picked). */
 export function sessionState(
-  data: Pick<SessionData, "moods" | "feeling" | "swipes" | "seen" | "seedMovieId">,
+  data: Pick<SessionData, "moods" | "feeling" | "swipes" | "seen" | "seedMovieId"> & { earlier?: number[] },
   services: readonly number[],
 ): SessionState {
   const state: SessionState = {
@@ -156,5 +188,6 @@ export function sessionState(
   };
   if (data.feeling) state.feeling = data.feeling;
   if (data.seedMovieId) state.seed_movie_id = data.seedMovieId;
+  if (data.earlier?.length) state.earlier = [...data.earlier];
   return state;
 }

@@ -137,6 +137,7 @@ class Session:
     passed: list[int] = field(default_factory=list)
     seen: list[tuple[int, str | None]] = field(default_factory=list)
     seed_movie_id: int | None = None
+    earlier: list[int] = field(default_factory=list)  # earlier rounds tonight: excluded, not replayed
 
     @property
     def swiped(self) -> bool:
@@ -145,7 +146,7 @@ class Session:
 
     def excluded(self) -> set[int]:
         """Movies never to show again in this session."""
-        return {*self.liked, *self.superliked, *self.passed, *(m for m, _ in self.seen)}
+        return {*self.liked, *self.superliked, *self.passed, *(m for m, _ in self.seen), *self.earlier}
 
     def positive(self) -> list[tuple[int, str]]:
         """Liked movies, super likes first: ``(movie_id, "superliked" | "liked")``."""

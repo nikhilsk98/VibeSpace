@@ -2638,6 +2638,75 @@ a {
   line-height: 1.5;
   padding: 0 8px;
 }
+/* after the match: will you watch it, the other top picks, what next */
+.next6 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  align-self: stretch;
+}
+.next6 h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--title);
+  text-align: center;
+}
+.row6 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.row6 > :only-child {
+  grid-column: 1 / -1;
+}
+.row6 .cta,
+.row6 .ghost2 {
+  height: 46px;
+}
+.opts6 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.opts6 .ghost2 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: auto;
+  min-height: 52px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  line-height: 1.15;
+}
+.opts6 small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-text);
+}
+.others6 {
+  width: 100%;
+}
+.enjoy6 {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--text);
+}
+.enjoy6 b {
+  color: var(--title);
+}
+@media (min-width: 900px) {
+  .next6 {
+    align-self: center;
+    width: 460px;
+  }
+}
 /* where to watch, highlighted (the next step after the match) */
 .w6 {
   display: flex;

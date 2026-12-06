@@ -132,6 +132,7 @@ class AppService:
             passed=list(st.passed),
             seen=[(s.id, s.rating) for s in st.seen],
             seed_movie_id=st.seed_movie_id,
+            earlier=list(st.earlier),
         )
 
     async def context(self, st: SessionState | OptionalSessionState, user: UserRecord | None, k: int = 10) -> Context:

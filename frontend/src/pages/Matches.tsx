@@ -52,7 +52,8 @@ function Tonight() {
     return (
       <Empty title="Nothing yet tonight">
         <span>Swipe a few trailers and the movies you like show up here.</span>
-        <Link to="/swipe" className="cta" style={{ width: "auto", padding: "0 22px" }}>
+        {/* through the mood check (last mood still picked): a new night may want a new mood */}
+        <Link to="/mood" className="cta" style={{ width: "auto", padding: "0 22px" }}>
           Start swiping
         </Link>
       </Empty>

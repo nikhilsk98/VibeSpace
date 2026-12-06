@@ -1461,6 +1461,11 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @description movies from earlier rounds tonight (before a new round): never shown again, no effect on taste
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
     };
@@ -1683,6 +1688,11 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @description movies from earlier rounds tonight (before a new round): never shown again, no effect on taste
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
       /**
@@ -1973,6 +1983,11 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @description movies from earlier rounds tonight (before a new round): never shown again, no effect on taste
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
     };

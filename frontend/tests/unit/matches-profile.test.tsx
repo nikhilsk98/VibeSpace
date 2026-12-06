@@ -27,6 +27,8 @@ describe("Matches", () => {
     renderAt(<Matches />, "/matches");
     expect(screen.getByRole("heading", { level: 1, name: "Matches" })).toBeInTheDocument();
     expect(screen.getByText("Nothing yet tonight")).toBeInTheDocument();
+    // through the mood check (the last mood stays picked), not straight to the deck
+    expect(screen.getByRole("link", { name: "Start swiping" })).toHaveAttribute("href", "/mood");
     fireEvent.click(
       within(screen.getByText(/You're in guest mode/).parentElement as HTMLElement).getByRole("button"),
     );
