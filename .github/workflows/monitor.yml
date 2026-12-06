@@ -85,6 +85,23 @@ jobs:
         if: ${{ !env.ACT }}
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
+      - name: Champions are pullable (registry, protected copy, bucket backup)
+        if: ${{ !env.ACT }}
+        run: |
+          set -uo pipefail
+          gcloud config set project vibespace-mlops
+          log="${RUNNER_TEMP}/champion-check.log"
+          status=0
+          python3 scripts/pull_champion.py --dest "${RUNNER_TEMP}/champion-check/model" > "${log}" 2>&1 || status=1
+          python3 scripts/pull_recsys.py --check >> "${log}" 2>&1 || status=1
+          { echo "### Champion availability"; echo '```'; tail -n 20 "${log}"; echo '```'; } >> "${GITHUB_STEP_SUMMARY}"
+          cat "${log}"
+          rm -rf "${RUNNER_TEMP}/champion-check"
+          if [ "${status}" -ne 0 ]; then
+            echo "::error::a champion pointer names a version that no registry package or bucket copy holds"
+          fi
+          exit "${status}"
+
       - name: Model and reference of the serving revision (from its image)
         if: ${{ !env.ACT }}
         run: |

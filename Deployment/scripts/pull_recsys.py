@@ -11,12 +11,25 @@ DNA predicted at build time); a pointer that exists but fails a checksum stops t
 | ranker       | ``recsys/ranker/champion.json``      | package ``ranker``                                           |
 
 Movie vectors: ``recsys/two_tower/<version>/movie_vectors.npy`` and ``movie_ids.parquet`` when not in the bundle.
-Writes ``assets/recsys_manifest.json`` = {pulled_at, source, components: {name: {status, version, path, sha256}}}.
+Writes ``assets/recsys_manifest.json`` = {pulled_at, source, components: {name: {status, version, path, sha256,
+from}}}.
+
+Bundle sources, tried in order (the first that has the champion version wins; the archive is always verified
+against its ``.sha256`` and against the ``sha256`` in the champion pointer):
+
+1. Artifact Registry package ``<package>`` (``two-tower`` / ``ranker``);
+2. Artifact Registry package ``<package>-champions`` (protected champion copies);
+3. bucket ``recsys/<model>/bundles/<package>-champions/<version>/`` (full protected copy);
+4. bucket ``recsys/<model>/bundles/<package>/<version>/`` (full copy of every pushed bundle).
+
+``--check`` pulls everything into a temporary folder and only reports (deploy and monitor run it before they
+rely on the champions); exit 1 when a champion pointer names a version no source can provide.
 
 Usage (from ``Deployment/``)::
 
     python3 scripts/pull_recsys.py                         # from GCP (gcloud)
     python3 scripts/pull_recsys.py --local-registry DIR    # a dry-run registry folder (tests, act)
+    python3 scripts/pull_recsys.py --check                 # every champion is pullable (nothing kept)
 """
 
 from __future__ import annotations
@@ -130,6 +143,36 @@ def pull_catalog(backend: Backend, bucket: str, assets: Path, fetch: Fetch) -> d
     }
 
 
+def fetch_bundle(
+    backend: Backend, bucket: str, name: str, version: str, dest: Path, fetch: Fetch
+) -> tuple[list[Path], str]:
+    """Download ``version`` of bundle ``name`` from the first source that has it; returns (files, source)."""
+    package = BUNDLES[name]["package"]
+    prefix = BUNDLES[name]["pointer"].rsplit("/", 1)[0]  # recsys/two_tower
+    tried: list[str] = []
+    for source, pkg in (("registry", package), ("registry-protected", f"{package}-champions")):
+        try:
+            files = backend.download_bundle(version, dest / source, package=pkg)
+        except RegistryError as exc:
+            tried.append(f"{source}: {exc}")
+            continue
+        if files:
+            return files, source
+        tried.append(f"{source}: empty")
+    for source, pkg in (("bucket-protected", f"{package}-champions"), ("bucket", package)):
+        folder = dest / source
+        try:
+            files = []
+            for filename in (f"{version}.tar.gz", f"{version}.tar.gz.sha256"):
+                fetch(f"gs://{bucket}/{prefix}/bundles/{pkg}/{version}/{filename}", folder / filename)
+                files.append(folder / filename)
+        except PullError as exc:
+            tried.append(f"{source}: {exc}")
+            continue
+        return files, source
+    raise PullError(f"{package} {version} is not in any source ({'; '.join(tried)})")
+
+
 def pull_bundle(backend: Backend, bucket: str, name: str, assets: Path, fetch: Fetch) -> dict[str, Any]:
     """A C3 bundle (two-tower or ranker): download, verify, unpack into ``assets/recsys/<name>``."""
     spec = BUNDLES[name]
@@ -139,7 +182,7 @@ def pull_bundle(backend: Backend, bucket: str, name: str, assets: Path, fetch: F
     version = str(pointer["version"])
     dest = assets / spec["dest"]
     with tempfile.TemporaryDirectory(prefix=f"{name}-") as tmp:
-        files = backend.download_bundle(version, Path(tmp) / "dl", package=spec["package"])
+        files, source = fetch_bundle(backend, bucket, name, version, Path(tmp) / "dl", fetch)
         archives = [f for f in files if f.name.endswith(".tar.gz")]
         sums = [f for f in files if f.name.endswith(".sha256")]
         if len(archives) != 1 or len(sums) != 1:
@@ -149,6 +192,10 @@ def pull_bundle(backend: Backend, bucket: str, name: str, assets: Path, fetch: F
         except ChecksumError as exc:
             raise PullError(f"{spec['package']} {version}: {exc}") from exc
         digest = sha256_file(archives[0])
+        if pointer.get("sha256") and digest != pointer["sha256"]:
+            raise PullError(
+                f"{spec['package']} {version}: archive SHA-256 {digest} does not match the champion pointer"
+            )
         if dest.exists():
             shutil.rmtree(dest)
         shutil.copytree(root, dest)
@@ -156,7 +203,7 @@ def pull_bundle(backend: Backend, bucket: str, name: str, assets: Path, fetch: F
         for filename in VECTOR_FILES:
             if not (dest / filename).is_file():
                 fetch(f"gs://{bucket}/recsys/two_tower/{version}/{filename}", dest / filename)
-    return {"status": "ok", "version": version, "path": spec["dest"], "sha256": digest}
+    return {"status": "ok", "version": version, "path": spec["dest"], "sha256": digest, "from": source}
 
 
 def pull_all(backend: Backend, bucket: str, assets: Path, fetch: Fetch) -> dict[str, Any]:
@@ -180,6 +227,7 @@ def main(argv: list[str] | None = None, fetch: Fetch | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--assets", type=Path, default=DEPLOYMENT_DIR / "assets")
     parser.add_argument("--local-registry", type=Path, default=None)
+    parser.add_argument("--check", action="store_true", help="pull into a temporary folder and only report")
     args = parser.parse_args(argv)
     settings = registry_settings()
     backend: Backend
@@ -191,13 +239,18 @@ def main(argv: list[str] | None = None, fetch: Fetch | None = None) -> int:
             settings["project"], settings["location"], settings["repository"], settings["package"], settings["bucket"]
         )
         fetch = fetch or gcloud_fetch
-    try:
-        manifest = pull_all(backend, settings["bucket"], args.assets, fetch)
-    except (PullError, RegistryError) as exc:
-        print(f"pull_recsys: {exc}", file=sys.stderr)
-        return 1
+    with tempfile.TemporaryDirectory(prefix="recsys-check-") as tmp:
+        assets = Path(tmp) if args.check else args.assets
+        try:
+            manifest = pull_all(backend, settings["bucket"], assets, fetch)
+        except (PullError, RegistryError) as exc:
+            print(f"pull_recsys: {exc}", file=sys.stderr)
+            return 1
     for name, entry in manifest["components"].items():
-        print(f"    {name}: {entry['status']} {entry.get('version') or ''}".rstrip())
+        source = f" (from {entry['from']})" if entry.get("from") else ""
+        print(f"    {name}: {entry['status']} {entry.get('version') or ''}{source}".rstrip())
+    if args.check:
+        print("pull_recsys --check: every champion pointer resolves to a verified artifact")
     return 0
 
 
