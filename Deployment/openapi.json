@@ -3833,6 +3833,9 @@
           "imdb_ratings": {
             "type": "boolean",
             "title": "Imdb Ratings"
+          },
+          "model_versions": {
+            "$ref": "#/components/schemas/ModelVersionsOut"
           }
         },
         "type": "object",
@@ -3845,7 +3848,8 @@
           "mood_mapping",
           "retriever",
           "ranker",
-          "imdb_ratings"
+          "imdb_ratings",
+          "model_versions"
         ],
         "title": "ApiHealthOut",
         "description": "Readiness of the /api layer."
@@ -5437,6 +5441,75 @@
         ],
         "title": "MeterOut",
         "description": "Match meter (contract D2): fit + consistency + lead, capped at 100; ready at 75."
+      },
+      "ModelVersionsOut": {
+        "properties": {
+          "movie_dna": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movie Dna"
+          },
+          "two_tower": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Two Tower"
+          },
+          "ranker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranker"
+          },
+          "catalog_dna": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Dna"
+          },
+          "signals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_dna",
+          "two_tower",
+          "ranker",
+          "catalog_dna",
+          "signals"
+        ],
+        "title": "ModelVersionsOut",
+        "description": "Versions served (None = not served): Movie DNA model, two-tower, ranker, catalog DNA, keyword signals."
       },
       "MoodInfo": {
         "properties": {

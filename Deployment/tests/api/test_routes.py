@@ -79,6 +79,13 @@ def test_attribution_and_health(client: TestClient) -> None:
     assert health.status_code == 200 and body["status"] == "ok"
     assert body["catalog_size"] == 240 and body["deck_movies"] == 238 and body["playable_trailers"] > 100
     assert body["mood_mapping"] == "v1.1" and body["imdb_ratings"] is True
+    assert body["model_versions"] == {
+        "movie_dna": "dna-v3",  # no v1 bundle: the model behind the catalog DNA
+        "two_tower": None,
+        "ranker": "ranker-v2",
+        "catalog_dna": "dna-v3",
+        "signals": "keywords:builtin-v1",
+    }
 
 
 # ---------------------------------------------------------------------------- deck

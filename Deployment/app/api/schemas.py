@@ -344,6 +344,16 @@ class ClientConfigOut(BaseModel):
     auth_emulator_host: str | None = None
 
 
+class ModelVersionsOut(BaseModel):
+    """Versions served (None = not served): Movie DNA model, two-tower, ranker, catalog DNA, keyword signals."""
+
+    movie_dna: str | None
+    two_tower: str | None
+    ranker: str | None
+    catalog_dna: str | None
+    signals: str | None
+
+
 class ApiHealthOut(BaseModel):
     """Readiness of the /api layer."""
 
@@ -356,6 +366,7 @@ class ApiHealthOut(BaseModel):
     retriever: list[str]
     ranker: str
     imdb_ratings: bool
+    model_versions: ModelVersionsOut
 
 
 class EventIn(_Request):

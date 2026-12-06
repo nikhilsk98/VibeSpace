@@ -58,6 +58,7 @@ from app.v2.errors import CODES, ApiError, error_response, is_v2
 from app.v2.ratelimit import make_limiter
 from app.v2.service import V2Services
 from app.v2.tracing import instrument_engine, setup_tracing
+from app.versions import model_versions
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGGER = logging.getLogger("vibespace.api")
@@ -254,6 +255,8 @@ def create_app(
             current_settings = current_settings or app.state.settings or load_settings()
             cs = current_settings
             app.state.v2.versions = resolve(cs.flags, read_manifest(cs.recsys_manifest_file), cs.assets_dir).versions
+            if app.state.services is not None and app.state.services.ready:
+                app.state.v2.versions["movie_dna"] = app.state.services.model_version
 
             def api_ready(api: AppService) -> None:
                 app.state.api = api
@@ -329,6 +332,17 @@ def create_app(
             allow_credentials=False,
             max_age=600,
         )
+
+    def served_versions(movie_dna: str | None = None) -> dict[str, str | None]:
+        """Model versions for /model-info (the /api layer adds the signal source when it is up)."""
+        api: AppService | None = app.state.api
+        if api is not None:
+            return {**api.model_versions(), **({"movie_dna": movie_dna} if movie_dna else {})}
+        current: Services | None = app.state.services
+        base = dict(app.state.v2.versions) if app.state.v2 is not None else {}
+        if current is not None and current.wiring is not None:
+            base = {**current.wiring.versions, **base}
+        return model_versions(base, movie_dna=movie_dna)
 
     def svc() -> Services:
         current: Services | None = app.state.services
@@ -472,6 +486,7 @@ def create_app(
             "startup_seconds": current.startup_seconds,
             "loaded_at": current.loaded_at,
             "recsys": current.wiring.to_dict() if current.wiring else None,
+            "model_versions": served_versions(current.model_version),
         }
 
     @app.get("/moods", response_model=schemas.MoodsResponse)

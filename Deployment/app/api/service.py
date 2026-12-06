@@ -41,6 +41,7 @@ from app.v2.recommend.rankers import ScoreRanker, match_scores
 from app.v2.recommend.retrievers import InMemoryDnaRetriever
 from app.v2.recommend.session_math import query_vector
 from app.v2.service import V2Services
+from app.versions import model_versions
 
 LOGGER = logging.getLogger("vibespace.api")
 UI_TO_V2 = {"like": "like", "superlike": "love", "pass": "skip"}
@@ -610,7 +611,19 @@ class AppService:
             "retriever": self.v2.pipeline.retriever_names,
             "ranker": self.v2.ranker.name,
             "imdb_ratings": bool(self.omdb and self.omdb.enabled),
+            "model_versions": self.model_versions(),
         }
+
+    @property
+    def signals_version(self) -> str:
+        """Where the complexity keyword signal comes from: the catalog's D1 columns or the keyword list."""
+        if np.isfinite(self.v2.catalog.kw_score).any():
+            return f"catalog:{self.v2.catalog.version}"
+        return f"keywords:{self.keywords.version}"
+
+    def model_versions(self) -> dict[str, str | None]:
+        """``{movie_dna, two_tower, ranker, catalog_dna, signals}`` (app/versions.py)."""
+        return model_versions({**self.v2.versions, **self.versions}, signals=self.signals_version)
 
     # ------------------------------------------------------------------ share
     async def share(self, movie_id: int, moods: list[str], match_percent: int, base_url: str) -> dict[str, str]:

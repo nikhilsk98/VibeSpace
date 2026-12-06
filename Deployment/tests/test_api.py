@@ -35,6 +35,9 @@ def test_model_info(client: TestClient) -> None:
     assert info["image_build_time"] == "2026-01-01T00:00:00Z" and info["image_git_commit"] == "abc1234"
     assert info["catalog_size"] == 150 and info["mood_mapping_version"] == "v1"
     assert info["build"]["parity"]["passed"] is True
+    versions = info["model_versions"]
+    assert set(versions) == {"movie_dna", "two_tower", "ranker", "catalog_dna", "signals"}
+    assert versions["movie_dna"] == VERSION
 
 
 def test_moods(client: TestClient) -> None:
