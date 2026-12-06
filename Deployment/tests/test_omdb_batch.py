@@ -91,3 +91,18 @@ def test_main_needs_credentials(monkeypatch, capsys):
     monkeypatch.delenv("OMDB_API_KEY", raising=False)
     assert ob.main(["--limit", "450", "--daily-budget", "900"]) == 2
     assert "must be set" in capsys.readouterr().err
+
+
+def test_main_runs_with_credentials(monkeypatch, capsys):
+    seen: dict = {}
+
+    async def fake_run(url, key, **kwargs):
+        seen.update(url=url, key=key, **kwargs)
+        return {"picked": 0, "coverage": ob.coverage_summary(10, 4, 3, kwargs["daily_budget"])}
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://x")
+    monkeypatch.setenv("OMDB_API_KEY", "k")
+    monkeypatch.setattr(ob, "run", fake_run)
+    assert ob.main(["--limit", "450", "--daily-budget", "900", "--dry-run"]) == 0
+    assert seen["limit"] == 450 and seen["daily_budget"] == 900 and seen["dry_run"] is True
+    assert '"days_to_full": 1' in capsys.readouterr().out
