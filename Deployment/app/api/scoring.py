@@ -154,6 +154,15 @@ class Session:
         out += [(m, "liked") for m, r in self.seen if r == "loved" and m not in self.superliked and m not in self.liked]
         return out
 
+    def match_candidates(self) -> list[tuple[int, str]]:
+        """Movies that may be revealed as the match: liked or super liked, never one already seen.
+
+        A "seen it, loved it" answer still shapes the taste (``positive``) but the viewer has
+        watched that film, so it cannot be tonight's pick.
+        """
+        seen = {m for m, _ in self.seen}
+        return [(m, kind) for m, kind in self.positive() if m not in seen]
+
 
 def replay_steps(session: Session) -> list[tuple[int, str]]:
     """``(movie_id, action)`` in the fixed replay order (actions in the ``/v2`` vocabulary)."""

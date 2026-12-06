@@ -315,7 +315,7 @@ class AppService:
         ctx = await self.context(st, user)
         bonus = self.settings.superlike_bonus
         candidates: dict[int, float] = {}
-        for movie_id, kind in ctx.session.positive():
+        for movie_id, kind in ctx.session.match_candidates():
             if ctx.catalog.row(movie_id) is None:
                 continue
             candidates[movie_id] = self.match_score(ctx, movie_id) + (bonus if kind == "superliked" else 0.0)
