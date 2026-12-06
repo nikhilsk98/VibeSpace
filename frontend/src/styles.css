@@ -958,6 +958,43 @@ a {
 .tstatus:disabled {
   opacity: 0.7;
 }
+/* the trailer chip and its sound button side by side */
+.tctl {
+  position: absolute;
+  top: 48px;
+  left: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.tctl .tstatus {
+  position: static;
+}
+.tsound {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  color: #afc4ff;
+  background: rgba(0, 0, 0, 0.55);
+}
+.tsound svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tsound[aria-pressed="true"] {
+  color: #fff;
+}
 .hint {
   font: inherit;
   font-size: 11px;

@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardTrailer } from "@/components/CardTrailer";
-import { REDUCED_MOTION } from "@/hooks/useMedia";
+import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
 import { START_TIMEOUT_MS, useYouTube } from "@/hooks/useYouTube";
 import { HANDSHAKE_MS } from "@/lib/youtube";
 import { useSettings } from "@/store/settings";
+import { useUi } from "@/store/ui";
 import { card } from "./fixtures";
 import { media } from "./setup";
 
@@ -55,6 +56,7 @@ function fire(p: Fake | undefined, name: keyof Events, data?: number) {
 beforeEach(() => {
   installYT();
   useSettings.setState({ autoplay: true, sound: false });
+  useUi.setState({ cardSound: null });
 });
 afterEach(() => {
   delete window.YT;
@@ -84,6 +86,50 @@ describe("CardTrailer", () => {
     expect(p?.playVideo).toHaveBeenCalledTimes(2);
     fire(p, "onStateChange", 0);
     expect(p?.seekTo).toHaveBeenCalledWith(0, true);
+  });
+
+  it("a sound button unmutes the card trailer and keeps sound on for the next card", async () => {
+    Object.defineProperty(navigator, "userActivation", {
+      value: { hasBeenActive: true },
+      configurable: true,
+    });
+    const { unmount } = render(<CardTrailer card={card(1)} />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    const p = players[0];
+    expect(screen.queryByRole("button", { name: /Turn sound/ })).toBeNull();
+    fire(p, "onReady");
+    fire(p, "onStateChange", 1);
+    expect(p?.unMute).not.toHaveBeenCalled();
+    const on = screen.getByRole("button", { name: "Turn sound on for the Movie 1 trailer" });
+    expect(on).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(on);
+    expect(p?.unMute).toHaveBeenCalled();
+    expect(useUi.getState().cardSound).toBe(true);
+    expect(useSettings.getState().sound).toBe(false);
+    expect(
+      screen.getByRole("button", { name: "Trailer playing, pause the Movie 1 trailer" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    render(<CardTrailer card={card(3)} />);
+    await waitFor(() => expect(players).toHaveLength(2));
+    const next = players[1];
+    fire(next, "onReady");
+    expect(next?.unMute).toHaveBeenCalled();
+    fire(next, "onStateChange", 1);
+    fireEvent.click(screen.getByRole("button", { name: "Turn sound off for the Movie 3 trailer" }));
+    expect(next?.mute).toHaveBeenCalledTimes(2);
+    expect(useUi.getState().cardSound).toBe(false);
+    Reflect.deleteProperty(navigator, "userActivation");
+  });
+
+  it("shows the sound button on laptops as well as phones", async () => {
+    media.add(LAPTOP);
+    render(<CardTrailer card={card(1)} />);
+    await waitFor(() => expect(players).toHaveLength(1));
+    fire(players[0], "onReady");
+    fire(players[0], "onStateChange", 1);
+    expect(screen.getByRole("button", { name: "Turn sound on for the Movie 1 trailer" })).toBeInTheDocument();
   });
 
   it("keeps the poster when the video cannot play", async () => {
