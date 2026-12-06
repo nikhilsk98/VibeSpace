@@ -26,10 +26,10 @@ function MeterButton({ percent, onClick }: { percent: number; onClick: () => voi
       type="button"
       className="meter"
       onClick={onClick}
-      aria-label={`Taste read ${percent}%, open the taste meter`}
+      aria-label={`Match ${percent}%, open the match meter`}
     >
       <MeterRing percent={percent} />
-      Taste read <b>{percent}%</b>
+      Match <b>{percent}%</b>
     </button>
   );
 }
@@ -209,9 +209,9 @@ export default function Swipe() {
               <h2>You liked tonight</h2>
               <LikedList swipes={swipes} />
             </section>
-            <section className="lp" aria-label="Taste read">
+            <section className="lp" aria-label="Match meter">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <h2>Taste read</h2>
+                <h2>Match meter</h2>
                 <b style={{ color: "var(--main)", fontSize: 16 }}>{percent}%</b>
               </div>
               <MeterBar percent={percent} />

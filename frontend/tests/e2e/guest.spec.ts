@@ -77,8 +77,8 @@ test("all four swipe directions by drag, the keyboard, and undo", async ({ page,
   await expect(
     visible(
       page
-        .getByRole("button", { name: "Taste read 12%, open the taste meter" })
-        .or(page.getByRole("region", { name: "Taste read" }).getByText("12%", { exact: true })),
+        .getByRole("button", { name: "Match 12%, open the match meter" })
+        .or(page.getByRole("region", { name: "Match meter" }).getByText("12%", { exact: true })),
     ),
   ).toBeVisible();
 

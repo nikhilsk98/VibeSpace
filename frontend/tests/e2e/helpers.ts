@@ -108,7 +108,7 @@ export async function key(
 
 /** The meter pill opens a sheet with "Reveal my match now" (the laptop panel has the same button). */
 export async function revealMatch(page: Page): Promise<void> {
-  await visible(page.getByRole("button", { name: /^Taste read \d+%, open the taste meter$/ })).click();
+  await visible(page.getByRole("button", { name: /^Match \d+%, open the match meter$/ })).click();
   await page.getByRole("dialog").getByRole("button", { name: "Reveal my match now" }).click();
   await expect(page).toHaveURL(/\/match$/);
 }

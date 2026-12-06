@@ -1,5 +1,5 @@
-/** The taste read: how much the likes so far tell us (4 per like, 8 per super like; the match shows at 75%). It is
- *  progress, not the match score, so it is not called "match". Reveal now or keep swiping. */
+/** "Your match is N% ready" (the match meter: 4 per like, 8 per super like; the match shows at 75%): reveal now or
+ *  keep swiping. */
 import { Sheet } from "@/components/Sheet";
 
 export function MeterBar({ percent }: { percent: number }) {
@@ -7,7 +7,7 @@ export function MeterBar({ percent }: { percent: number }) {
     <div
       className="lmeter"
       role="progressbar"
-      aria-label="Taste read"
+      aria-label="Match meter"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}
@@ -28,14 +28,14 @@ export function MeterSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet label="Taste read" onClose={onClose} className="meter-sheet">
+    <Sheet label="Match meter" onClose={onClose} className="meter-sheet">
       <h2>
-        We&apos;ve read <span style={{ color: "var(--main)" }}>{percent}%</span> of your taste
+        Your match is <span style={{ color: "var(--main)" }}>{percent}%</span> ready
       </h2>
       <MeterBar percent={percent} />
       <p style={{ margin: 0, fontSize: 13 }}>
-        Every like and super like tells us more about your taste. At 75% we reveal your match automatically,
-        but you can see it now or keep swiping as long as you like.
+        Every like and super like helps us find your best movie. At 75% we reveal it automatically, but you
+        can see it now or keep swiping as long as you like.
       </p>
       <button type="button" className="cta" onClick={onReveal}>
         Reveal my match now

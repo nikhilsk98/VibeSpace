@@ -224,7 +224,7 @@ describe("Swipe page", () => {
     expect(api.event).toHaveBeenCalledWith(
       expect.objectContaining({ movie_id: id, action: "like", position: 0 }),
     );
-    expect(screen.getByRole("button", { name: /^Taste read 4%, open the taste meter$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Match 4%, open the match meter$/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Shortlist, 1 movie" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("top-card").dataset.movieId).not.toBe(String(id)));
     fireEvent.click(screen.getByRole("button", { name: "Like" }));
@@ -284,13 +284,11 @@ describe("Swipe page", () => {
   it("the meter sheet reveals now or keeps swiping", async () => {
     page();
     await screen.findByTestId("top-card");
-    fireEvent.click(screen.getByRole("button", { name: /^Taste read 0%, open the taste meter$/ }));
-    expect(screen.getByRole("dialog", { name: "Taste read" })).toHaveTextContent(
-      "We've read 0% of your taste",
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Match 0%, open the match meter$/ }));
+    expect(screen.getByRole("dialog", { name: "Match meter" })).toHaveTextContent("Your match is 0% ready");
     fireEvent.click(screen.getByRole("button", { name: "Keep swiping" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /open the taste meter/ }));
+    fireEvent.click(screen.getByRole("button", { name: /open the match meter/ }));
     fireEvent.click(screen.getByRole("button", { name: "Reveal my match now" }));
     expect(await screen.findByText("match")).toBeInTheDocument();
   });
@@ -345,7 +343,7 @@ describe("Swipe page on a laptop", () => {
     const liked = screen.getByRole("region", { name: "You liked tonight" });
     expect(liked.querySelectorAll("a.it")).toHaveLength(2);
     expect(liked).toHaveTextContent("Super liked");
-    expect(screen.getByRole("progressbar", { name: "Taste read" })).toHaveAttribute("aria-valuenow", "12");
+    expect(screen.getByRole("progressbar", { name: "Match meter" })).toHaveAttribute("aria-valuenow", "12");
     fireEvent.click(reveal);
     expect(await screen.findByText("match")).toBeInTheDocument();
   });
