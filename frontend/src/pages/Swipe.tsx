@@ -117,7 +117,6 @@ export default function Swipe() {
       onUndo={onUndo}
       canUndo={swipes.length > 0}
       media={(c) => <CardTrailer card={c} />}
-      height={laptop ? 600 : undefined}
       empty={<DeckEmpty />}
     />
   );

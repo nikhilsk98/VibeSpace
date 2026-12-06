@@ -1251,6 +1251,11 @@ a {
   min-height: 0;
   overflow-y: auto;
 }
+/* laptop deck: 600px tall, less on shorter screens (768-800px tall laptops) so the buttons and key hints stay in view */
+.lbd .deck {
+  flex: none;
+  height: clamp(420px, calc(100dvh - 215px), 600px);
+}
 .lp {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -2405,6 +2410,23 @@ a {
     font-size: 26px;
   }
 }
+/* shorter laptop screens: smaller reveal (the page sets the box to 320 x 176) */
+@media (min-width: 900px) and (max-height: 899.98px) {
+  .m6 h1 {
+    font-size: 32px;
+  }
+  .bub {
+    width: 154px;
+    height: 154px;
+  }
+  .bub.mov b {
+    font-size: 23px;
+  }
+  .pct6 {
+    top: 133px;
+    font-size: 22px;
+  }
+}
 
 /* ------------------------------------------------------------------ tutorial */
 .tut {
@@ -3056,6 +3078,12 @@ a {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
   }
+  /* narrower laptops: two by two, so "Super like" is not squeezed */
+  @media (max-width: 1179.98px) {
+    .dacts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .dact {
     display: flex;
     align-items: center;
@@ -3212,5 +3240,53 @@ a.pin {
 @media (prefers-reduced-motion: reduce) {
   .spin {
     animation-duration: 3s;
+  }
+}
+
+/* ------------------------------------------------------------------ laptop polish */
+@media (min-width: 900px) {
+  /* no text under 12px on laptops */
+  .hint,
+  .tstatus,
+  .vt span,
+  .wtw small,
+  .prov span,
+  .pin small,
+  .prog span,
+  .rt,
+  .mp small,
+  .mp > b span,
+  .bub,
+  .opts6 small,
+  .credit,
+  .per {
+    font-size: 12px;
+  }
+  /* the tutorial sits together in the middle, with Start swiping right under it; Skip stays top right */
+  .tut {
+    justify-content: center;
+  }
+  .tut > .cta {
+    margin-top: 10px !important;
+    width: 320px;
+  }
+  .tskip {
+    position: absolute;
+    top: 20px;
+    right: 24px;
+  }
+  /* header links: a bigger click area, same look */
+  .lhd nav {
+    gap: 8px;
+  }
+  .lhd nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 6px;
+    border-radius: 8px;
+  }
+  .lhd nav a:not(.active):not([aria-current="page"]):hover {
+    color: var(--text);
   }
 }

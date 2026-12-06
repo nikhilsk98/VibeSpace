@@ -52,6 +52,8 @@ function CountUp({ to, delay, reduce }: { to: number; delay: number; reduce: boo
   return <>{reduce ? to : value}%</>;
 }
 
+const SHORT_LAPTOP = "(min-width: 900px) and (max-height: 899.98px)";
+
 /** The services to show: streaming first (the person's own services first), else rent, else buy. */
 function watchOptions(result: MatchResponse): Provider[] {
   const { stream, rent, buy } = result.movie.providers;
@@ -85,6 +87,8 @@ function WatchCard({ result }: { result: MatchResponse }) {
 export default function Match() {
   const laptop = useMedia(LAPTOP);
   const reduce = useMedia(REDUCED_MOTION);
+  // shorter laptop screens (768-800px tall): smaller circles and less space, so the question stays in view
+  const short = useMedia(SHORT_LAPTOP);
   const navigate = useNavigate();
   const signedIn = useAuth((s) => !!s.user);
   const stored = useSession((s) => s.match);
@@ -173,7 +177,11 @@ export default function Match() {
   );
 
   const moodLine = moodsText(fresh?.moods ?? moods);
-  const sizes = laptop ? { box: [380, 210], bub: 184 } : { box: [290, 164], bub: 142 };
+  const sizes = laptop
+    ? short
+      ? { box: [320, 176], bub: 154 }
+      : { box: [380, 210], bub: 184 }
+    : { box: [290, 164], bub: 142 };
   const slide = (from: number) =>
     reduce
       ? { initial: false as const }
@@ -359,7 +367,15 @@ export default function Match() {
     return (
       <div className="shell">
         <LaptopHeader right={actions} />
-        <main id="main" className="m6" style={{ padding: "56px 28px 64px", alignItems: "center", gap: 24 }}>
+        <main
+          id="main"
+          className="m6"
+          style={{
+            padding: short ? "26px 28px 32px" : "56px 28px 64px",
+            alignItems: "center",
+            gap: short ? 14 : 24,
+          }}
+        >
           <h1>It&apos;s a movie match</h1>
           {body}
           {buttons}
