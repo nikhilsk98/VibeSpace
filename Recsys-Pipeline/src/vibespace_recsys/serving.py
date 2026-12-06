@@ -65,7 +65,34 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "movie_age",
     "user_history_len",
     "has_dna_labels",
+    # v2.1 (app sessions + contract D1 signals); rankers trained before v2.1 use LEGACY_FEATURE_COLUMNS
+    "dna_dist_session",
+    "complexity_kw_score",
+    "mindbend_flag",
+    "has_playable_trailer",
+    "provider_tier",
 )
+
+#: Feature columns of rankers trained before v2.1 (a prefix of :data:`FEATURE_COLUMNS`); still served.
+LEGACY_FEATURE_COLUMNS: tuple[str, ...] = FEATURE_COLUMNS[: FEATURE_COLUMNS.index("dna_dist_session")]
+
+#: Optional catalog columns (contract D1 / movie details). Missing columns or values get safe defaults:
+#: NaN (unknown, LightGBM's missing value) for the score, trailer and tier, False for ``mindbend_flag``.
+SIGNAL_COLUMNS: tuple[str, ...] = (
+    "complexity_kw_score",
+    "mindbend_flag",
+    "has_playable_trailer",
+    "provider_tier",
+)
+
+#: ``provider_tier`` value of each D1 tier (best tier among the movie's free / subscription offers).
+PROVIDER_TIER_SCORES: dict[str, float] = {
+    "major_subscription": 3.0,
+    "free_ad_supported": 2.0,
+    "library": 1.0,
+    "other": 0.0,
+    "none": 0.0,
+}
 
 #: Columns a catalog frame needs for :meth:`RankerCatalog.from_frame`.
 CATALOG_COLUMNS: tuple[str, ...] = (
@@ -299,9 +326,107 @@ def _genre_list(value: Any) -> list[str]:
     return [str(g) for g in value]
 
 
+def _numeric(frame: pd.DataFrame, name: str, default: float = np.nan) -> np.ndarray:
+    if name not in frame.columns:
+        return np.full(len(frame), default, dtype=np.float64)
+    return pd.to_numeric(frame[name], errors="coerce").to_numpy(dtype=np.float64)
+
+
+def _flag(value: Any) -> float:
+    """1 / 0 for truthy / falsy values, NaN for missing ones."""
+    if value is None or (isinstance(value, float) and np.isnan(value)) or value is pd.NA:
+        return np.nan
+    if isinstance(value, str):
+        return 1.0 if value.strip().lower() in ("1", "true", "yes") else 0.0
+    return 1.0 if bool(value) else 0.0
+
+
+def _tier(value: Any) -> float:
+    """``provider_tier`` from a D1 tier name or an already numeric tier (NaN when unknown)."""
+    if value is None or value is pd.NA:
+        return np.nan
+    if isinstance(value, str):
+        return PROVIDER_TIER_SCORES.get(value.strip().lower(), np.nan)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return np.nan
+    return number if np.isfinite(number) else np.nan
+
+
+def signal_arrays(frame: pd.DataFrame) -> dict[str, np.ndarray]:
+    """The :data:`SIGNAL_COLUMNS` of a catalog frame, with safe defaults (contract D3).
+
+    ``has_playable_trailer`` falls back to ``trailer_key`` (+ ``trailer_embeddable`` when present), the
+    columns the backend keeps; ``provider_tier`` accepts a D1 tier name or its number.
+    """
+    n = len(frame)
+    out = {"complexity_kw_score": np.clip(_numeric(frame, "complexity_kw_score"), 0.0, 1.0)}
+    if "mindbend_flag" in frame.columns:
+        flags = np.array([_flag(v) for v in frame["mindbend_flag"]], dtype=np.float64)
+        out["mindbend_flag"] = np.nan_to_num(flags, nan=0.0)
+    else:
+        out["mindbend_flag"] = np.zeros(n)
+    if "has_playable_trailer" in frame.columns:
+        out["has_playable_trailer"] = np.array(
+            [_flag(v) for v in frame["has_playable_trailer"]], dtype=np.float64
+        )
+    elif "trailer_key" in frame.columns:
+        has_key = (
+            frame["trailer_key"].map(lambda v: isinstance(v, str) and bool(v.strip())).to_numpy(dtype=bool)
+        )
+        playable = has_key.astype(np.float64)
+        if "trailer_embeddable" in frame.columns:
+            embeddable = np.array([_flag(v) for v in frame["trailer_embeddable"]], dtype=np.float64)
+            playable = np.where(has_key & (embeddable == 0.0), 0.0, playable)
+        out["has_playable_trailer"] = playable
+    else:
+        out["has_playable_trailer"] = np.full(n, np.nan)
+    if "provider_tier" in frame.columns:
+        out["provider_tier"] = np.array([_tier(v) for v in frame["provider_tier"]], dtype=np.float64)
+    else:
+        out["provider_tier"] = np.full(n, np.nan)
+    return out
+
+
+def normalise_catalog_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Accept the backend's catalog snapshot as well as the training catalog.
+
+    ``movie_id`` -> ``movieId``; bare DNA dimension names -> ``dna_*``; ``log_popularity`` from
+    ``popularity``; ``has_dna_labels`` from ``dna_source`` (or True); missing descriptive columns -> NaN.
+    """
+    out = frame.copy()
+    if "movieId" not in out.columns and "movie_id" in out.columns:
+        out = out.rename(columns={"movie_id": "movieId"})
+    if "movieId" not in out.columns:
+        raise ServingError("catalog frame needs a movieId (or movie_id) column")
+    for dim, col in zip(DNA_DIMENSIONS, DNA_COLUMNS, strict=True):
+        if col not in out.columns:
+            if dim not in out.columns:
+                raise ServingError(f"catalog frame is missing DNA column {col} (or {dim})")
+            out[col] = out[dim]
+    if "log_popularity" not in out.columns:
+        out["log_popularity"] = np.log1p(np.clip(_numeric(out, "popularity"), 0.0, None))
+    if "has_dna_labels" not in out.columns:
+        source = out["dna_source"].astype(str) if "dna_source" in out.columns else None
+        out["has_dna_labels"] = source.isin(["label", "labels"]) if source is not None else True
+    for col in ("year", "runtime", "vote_average"):
+        if col not in out.columns:
+            out[col] = np.nan
+    if "language" not in out.columns:
+        out["language"] = "unknown"
+    if "genres" not in out.columns:
+        out["genres"] = [[] for _ in range(len(out))]
+    return out
+
+
 @dataclass
 class RankerCatalog:
-    """Per-movie data the ranker features need, aligned by row."""
+    """Per-movie data the ranker features need, aligned by row.
+
+    ``has_plot`` marks rows with a plot embedding (rows without one get a zero vector and a NaN
+    ``plot_sim_profile``). ``signals`` holds :data:`SIGNAL_COLUMNS` (see :func:`signal_arrays`).
+    """
 
     movie_ids: np.ndarray
     dna: np.ndarray
@@ -314,19 +439,49 @@ class RankerCatalog:
     log_popularity: np.ndarray
     vote_average: np.ndarray
     has_dna_labels: np.ndarray
+    has_plot: np.ndarray | None = None
+    signals: dict[str, np.ndarray] = field(default_factory=dict)
     _index: dict[int, int] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         self._index = _index_of(self.movie_ids)
+        n = len(self.movie_ids)
+        if self.has_plot is None:
+            self.has_plot = np.ones(n, dtype=bool)
+        for col in SIGNAL_COLUMNS:
+            if col not in self.signals:
+                self.signals[col] = np.zeros(n) if col == "mindbend_flag" else np.full(n, np.nan)
 
     @classmethod
-    def from_frame(cls, frame: pd.DataFrame, plot_embeddings: np.ndarray) -> RankerCatalog:
-        """Build from a frame with :data:`CATALOG_COLUMNS` and plot embeddings aligned with its rows."""
+    def from_frame(
+        cls,
+        frame: pd.DataFrame,
+        plot_embeddings: np.ndarray | None = None,
+        plot_source: RankerCatalog | None = None,
+    ) -> RankerCatalog:
+        """Build from a catalog frame (training columns or the backend snapshot, see
+        :func:`normalise_catalog_frame`). Plot embeddings come from ``plot_embeddings`` (aligned with the
+        rows), else from ``plot_source`` by movie id (e.g. the ranker bundle's catalog), else none."""
+        frame = normalise_catalog_frame(frame)
         missing = [c for c in CATALOG_COLUMNS if c not in frame.columns]
         if missing:
             raise ServingError(f"catalog frame is missing columns {missing}")
-        if len(plot_embeddings) != len(frame):
-            raise ServingError("plot_embeddings must have one row per catalog row")
+        movie_ids = frame["movieId"].to_numpy(dtype=np.int64)
+        if plot_embeddings is not None:
+            if len(plot_embeddings) != len(frame):
+                raise ServingError("plot_embeddings must have one row per catalog row")
+            plot = np.asarray(plot_embeddings, dtype=np.float32)
+            has_plot = np.ones(len(frame), dtype=bool)
+        elif plot_source is not None:
+            src_rows = plot_source.rows(movie_ids)
+            has_plot = (src_rows >= 0) & np.asarray(plot_source.has_plot)[
+                np.where(src_rows >= 0, src_rows, 0)
+            ]
+            plot = np.zeros((len(frame), plot_source.plot.shape[1]), dtype=np.float32)
+            plot[has_plot] = plot_source.plot[src_rows[has_plot]]
+        else:
+            plot = np.zeros((len(frame), 1), dtype=np.float32)
+            has_plot = np.zeros(len(frame), dtype=bool)
         genre_lists = [_genre_list(v) for v in frame["genres"]]
         names = sorted({g for gs in genre_lists for g in gs})
         col = {g: i for i, g in enumerate(names)}
@@ -334,21 +489,22 @@ class RankerCatalog:
         for r, gs in enumerate(genre_lists):
             for g in gs:
                 multi[r, col[g]] = 1.0
-        plot = np.asarray(plot_embeddings, dtype=np.float32)
         norms = np.linalg.norm(plot, axis=1, keepdims=True)
         plot = np.divide(plot, norms, out=np.zeros_like(plot), where=norms > 0)
         return cls(
-            movie_ids=frame["movieId"].to_numpy(dtype=np.int64),
+            movie_ids=movie_ids,
             dna=frame[list(DNA_COLUMNS)].to_numpy(dtype=np.float64),
             plot=plot,
             genre_names=names,
             genres=multi,
             language=frame["language"].fillna("unknown").astype(str).to_numpy(),
-            year=pd.to_numeric(frame["year"], errors="coerce").to_numpy(dtype=np.float64),
-            runtime=pd.to_numeric(frame["runtime"], errors="coerce").to_numpy(dtype=np.float64),
-            log_popularity=pd.to_numeric(frame["log_popularity"], errors="coerce").to_numpy(dtype=np.float64),
-            vote_average=pd.to_numeric(frame["vote_average"], errors="coerce").to_numpy(dtype=np.float64),
+            year=_numeric(frame, "year"),
+            runtime=_numeric(frame, "runtime"),
+            log_popularity=_numeric(frame, "log_popularity"),
+            vote_average=_numeric(frame, "vote_average"),
             has_dna_labels=frame["has_dna_labels"].fillna(False).astype(bool).to_numpy(),
+            has_plot=has_plot,
+            signals=signal_arrays(frame),
         )
 
     @classmethod
@@ -392,17 +548,21 @@ def build_ranker_features(
     encoder: TwoTowerEncoder | None = None,
     now_year: float | None = None,
     plot_embeddings: np.ndarray | None = None,
+    plot_source: RankerCatalog | None = None,
 ) -> pd.DataFrame:
     """One row per candidate with exactly :data:`FEATURE_COLUMNS` (in order).
 
     ``two_tower_scores`` (aligned with ``ids``) come from :meth:`TwoTowerEncoder.top_k`; when omitted they
     are computed with ``encoder`` if given, else left NaN (LightGBM treats NaN as missing). Candidates not
     in the catalog get NaN movie features. ``now_year`` defaults to the current UTC year.
+
+    A DataFrame catalog may be the backend snapshot (see :func:`normalise_catalog_frame`); its plot
+    embeddings come from ``plot_embeddings`` or ``plot_source`` (without either, ``plot_sim_profile`` is NaN).
+    ``dna_dist_session`` uses ``state.session_dna`` (the app's session vector), else the target.
+    The :data:`SIGNAL_COLUMNS` features are read from the catalog with safe defaults (contract D3).
     """
     if isinstance(catalog, pd.DataFrame):
-        if plot_embeddings is None:
-            raise ServingError("plot_embeddings are required when the catalog is a DataFrame")
-        catalog = RankerCatalog.from_frame(catalog, plot_embeddings)
+        catalog = RankerCatalog.from_frame(catalog, plot_embeddings, plot_source)
     ids = np.asarray(ids, dtype=np.int64)
     n = len(ids)
     rows = catalog.rows(ids)
@@ -419,6 +579,9 @@ def build_ranker_features(
     target = _vector(state.target_dna, "target_dna")
     if target is None:
         target = catalog.dna[pos[-TARGET_LAST_LIKES:]].mean(axis=0) if len(pos) else profile
+    session = _vector(state.session_dna, "session_dna")
+    if session is None:
+        session = target
 
     dna = catalog.dna[safe]
     feats: dict[str, np.ndarray] = {}
@@ -439,10 +602,18 @@ def build_ranker_features(
     for j, dim in enumerate(DNA_DIMENSIONS):
         feats[f"dna_absdiff_{dim}"] = absdiff[:, j]
 
+    has_plot = np.asarray(catalog.has_plot, dtype=bool)
     if len(pos):
-        mean_plot = catalog.plot[pos].mean(axis=0)
+        pos_plot = pos[has_plot[pos]]
+        mean_plot = catalog.plot[pos_plot].mean(axis=0) if len(pos_plot) else np.zeros(catalog.plot.shape[1])
         norm = float(np.linalg.norm(mean_plot))
-        feats["plot_sim_profile"] = catalog.plot[safe] @ (mean_plot / norm) if norm > 0 else np.zeros(n)
+        if not len(pos_plot):  # likes known but no plot embeddings (backend catalog without plots)
+            feats["plot_sim_profile"] = np.full(n, np.nan)
+        elif norm > 0:
+            sim = catalog.plot[safe] @ (mean_plot / norm)
+            feats["plot_sim_profile"] = np.where(has_plot[safe], sim, np.nan)
+        else:
+            feats["plot_sim_profile"] = np.zeros(n)
         liked_genres = catalog.genres[pos].mean(axis=0)
         movie_genres = catalog.genres[safe]
         inter = np.minimum(movie_genres, liked_genres[None, :]).sum(axis=1)
@@ -470,6 +641,9 @@ def build_ranker_features(
     feats["movie_age"] = current - year
     feats["user_history_len"] = np.full(n, float(len(positives) + n_skipped))
     feats["has_dna_labels"] = catalog.has_dna_labels[safe].astype(np.float64)
+    feats["dna_dist_session"] = _weighted_l2(dna, session, weights)
+    for col in SIGNAL_COLUMNS:
+        feats[col] = np.asarray(catalog.signals[col], dtype=np.float64)[safe]
 
     frame = pd.DataFrame({c: np.asarray(feats[c], dtype=np.float64) for c in FEATURE_COLUMNS})
     movie_cols = [
@@ -510,8 +684,11 @@ class Ranker:
         self.booster = booster
         self.meta = meta
         names = list(booster.feature_name())
-        if names != list(FEATURE_COLUMNS):
-            raise ServingError(f"ranker was trained on {names}, expected FEATURE_COLUMNS")
+        if names not in (list(FEATURE_COLUMNS), list(LEGACY_FEATURE_COLUMNS)):
+            raise ServingError(
+                f"ranker was trained on {names}, expected FEATURE_COLUMNS (or the pre-v2.1 set)"
+            )
+        self.feature_columns: tuple[str, ...] = tuple(names)
 
     @classmethod
     def load(cls, bundle_dir: str | Path) -> Ranker:
@@ -525,11 +702,13 @@ class Ranker:
         return cls(booster, meta)
 
     def score(self, features: pd.DataFrame) -> np.ndarray:
-        """Ranking scores (higher = better); only the order within one request matters."""
-        if list(features.columns) != list(FEATURE_COLUMNS):
+        """Ranking scores (higher = better); only the order within one request matters.
+
+        ``features`` = the output of :func:`build_ranker_features` (exactly :data:`FEATURE_COLUMNS`); a
+        pre-v2.1 ranker uses its :data:`LEGACY_FEATURE_COLUMNS` subset."""
+        if list(features.columns) not in (list(FEATURE_COLUMNS), list(self.feature_columns)):
             raise ServingError("features must have exactly FEATURE_COLUMNS in order")
         if len(features) == 0:
             return np.array([], dtype=np.float64)
-        return np.asarray(
-            self.booster.predict(features.to_numpy(dtype=np.float64), num_threads=1), dtype=np.float64
-        )
+        values = features[list(self.feature_columns)].to_numpy(dtype=np.float64)
+        return np.asarray(self.booster.predict(values, num_threads=1), dtype=np.float64)
