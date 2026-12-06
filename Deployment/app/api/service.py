@@ -29,6 +29,7 @@ from app.api.providers import ProviderCatalog, availability_summary, availabilit
 from app.api.repo import AppRepository
 from app.api.schemas import OptionalSessionState, SessionState
 from app.events import user_hash
+from app.exclusion import suggestable
 from app.v2.auth import AuthUser
 from app.v2.catalog import Catalog
 from app.v2.db.repository import ProfileRecord, UserRecord
@@ -104,6 +105,8 @@ class AppService:
         self.versions = dict(versions or {})
         self.log = log
         self.dimensions = list(v2.dimensions)
+        if v2.exclusions is None:  # /v2 sessions skip what the user saw in the app too (app/exclusion.py)
+            v2.exclusions = repo.excluded_movies
         self._tier_cache: dict[tuple[Any, ...], tuple[Catalog, RecommendationPipeline]] = {}
         self._posters: tuple[Any, list[str]] | None = None
         self._pending_checks: set[int] = set()
@@ -132,6 +135,7 @@ class AppService:
             passed=list(st.passed),
             seen=[(s.id, s.rating) for s in st.seen],
             seed_movie_id=st.seed_movie_id,
+            exclude=list(getattr(st, "exclude", []) or []),
         )
 
     async def context(self, st: SessionState | OptionalSessionState, user: UserRecord | None, k: int = 10) -> Context:
@@ -299,7 +303,7 @@ class AppService:
             scored.sort(key=lambda t: -t[0])
             for _, movie_id, match in scored[:need]:
                 picked.append((int(movie_id), float(match)))
-        return picked
+        return suggestable(picked, excluded, key=lambda t: t[0])
 
     async def recommendations(self, req: Any, user: UserRecord | None) -> dict[str, Any]:
         """``POST /api/recommendations``."""
@@ -315,15 +319,17 @@ class AppService:
         ctx = await self.context(st, user)
         bonus = self.settings.superlike_bonus
         candidates: dict[int, float] = {}
-        for movie_id, kind in ctx.session.match_candidates():
+        for movie_id, kind in ctx.session.match_candidates(self.settings.match_pool):
             if ctx.catalog.row(movie_id) is None:
                 continue
             candidates[movie_id] = self.match_score(ctx, movie_id) + (bonus if kind == "superliked" else 0.0)
         ranked = sorted(candidates.items(), key=lambda kv: -kv[1])
         need = 1 + self.settings.runners_up
-        if len(ranked) < need:  # too few likes yet: fill from the deck
-            fresh = await self.deck(ctx, need - len(ranked))
+        if len(ranked) < need:  # too few likes yet: fill from fresh candidates only
+            fresh = await self.deck(ctx, need - len(ranked), set(candidates))
             ranked += [(m, s) for m, s in fresh if m not in candidates]
+        # last guard: the winner and runners-up are tonight's likes (never seen) or fresh candidates
+        ranked = [(m, s) for m, s in ranked if m in candidates or m not in ctx.excluded]
         if not ranked:
             raise ApiError(404, "not_found", "no movie matches this session yet")
         top_id = ranked[0][0]
@@ -364,7 +370,7 @@ class AppService:
         top = rows[np.argsort(dist, kind="stable")[: n * 3]]
         ids = [int(tier_catalog.ids[r]) for r in top]
         playable = [m for m in ids if (f := self.details.get(m)) is not None and f.playable]
-        ordered = (playable + [m for m in ids if m not in playable])[:n]
+        ordered = suggestable(playable + [m for m in ids if m not in playable], ctx.excluded | {movie_id})[:n]
         return [(m, self.match_score(ctx, m)) for m in ordered]
 
     async def movie_details(self, id_or_slug: str, st: OptionalSessionState, user: UserRecord | None) -> dict[str, Any]:

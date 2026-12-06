@@ -446,7 +446,7 @@ def test_seen_clear_tonight_reset_and_delete(client: TestClient, app_repo: Memor
     assert client.delete("/api/swipes/tonight", headers=ALICE).status_code == 204
     assert not [s for s in app_repo.v2.swipes if s["user_id"] == user.id] and user.id not in app_repo.v2.profiles
     assert client.delete("/api/me/taste", headers=ALICE).status_code == 204
-    assert user.id not in app_repo.seen
+    assert set(app_repo.seen[user.id].values()) == {None}  # ratings forgotten, "seen it" marks kept
     assert client.delete("/api/me", headers=ALICE).status_code == 204
     assert app_repo.v2.by_uid("alice") is None
 

@@ -62,6 +62,11 @@ class SessionState(_Request):
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
     seed_movie_id: MovieId | None = None
+    exclude: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="ids from earlier evenings never to suggest again (seen, passed, liked, past matches)",
+    )
 
     @field_validator("moods")
     @classmethod
@@ -87,6 +92,11 @@ class OptionalSessionState(_Request):
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
     seed_movie_id: MovieId | None = None
+    exclude: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="ids from earlier evenings never to suggest again (seen, passed, liked, past matches)",
+    )
 
     @field_validator("moods")
     @classmethod

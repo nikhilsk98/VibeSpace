@@ -51,6 +51,7 @@ class ApiSettings:
     superlike_bonus: float = 0.03
     calibration: MatchCalibration = field(default_factory=MatchCalibration)
     runners_up: int = 3
+    match_pool: str = "liked"  # liked | fresh: where the match winner comes from (app/exclusion.py)
     more_like_this: int = 4
     similar_default: int = 8
     details_refresh_seconds: float = 600.0
@@ -104,6 +105,7 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
             float(match.get("lo", 0.70)), float(match.get("hi", 0.97)), float(match.get("gamma", 0.6))
         ),
         runners_up=int(match.get("runners_up", 3)),
+        match_pool=str(match.get("pool", "liked")),
         more_like_this=int(details.get("more_like_this", 4)),
         similar_default=int(details.get("similar_default", 8)),
         details_refresh_seconds=float(details.get("refresh_seconds", 600)),

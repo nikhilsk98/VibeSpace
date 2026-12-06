@@ -25,6 +25,8 @@ match:
   hi: 0.9485
   gamma: 0.6
   runners_up: 3
+  # liked: the match is the best of tonight's likes (never one seen); fresh: unswiped candidates only
+  pool: liked
 details:
   more_like_this: 4
   similar_default: 8

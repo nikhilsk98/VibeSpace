@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 
 from app.events import user_hash
+from app.exclusion import excluded_ids
 from app.logging_utils import JsonLogger
 from app.recommend import MoodMapping, UnknownMoodError, load_mood_mapping
 from app.v2.auth import AuthUser, TokenVerifier
@@ -91,6 +92,8 @@ class V2Services:
     trailer_base_url: str = "https://www.youtube.com/watch?v="
     closers: list[Callable[[], Awaitable[Any]]] = field(default_factory=list)
     engine: Any = None
+    # every movie a signed-in user swiped, rated or matched in any session (wired by the /api layer)
+    exclusions: Callable[[uuid.UUID], Awaitable[set[int]]] | None = None
     started: bool = field(init=False, default=False)
     catalog: Catalog = field(init=False)
     pipeline: RecommendationPipeline = field(init=False)
@@ -194,6 +197,7 @@ class V2Services:
         seen: list[int],
         k: int,
         group_vector: np.ndarray | None = None,
+        stored: set[int] | None = None,
     ) -> Query:
         limits = self._limits(current_mood)
         if group_vector is not None:
@@ -221,7 +225,12 @@ class V2Services:
             exclude_genres=list(filters.get("exclude_genres") or []),
         )
         return Query(
-            state=state, vector=q, weights=np.asarray(weights, dtype=np.float64), limits=limits, seen=set(seen), k=k
+            state=state,
+            vector=q,
+            weights=np.asarray(weights, dtype=np.float64),
+            limits=limits,
+            seen=excluded_ids(liked=liked, superliked=loved, passed=skipped, seen=seen, stored=stored or ()),
+            k=k,
         )
 
     def _meta(self, rec: Recommendation) -> dict[str, Any]:
@@ -362,8 +371,15 @@ class V2Services:
             skipped=state.skipped,
             seen=state.seen,
             k=k,
+            stored=await self._stored_exclusions(state.user_id),
         )
         return await self.pipeline.recommend(query)
+
+    async def _stored_exclusions(self, user_id: str | None) -> set[int]:
+        """Movies from the user's earlier sessions (empty without the /api layer or a user)."""
+        if self.exclusions is None or not user_id:
+            return set()
+        return await self.exclusions(uuid.UUID(str(user_id)))
 
     async def load_session(self, user: UserRecord, session_id: str) -> SessionState:
         """Live session state, rebuilt from Postgres when the Redis key expired (404 for other users)."""

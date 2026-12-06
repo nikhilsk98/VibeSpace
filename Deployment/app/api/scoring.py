@@ -27,6 +27,7 @@ from typing import Any
 
 import numpy as np
 
+from app.exclusion import excluded_ids, match_pool
 from app.v2.config import SessionRates
 from app.v2.recommend.session_math import update_session
 
@@ -137,6 +138,7 @@ class Session:
     passed: list[int] = field(default_factory=list)
     seen: list[tuple[int, str | None]] = field(default_factory=list)
     seed_movie_id: int | None = None
+    exclude: list[int] = field(default_factory=list)
 
     @property
     def swiped(self) -> bool:
@@ -144,8 +146,15 @@ class Session:
         return bool(self.liked or self.superliked or self.passed or self.seen)
 
     def excluded(self) -> set[int]:
-        """Movies never to show again in this session."""
-        return {*self.liked, *self.superliked, *self.passed, *(m for m, _ in self.seen)}
+        """Movies never to suggest in this session (the shared rule in ``app.exclusion``)."""
+        return excluded_ids(
+            liked=self.liked,
+            superliked=self.superliked,
+            passed=self.passed,
+            seen=(m for m, _ in self.seen),
+            earlier=self.exclude,
+            seed=self.seed_movie_id,
+        )
 
     def positive(self) -> list[tuple[int, str]]:
         """Liked movies, super likes first: ``(movie_id, "superliked" | "liked")``."""
@@ -154,14 +163,13 @@ class Session:
         out += [(m, "liked") for m, r in self.seen if r == "loved" and m not in self.superliked and m not in self.liked]
         return out
 
-    def match_candidates(self) -> list[tuple[int, str]]:
+    def match_candidates(self, pool: str = "liked") -> list[tuple[int, str]]:
         """Movies that may be revealed as the match: liked or super liked, never one already seen.
 
         A "seen it, loved it" answer still shapes the taste (``positive``) but the viewer has
         watched that film, so it cannot be tonight's pick.
         """
-        seen = {m for m, _ in self.seen}
-        return [(m, kind) for m, kind in self.positive() if m not in seen]
+        return match_pool(self.positive(), (m for m, _ in self.seen), self.exclude, pool)
 
 
 def replay_steps(session: Session) -> list[tuple[int, str]]:

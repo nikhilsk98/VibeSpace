@@ -196,7 +196,10 @@ async def test_tonight_clear_and_reset(repos: tuple[SqlAppRepository, SqlReposit
     assert profile.n_likes == 1 and profile.dna is not None and np.allclose(profile.dna, dna[22], atol=1e-5)
 
     await app.reset_taste(user.id)
-    assert (await v2.get_profile(user.id)).dna is None and await app.seen_ratings(user.id) == []
+    assert (await v2.get_profile(user.id)).dna is None and await app.seen_ratings(user.id) == [(23, None)]
+    assert 23 in await app.excluded_movies(user.id)  # a reset taste never brings a seen movie back
+    await app.add_match(user.id, 24, ["cozy"], None, 81)
+    assert 24 in await app.excluded_movies(user.id)  # past matches are never suggested again
     await v2.delete_user(user.id)  # cascades to the app tables
     assert await app.get_settings(user.id) is None
 
