@@ -402,49 +402,75 @@ removed afterwards.
 
 ## Replicate from scratch (Cloud Shell)
 
-You need a Google Cloud project with billing. The model registry (`vibespace-models`,
-`gs://vibespace-model-registry-nsk`) and the DVC remote (`gs://vibespace-dvc-nsk`) must already exist; the
-Model-Pipeline and Data-Pipeline READMEs set them up.
+This deploys VibeSpace v2.1 (tag [`v2.1`](https://github.com/nikhilsk98/VibeSpace/releases/tag/v2.1)) on a fresh
+machine or in Google Cloud Shell. The live service is https://vibespace-api-jx7ktsdmqa-ue.a.run.app.
 
-**Prerequisites:** `gcloud` (logged in as a project owner or editor), git, curl, and Python 3.10+ with
-`venv`. Docker is not needed, because images are built by Cloud Build. Cloud Shell has all of these. On a
-bare machine or container such as `google/cloud-sdk:slim`, run
-`apt-get install -y git curl python3 python3-venv` first. `deploy.sh` installs DVC into
-`Deployment/build/dvc-venv` by itself.
+**Prerequisites:**
+- `gcloud`, git, curl, and Python 3.10+ with `venv`. Cloud Shell has all of them. On a bare machine or a
+  `google/cloud-sdk:slim` container, run `apt-get update && apt-get install -y git curl python3 python3-venv`.
+- Docker is optional. Images are built by Cloud Build, and `deploy.sh` installs DVC into `Deployment/build/dvc-venv`
+  itself.
+
+**Permissions:**
+
+| Task | Roles needed |
+|---|---|
+| Read-only verification (step 4) | none: the URLs are public |
+| Deploy into the existing project `vibespace-mlops` (steps 2–4) | `run.admin`, `iam.serviceAccountUser` on `vibespace-run`, `cloudbuild.builds.editor`, `artifactregistry.reader` on `vibespace-models`, `storage.objectViewer` on `gs://vibespace-model-registry-nsk` and `gs://vibespace-dvc-nsk`, `secretmanager.secretAccessor`, `cloudsql.client` |
+| Set up a new project (steps 0–1) | project Owner |
+
+**Secrets** (names only; values live in Secret Manager and are mounted on Cloud Run):
+`vibespace-db-url`, `vibespace-redis-url`, `vibespace-tmdb-key`, `vibespace-omdb-key`. Terraform creates the first
+two. Create the API keys once with `printf %s "$KEY" | gcloud secrets create vibespace-tmdb-key --data-file=-`, and
+the same for `vibespace-omdb-key`.
 
 ```bash
-git clone https://github.com/nikhilsk98/VibeSpace.git && cd VibeSpace
-gcloud config set project vibespace-mlops
+git clone https://github.com/nikhilsk98/VibeSpace.git && cd VibeSpace && git checkout v2.1
+gcloud config set project vibespace-mlops        # or your own project
+# the canary step (deploy/canary.py) needs PyYAML; deploy.sh uses Deployment/.venv when it exists
+python3 -m venv Deployment/.venv && Deployment/.venv/bin/pip install -q pyyaml
+
+# 0. New project only: the platform (Cloud SQL, Redis, secrets, staging, Firebase) as code. See infra/terraform/README.md.
+#    The existing project already has it: skip to step 1.
+#    (cd infra/terraform && terraform init && terraform apply)
 
 # 1. APIs, service accounts, least-privilege IAM, build staging bucket (idempotent)
 bash Deployment/deploy/gcp_setup_deploy.sh
 
-# 2. Build (Cloud Build), deploy with no traffic, smoke test, canary 10% -> 50% -> 100% (about 30 minutes;
-#    --no-canary shifts 100% right after the smoke test, the first deploy always does)
+# 2. One command: pulls the current champions from the registry (movie DNA, catalog DNA, two-tower, ranker; checksums
+#    verified), builds the image, runs migrations, loads the catalog, deploys with no traffic, smoke test, then the
+#    canary 10% -> 50% -> 100% (about 30 min). Preview it first with --dry-run (changes nothing).
+bash Deployment/deploy/deploy.sh --dry-run
 bash Deployment/deploy/deploy.sh
 
-# 3. Dashboard, log-based metrics, alert policies, uptime check, team alert channel (idempotent)
+# 3. Dashboard, log-based metrics, alert policies, uptime check, alert channel (idempotent)
 bash Deployment/deploy/setup_monitoring.sh --email <team alert address>
-#    or reuse an existing channel: --channel projects/<project>/notificationChannels/<id>
+```
 
-# 4. Try it
+**4. Verify:**
+
+```bash
 URL=$(gcloud run services describe vibespace-api --region us-east1 --format='value(status.url)')
-curl -s $URL/health && bash Deployment/deploy/smoke_test.sh "$URL" "$(curl -s $URL/model-info | python3 -c 'import json,sys;print(json.load(sys.stdin)["model_version"])')"
+# or URL=https://vibespace-api-jx7ktsdmqa-ue.a.run.app for read-only verification without gcloud access
+curl -s $URL/api/health                      # {"status":"ok", ... model_versions}
+curl -s $URL/model-info                      # movie_dna, two_tower, ranker, catalog_dna versions; retriever two_tower, ranker score
+curl -s -X POST $URL/api/recommendations -H 'Content-Type: application/json' \
+  -d '{"moods":["cozy","laughing","thoughtful"],"count":5}' \
+  | python3 -c 'import json,sys;[print(c["match_percent"],c["title"]) for c in json.load(sys.stdin)["cards"]]'
+open "$URL" 2>/dev/null || echo "Open $URL in a browser: Find my movie -> pick moods -> swipe -> match"
 ```
 
 `gcp_setup_deploy.sh` creates or grants:
 
 | Identity | Roles (scope) | Why |
 |---|---|---|
-| `vibespace-run` (runtime service account) | none | the API reads only files baked into its image |
+| `vibespace-run` (runtime service account) | none from this script; Terraform (`infra/terraform/iam.tf`) adds `cloudsql.client`, `cloudtrace.agent` and `secretmanager.secretAccessor` on its secrets | reach Cloud SQL, write traces, read its secrets |
 | Cloud Build service account | `artifactregistry.writer` (repo `vibespace-images`), `logging.logWriter`, `storage.objectViewer` (bucket `vibespace-mlops_cloudbuild`) | push images, write build logs, read the uploaded source |
 | `vibespace-ci` (GitHub Actions, keyless WIF) | `run.developer` (project), `logging.viewer` (project), `iam.serviceAccountUser` (only on `vibespace-run`), `artifactregistry.writer` (repo `vibespace-images`) | deploy revisions, read request logs for the monitor, act as the runtime account, push images |
 
-The script does not create any keys. It also creates the source staging bucket
-`gs://vibespace-mlops_cloudbuild`, which deletes objects after 7 days.
-
-The fresh-environment test (`google/cloud-sdk` container: clone, set up, deploy, smoke test) passed. See
-[`docs/requirements_checklist.md`](docs/requirements_checklist.md).
+The script does not create any keys. It also creates the source staging bucket `gs://vibespace-mlops_cloudbuild`,
+which deletes objects after 7 days. A clean-container run of these steps is recorded in
+[`docs/fresh_environment_run.md`](docs/fresh_environment_run.md).
 
 ---
 
