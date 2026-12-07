@@ -67,6 +67,12 @@ two_tower:
   eval_users: 5000         # validation users scored after each epoch (early stopping)
   time_cap_minutes: 60
   device: auto             # auto | cpu | mps | cuda
+  # v2.1 options (off here; the adopted values live in configs/tuned_params.yaml, see reports/v21/results.md)
+  extra_train_users: 0     # more eligible MovieLens users, training period only (never evaluated)
+  hard_negatives: 0        # near-miss negatives per example, mined from the model's own ranks each epoch
+  hard_negative_ranks: [10, 200]
+  hard_negative_start_epoch: 2
+  recency_half_life: null  # history means weighted 0.5 ** (age / half-life); null = plain mean
 
 ranker:
   candidates: 100
@@ -85,6 +91,22 @@ ranker:
     n_estimators: 600
   early_stopping_rounds: 50
   shap_rows: 2000
+  # v2.1: feature_set legacy = the 25 v2 columns, full = FEATURE_COLUMNS (+ session distance, D1 complexity
+  # keyword score / mind-bend flag, playable trailer, provider tier); training_queries history = v2 queries
+  # (whole history, target = mean DNA of the last 5 likes), app = app-like mood sessions (app_sessions.py).
+  feature_set: legacy
+  training_queries: history
+  app_sessions:
+    mood_count_probs: [0.5, 0.3, 0.2]   # P(1, 2, 3 moods)
+    mood_temperature: 0.05              # mood choice favours moods close to the recent likes
+    feeling_prob: 0.5
+    session_likes: [5, 20]              # the session = the last 5-20 likes ...
+    session_skips: [0, 5]               # ... and 0-5 dislikes of the history
+    profile_share: 0.5                  # signed-in share (profile = long-run mean liked DNA, else the target)
+
+ranker_v21:                         # adoption rule of the v2.1 ranker experiment (ranker_v21.py)
+  exposure_tolerance: 0.9           # long-tail / non-English top-10 shares >= 0.9 x the champion's
+  group_reweight: 1.0               # alpha of the fairness-weighted variant (history-group query weights)
 
 gates:
   retrieval_vs_popularity: 1.2      # Recall@100 >= 1.2 x popularity baseline
@@ -105,6 +127,10 @@ tuning:
     n_trials: 20
     timeout_minutes: 30
     max_epochs: 6
+  two_tower_v21:           # python -m vibespace_recsys.experiments_v21 tune (local GPU; never in CI)
+    n_trials: 40
+    timeout_minutes: 120
+    max_epochs: 5
   ranker:
     n_trials: 40
     timeout_minutes: 30

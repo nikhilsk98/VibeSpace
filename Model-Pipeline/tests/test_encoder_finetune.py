@@ -195,3 +195,96 @@ def test_helpers(tmp_path) -> None:
     path = tmp_path / "f.bin"
     path.write_bytes(b"abc")
     assert ef.file_sha256(path) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+
+# ---------------------------------------------------------------------------- v2.1: AMP, search, test guard
+
+
+def test_autocast_dtype_choices() -> None:
+    assert ef.autocast_dtype("off", "cuda") is None
+    assert ef.autocast_dtype("bf16", "cpu") is None  # mixed precision only on CUDA
+    assert ef.autocast_dtype("fp16", "mps") is None
+    with pytest.raises(ValueError, match="amp"):
+        ef.autocast_dtype("int8", "cuda")
+
+
+def test_amp_param_is_harmless_on_cpu() -> None:
+    frame, split = _frames()
+    train, val = _parts(frame, split)
+    _, result = ef.finetune(
+        TinyBackend(), train, val, TARGETS, split, {**PARAMS, "amp": "bf16"}, device="cpu"
+    )
+    assert result.amp == "off" and result.best_val_mae < 0.4
+
+
+def test_no_test_rows_guard() -> None:
+    frame, split = _frames()
+    train, val = _parts(frame, split)
+    test = frame[frame["movieId"].isin(split.ids("test"))]
+    ef.assert_no_test_rows({"train": train, "validation": val}, split)
+    with pytest.raises(LeakageError, match="test movies in the validation frame"):
+        ef.assert_no_test_rows({"validation": pd.concat([val, test.head(1)])}, split)
+    with pytest.raises(LeakageError):
+        ef.finetune(
+            TinyBackend(), train, pd.concat([val, test.head(2)]), TARGETS, split, PARAMS, device="cpu"
+        )
+
+
+def test_learning_rate_search_fresh_backend_per_trial() -> None:
+    frame, split = _frames()
+    train, val = _parts(frame, split)
+    made: list[TinyBackend] = []
+
+    def factory() -> TinyBackend:
+        made.append(TinyBackend())
+        return made[-1]
+
+    logged: list[int] = []
+    search = {
+        "n_trials": 4,
+        "epochs": 2,
+        "encoder_lr": [0.01, 0.1],
+        "head_lr": [0.01, 0.1],
+        "startup_trials": 2,
+    }
+    result = ef.search_learning_rates(
+        factory,
+        train,
+        val,
+        TARGETS,
+        split,
+        PARAMS,
+        search,
+        device="cpu",
+        log_fn=lambda n, t: logged.append(n),
+    )
+    assert len(made) == len(result.trials) == 4 and logged == [0, 1, 2, 3]
+    assert set(result.best_params) == {"learning_rate", "head_learning_rate"}
+    assert 0.01 <= result.best_params["learning_rate"] <= 0.1
+    complete = [t["value"] for t in result.trials if t["state"] == "COMPLETE"]
+    assert result.best_val_mae == pytest.approx(min(complete))
+    assert result.to_dict()["seconds"] > 0
+    with pytest.raises(ValueError, match="between 1 and 20"):
+        ef.search_learning_rates(factory, train, val, TARGETS, split, PARAMS, {"n_trials": 21}, device="cpu")
+    test = frame[frame["movieId"].isin(split.ids("test"))]
+    with pytest.raises(LeakageError):
+        ef.search_learning_rates(factory, pd.concat([train, test]), val, TARGETS, split, PARAMS, search)
+
+
+def test_search_downstream_objective_and_epoch_range() -> None:
+    frame, split = _frames()
+    train, val = _parts(frame, split)
+    scored: list[float] = []
+
+    def score(model, backend) -> float:  # stands in for "champion recipe validation MAE"
+        assert isinstance(model, ef.PlotRegressor)
+        scored.append(1.0 + len(scored))
+        return scored[-1]
+
+    search = {"n_trials": 3, "epochs": [1, 2], "encoder_lr": [0.01, 0.1], "head_lr": [0.01, 0.1]}
+    result = ef.search_learning_rates(
+        TinyBackend, train, val, TARGETS, split, PARAMS, search, device="cpu", score_fn=score
+    )
+    assert result.objective == "downstream" and result.best_val_mae == 1.0  # the score, not the head MAE
+    assert result.best_params["max_epochs"] in (1.0, 2.0)
+    assert all("head_val_mae" in t for t in result.trials)

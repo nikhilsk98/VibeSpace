@@ -1,0 +1,12 @@
+{
+  "adopt": false,
+  "candidate": "tuned",
+  "val_recall_at_100": 0.5077490410015733,
+  "champion_val_recall_at_100": 0.45928499896303837,
+  "gain": 0.04846404203853488,
+  "reasons": [
+    "validation Recall@100 0.5077 vs champion 0.4593 (+0.0485)",
+    "quality gates passed",
+    "bias gate FAILED"
+  ]
+}

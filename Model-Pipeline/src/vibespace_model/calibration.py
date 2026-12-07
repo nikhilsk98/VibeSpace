@@ -1,4 +1,9 @@
-"""Per-dimension isotonic calibration of Movie DNA predictions (audit F11: low scores over-predicted).
+"""Per-dimension calibration of Movie DNA predictions (audit F11 and v2.1 range compression).
+
+Methods: ``isotonic`` (v1.1), and since v2.1 ``spline`` (monotone PCHIP through binned means) and
+``quantile`` (quantile mapping of the prediction distribution onto the label distribution), optionally
+restricted to some dimensions and blended towards the identity (``strength``). All three are saved in the same
+threshold format, so serving and loading are unchanged.
 
 One monotone (isotonic) map per DNA dimension is fitted on the **validation** predictions of the model being
 trained (never on test) and applied after the model's own [0, 1] clipping. The fitted maps are stored as
@@ -27,6 +32,8 @@ import numpy as np
 
 CALIBRATOR_FILE = "calibrator.pkl"
 FORMAT_VERSION = 1
+# isotonic (v1.1); spline and quantile (v2.1): all stored as increasing x -> y threshold arrays (np.interp)
+METHODS: tuple[str, ...] = ("isotonic", "spline", "quantile")
 
 
 class CalibratorChecksumError(ValueError):
@@ -57,7 +64,7 @@ class DimensionCalibrator:
         targets: Sequence[str],
         cfg: dict[str, Any] | None = None,
     ) -> DimensionCalibrator:
-        """Fit one increasing isotonic regression per column of ``predictions`` against ``labels``."""
+        """Fit one increasing map per column (``cfg``: method, dimensions, strength, knots, quantiles)."""
         predictions, labels = np.asarray(predictions, float), np.asarray(labels, float)
         if predictions.shape != labels.shape or predictions.shape[1] != len(targets):
             raise ValueError(
@@ -65,17 +72,34 @@ class DimensionCalibrator:
             )
         if len(predictions) < 2:
             raise ValueError("at least two rows are needed to fit a calibrator")
-        method = str((cfg or {}).get("method", "isotonic"))
-        if method != "isotonic":
-            raise ValueError(f"unsupported calibration method '{method}' (only 'isotonic')")
-        from sklearn.isotonic import IsotonicRegression  # fitting only; loading/applying needs NumPy only
+        cfg = cfg or {}
+        method = str(cfg.get("method", "isotonic"))
+        if method not in METHODS:
+            raise ValueError(f"unsupported calibration method '{method}' (one of {', '.join(METHODS)})")
+        dims = cfg.get("dimensions")
+        selected = set(targets) if dims is None else set(dims)
+        unknown = selected - set(targets)
+        if unknown:
+            raise ValueError(f"calibration dimensions not in the targets: {sorted(unknown)}")
+        strength = float(cfg.get("strength", 1.0))
+        if not 0.0 < strength <= 1.0:
+            raise ValueError(f"calibration strength must be in (0, 1], got {strength}")
 
         thresholds = []
-        for k in range(predictions.shape[1]):
-            iso = IsotonicRegression(y_min=0.0, y_max=1.0, increasing=True, out_of_bounds="clip")
-            iso.fit(predictions[:, k], labels[:, k])
-            thresholds.append((np.asarray(iso.X_thresholds_, float), np.asarray(iso.y_thresholds_, float)))
-        return cls(list(targets), thresholds, method)
+        for k, dim in enumerate(targets):
+            if dim not in selected:
+                thresholds.append((np.array([0.0, 1.0]), np.array([0.0, 1.0])))  # identity
+                continue
+            x, y = _fit_map(method, predictions[:, k], labels[:, k], cfg)
+            if strength < 1.0:  # partial map: blend towards the identity
+                y = strength * y + (1.0 - strength) * x
+            thresholds.append((x, np.clip(y, 0.0, 1.0)))
+        name = (
+            method
+            if dims is None and strength == 1.0
+            else f"{method}(strength={strength:g}, dims={len(selected)})"
+        )
+        return cls(list(targets), thresholds, name)
 
     def transform(self, predictions: np.ndarray) -> np.ndarray:
         """Calibrated scores in [0, 1], same shape as ``predictions``."""
@@ -116,6 +140,65 @@ class DimensionCalibrator:
             raise ValueError(f"unsupported calibrator format {payload.get('format_version')}")
         thresholds = [(np.asarray(x, float), np.asarray(y, float)) for x, y in payload["thresholds"]]
         return cls(list(payload["targets"]), thresholds, str(payload["method"]))
+
+
+# ---------------------------------------------------------------------------- map fitting (v2.1)
+
+
+def _strictly_increasing(x: np.ndarray, eps: float = 1e-9) -> np.ndarray:
+    """Make ``x`` strictly increasing (``np.interp`` needs it) by nudging ties upwards."""
+    out = np.asarray(x, float).copy()
+    for i in range(1, len(out)):
+        if out[i] <= out[i - 1]:
+            out[i] = out[i - 1] + eps
+    return out
+
+
+def _with_anchors(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Extend a map to the full [0, 1] input range by linear extrapolation of its end segments.
+
+    Without this, ``np.interp`` would hold the end values flat outside the fitted range, which compresses the
+    extremes again (the opposite of what range-compression calibration is for).
+    """
+    if x[0] > 0.0 and len(x) > 1:
+        slope = (y[1] - y[0]) / max(x[1] - x[0], 1e-9)
+        x, y = np.r_[0.0, x], np.r_[y[0] - slope * x[0], y]
+    if x[-1] < 1.0 and len(x) > 1:
+        slope = (y[-1] - y[-2]) / max(x[-1] - x[-2], 1e-9)
+        x, y = np.r_[x, 1.0], np.r_[y, y[-1] + slope * (1.0 - x[-1])]
+    return x, np.clip(y, 0.0, 1.0)
+
+
+def _fit_map(
+    method: str, pred: np.ndarray, label: np.ndarray, cfg: dict[str, Any]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Increasing threshold arrays (x, y) for one dimension."""
+    if method == "isotonic":
+        from sklearn.isotonic import IsotonicRegression  # fitting only; loading/applying needs NumPy only
+
+        iso = IsotonicRegression(y_min=0.0, y_max=1.0, increasing=True, out_of_bounds="clip")
+        iso.fit(pred, label)
+        return np.asarray(iso.X_thresholds_, float), np.asarray(iso.y_thresholds_, float)
+    if method == "quantile":
+        # quantile mapping: the q-th quantile of the predictions goes to the q-th quantile of the labels
+        probs = np.linspace(0.0, 1.0, int(cfg.get("quantiles", 101)))
+        x = _strictly_increasing(np.quantile(pred, probs))
+        y = np.maximum.accumulate(np.quantile(label, probs))
+        return _with_anchors(x, y)
+    # spline: monotone cubic (PCHIP) through the isotonic-smoothed means of equal-count prediction bins
+    from scipy.interpolate import PchipInterpolator
+    from sklearn.isotonic import IsotonicRegression
+
+    knots = int(cfg.get("knots", 12))
+    order = np.argsort(pred, kind="stable")
+    groups = [g for g in np.array_split(order, min(knots, len(order))) if len(g)]
+    bx = np.array([pred[g].mean() for g in groups])
+    by = np.array([label[g].mean() for g in groups])
+    by = IsotonicRegression(increasing=True).fit_transform(bx, by)
+    bx = _strictly_increasing(bx)
+    by = _strictly_increasing(by, 1e-7)  # strictly increasing knots keep the map rank-preserving
+    grid = np.linspace(bx[0], bx[-1], int(cfg.get("grid", 101)))
+    return _with_anchors(grid, PchipInterpolator(bx, by)(grid))
 
 
 # ---------------------------------------------------------------------------- metrics

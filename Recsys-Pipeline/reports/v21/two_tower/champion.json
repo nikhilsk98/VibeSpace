@@ -1,0 +1,85 @@
+{
+  "name": "registry champion",
+  "version": "v20261205-072351-da68598",
+  "registry_gate_metric_value": 0.45928499896303837,
+  "metrics": {
+    "val_recall_at_10": 0.11646983773517106,
+    "val_recall_at_50": 0.3247055937207085,
+    "val_recall_at_100": 0.45928499896303837,
+    "val_ndcg_at_10": 0.10816362510952654,
+    "val_coverage_at_100": 0.6824967071564466,
+    "val_coverage_at_10": 0.2793794819259476,
+    "val_mean_popularity_pct_top10": 0.9626154496889864,
+    "val_n_queries": 29414.0,
+    "test_recall_at_10": 0.09804945796018882,
+    "test_recall_at_50": 0.28700365422648455,
+    "test_recall_at_100": 0.4142843302712665,
+    "test_ndcg_at_10": 0.09428511663540935,
+    "test_coverage_at_100": 0.7020342455729548,
+    "test_coverage_at_10": 0.28933118688716525,
+    "test_mean_popularity_pct_top10": 0.9596093401634346,
+    "test_n_queries": 29442.0
+  },
+  "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+  "bias_on_this_split": {
+    "fairness": {
+      "groups": {
+        "history_group": {
+          "column": "history_group",
+          "groups": {
+            "heavy": {
+              "n": 9829.0,
+              "mean": 0.10447257600800736
+            },
+            "light": {
+              "n": 9849.0,
+              "mean": 0.12988698239192817
+            },
+            "medium": {
+              "n": 9736.0,
+              "mean": 0.08991444431088837
+            }
+          },
+          "compared": [
+            "light",
+            "heavy"
+          ],
+          "ratio": 0.8043344612685359,
+          "gated": true,
+          "passed": true
+        },
+        "language_group": {
+          "column": "language_group",
+          "groups": {
+            "english": {
+              "n": 27623.0,
+              "mean": 0.10926753773373021
+            },
+            "international": {
+              "n": 1791.0,
+              "mean": 0.09113772984521758
+            }
+          },
+          "compared": [
+            "english",
+            "international"
+          ],
+          "ratio": 0.8340787367910454,
+          "gated": true,
+          "passed": true
+        }
+      },
+      "passed": true,
+      "min_ratio": 0.8
+    },
+    "exposure": {
+      "long_tail_catalog_share": 0.7999414605590517,
+      "long_tail_top10_share": 0.024576666666666667,
+      "non_english_catalog_share": 0.17130103907507682,
+      "non_english_top10_share": 0.04475,
+      "distinct_movies_top10": 3818,
+      "long_tail_exposure_ratio": 0.030723081473350407,
+      "non_english_exposure_ratio": 0.261236010252029
+    }
+  }
+}
