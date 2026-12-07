@@ -103,6 +103,9 @@ Data-Pipeline/.venv/bin/dvc pull Recsys-Pipeline/dvc.yaml:prepare_data     # pre
 Data-Pipeline/.venv/bin/dvc pull Data-Pipeline/data/raw/movielens \
   Data-Pipeline/data/processed/movies_clean.parquet Data-Pipeline/data/processed/movie_dna_labels.parquet \
   Data-Pipeline/data/processed/plot_embeddings.npy Data-Pipeline/data/processed/plot_embeddings_index.parquet
+# v2.1 ranker inputs (contract D1 signals, trailers, providers; the mood file is Deployment/configs/mood_mapping_ui.yaml)
+Data-Pipeline/.venv/bin/dvc pull Data-Pipeline/data/processed/catalog_full/movie_signals.parquet \
+  Data-Pipeline/data/processed/catalog_full/movie_details.parquet
 ```
 
 The serving module alone (for the backend) installs with `pip install -r requirements-serving.txt` and
