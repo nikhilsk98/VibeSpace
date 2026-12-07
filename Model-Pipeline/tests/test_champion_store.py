@@ -52,6 +52,35 @@ def test_becoming_champion_copies_the_bundle(registry, bundle_dir, tmp_path) -> 
     assert meta["sha256"] == bundle.sha256 and meta["protected_at"]
 
 
+def test_champions_get_a_full_bucket_backup(registry, bundle_dir, tmp_path) -> None:
+    bundle = _push(registry, bundle_dir, tmp_path, "v20260101-000000-aaaaaaa")
+    registry.set_champion(bundle.version, "first")
+    assert registry.has_backup(bundle.version)
+    backup = registry.backend.root / "bucket" / "champions" / "bundles" / bundle.version
+    names = sorted(p.name for p in backup.iterdir())
+    assert names == [f"{bundle.version}.tar.gz", f"{bundle.version}.tar.gz.sha256"]
+    # both registry packages lose the version: pull still works from the bucket backup
+    registry.backend.delete_bundle(bundle.version)
+    registry.backend.delete_bundle(bundle.version, registry.champion_package)
+    assert registry.locate(bundle.version) == "backup"
+    assert registry.verify_remote(bundle.version) == bundle.version
+
+
+def test_backfill_backups_and_backups_off(registry, bundle_dir, tmp_path) -> None:
+    bundle = _push(registry, bundle_dir, tmp_path, "v20260101-000000-aaaaaaa")
+    registry.set_champion(bundle.version, "first")
+    for key in registry.backend.list_keys("champions/bundles/"):
+        registry.backend.delete_text(key)
+    assert not registry.has_backup(bundle.version)
+    assert registry.backfill_backups() == {bundle.version: "copied"}
+    assert registry.backfill_backups() == {bundle.version: "already backed up"}
+    off = ModelRegistry(LocalBackend(tmp_path / "other"), "movie-dna-champions", bucket_backup=False)
+    other = create_bundle(bundle_dir, tmp_path / "packed2", "v20260101-000001-bbbbbbb")
+    off.push(other)
+    off.set_champion(other.version, "first")
+    assert not off.has_backup(other.version) and off.backend.list_keys("champions/bundles/") == []
+
+
 def test_protect_is_idempotent(registry, bundle_dir, tmp_path) -> None:
     bundle = _push(registry, bundle_dir, tmp_path, "v20260101-000000-aaaaaaa")
     assert registry.protect(bundle.version) is True
@@ -177,3 +206,28 @@ def test_protect_cli(tree, capsys) -> None:
     assert json.loads(capsys.readouterr().out)["protected_versions"] == ["v-cli"]
     assert main(["list-versions", *args]) == EXIT_OK
     assert json.loads(capsys.readouterr().out)["protected_champions"] == ["v-cli"]
+
+
+def test_cleanup_policy_keeps_every_champion_package(tmp_path) -> None:
+    """infra/gcp_setup.sh: Keep rules cover every *-champions package and the recsys packages."""
+    script = Path(__file__).resolve().parents[1] / "infra" / "gcp_setup.sh"
+    text = script.read_text(encoding="utf-8")
+    functions = "\n".join(
+        text[text.index(f"{name}() {{") : text.index("\n}\n", text.index(f"{name}() {{")) + 3]
+        for name in ("json_list", "models_policy")
+    )
+    out = tmp_path / "policy.json"
+    env = {
+        "CHAMPIONS_PACKAGE": "movie-dna-champions",
+        "MODELS_PACKAGE": "movie-dna",
+        "RECSYS_PACKAGES": "two-tower ranker",
+    }
+    command = ["bash", "-c", f'{functions}\nmodels_policy "$1"', "_", str(out)]
+    subprocess.run(command, check=True, env=env)  # noqa: S603 - fixed argv
+    rules = {r["name"]: r for r in json.loads(out.read_text())}
+    keep = rules["keep-champions"]["condition"]["packageNamePrefixes"]
+    assert keep == ["movie-dna-champions", "two-tower-champions", "ranker-champions"]
+    latest = rules["keep-latest-10"]["mostRecentVersions"]["packageNamePrefixes"]
+    assert latest == ["movie-dna", "two-tower", "ranker"]
+    assert rules["keep-champions"]["action"]["type"] == "Keep"
+    assert rules["delete-older"]["action"]["type"] == "Delete"
