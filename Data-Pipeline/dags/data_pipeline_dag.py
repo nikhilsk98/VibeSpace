@@ -75,6 +75,10 @@ TASK_DOCS = {
                              "slice representation and `reports/catalog_full_report.md`.",
     "enrich_catalog_details": "Full catalog: TMDB details, credits, US providers and certification, and playable "
                               "trailers (YouTube oEmbed) into `catalog_full/movie_details.parquet` for the app.",
+    "build_movie_signals": "Full catalog: keyword complexity signal (`complexity_kw_score`, `mindbend_flag`) into "
+                           "`catalog_full/movie_signals.parquet`, its GX suite and `reports/movie_signals_report.md`.",
+    "build_provider_tiers": "Full catalog: check that every canonical US provider in `movie_details.parquet` has a "
+                            "tier in `configs/provider_tiers.yaml`; `reports/provider_tiers_report.md`.",
     "dvc_version": "`dvc commit` + `dvc push` of all pipeline outputs, then `dvc status`.",
 }
 
@@ -155,8 +159,10 @@ def build_dag(dag_id: str, layout: str, schedule: str | None, max_workers: int, 
             ops["download_movielens"] >> ops["fetch_tmdb_catalog"]
             [ops["fetch_tmdb_catalog"], ops["validate_processed"]] >> ops["build_catalog_full"]
             ops["build_catalog_full"] >> ops["encode_catalog_full"] >> ops["validate_catalog_full"]
-            ops["validate_catalog_full"] >> ops["enrich_catalog_details"]
-            [ops["detect_anomalies"], ops["bias_slicing"], ops["enrich_catalog_details"]] >> ops["dvc_version"]
+            ops["validate_catalog_full"] >> [ops["enrich_catalog_details"], ops["build_movie_signals"]]
+            ops["enrich_catalog_details"] >> ops["build_provider_tiers"]
+            [ops["detect_anomalies"], ops["bias_slicing"], ops["build_provider_tiers"],
+             ops["build_movie_signals"]] >> ops["dvc_version"]
     return dag
 
 

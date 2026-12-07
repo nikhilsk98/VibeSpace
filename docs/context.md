@@ -1,4 +1,4 @@
-# VibeSpace handoff notes (v2)
+# VibeSpace handoff notes (v2.1)
 
 What a new team member needs to pick the project up: where everything lives, how the parts connect, how to
 run and release, and what is still open. No secrets are in this file. Credentials come from Secret Manager
@@ -6,9 +6,20 @@ or an untracked `.env`; Google access comes from your own login with the role th
 
 ## 1. Repository
 
-GitHub `nikhilsk98/VibeSpace`. Phase 4 work goes into `phase4-integration` through one branch per part,
-`phase4/<part>`, with pull requests into `phase4-integration`. The release merges `phase4-integration` into
-`main` with a merge commit and tags `v2.0`.
+GitHub `nikhilsk98/VibeSpace`. `main` is production. `v2.0` (tag on `4777078`) is live as revision
+`vibespace-api-00022-key` (`main` `404246b`). v2.1 is built on `v21-integration`, created from `main`, with one
+branch per part:
+
+| Part | Owner | Branch | What |
+|---|---|---|---|
+| A | Sushant | `v21/data-signals` | keyword complexity signal, provider tiers, trailer coverage, IMDb daily fill, Airflow `dvc push` without keys |
+| B | Nikhil SH | `v21/model-accuracy` | encoder fine-tune, two-tower and ranker improvements, Model 1 calibration |
+| C | Nikhil KH | `v21/backend-fixes` | seen-it exclusion everywhere, smarter match meter, deduplicated vibe tags, provider preference, `model_versions`, guest swipe logging |
+| D | Nikhil SK | `v21/frontend-release` | frontend for the new fields, PR checks into `main`, cleanup, docs, release |
+
+Parts are merged into `v21-integration` in the order A → C → B → D. Then `v21-integration` goes to `main` through a
+pull request with a merge commit, the canary releases it and it is tagged `v2.1`. No squash, rebase or force-push.
+The `phase4/*` and `fix/v2-release-*` branches are fully merged into `main` and kept for history.
 
 | Folder | What | Start here |
 |---|---|---|
@@ -17,7 +28,7 @@ GitHub `nikhilsk98/VibeSpace`. Phase 4 work goes into `phase4-integration` throu
 | `Recsys-Pipeline/` | Models 2 and 3, two-tower retrieval + LightGBM ranker; light serving API `vibespace_recsys.serving` (installed in the serving image) | `Recsys-Pipeline/README.md` |
 | `Deployment/` | serving API (Cloud Run), CI/CD with canary, monitoring, retraining loop, catalog loader | `Deployment/README.md` |
 | `frontend/` | React app (mood check, swipe deck with trailers, match, details, matches, profile), built into the serving image and served by the API on the same origin; `/api` layer in `Deployment/app/api/` | `frontend/README.md` |
-| `.github/workflows/` | `model-train`, `deploy`, `monitor`, `frontend-ci`, `deploy-staging`, `refresh-providers` (+ data/recsys workflows of their parts) | the header comment of each file |
+| `.github/workflows/` | `model-train`, `deploy` (the only production deployer), `monitor`, `frontend-ci` and `deployment-ci` (checks on every pull request into `main` and `v21-integration`), `deploy-staging`, `refresh-providers`, `omdb-fill` (+ data/recsys workflows of their parts) | the header comment of each file |
 
 ## 2. Google Cloud
 
@@ -44,6 +55,9 @@ Project `vibespace-mlops`, region `us-east1`. Use a named gcloud configuration
 | C3 recsys | Part 3 → 4, 5 | package `vibespace_recsys.serving` (`TwoTowerEncoder`, `Ranker`, `build_ranker_features`, `FEATURE_COLUMNS`); bundles `two-tower`, `ranker`; pointers `recsys/two_tower/champion.json`, `recsys/ranker/champion.json` |
 | C4 API v2 | Part 4 → 5 | `Deployment/openapi.json`; `/v2` sessions, swipes, cards, me, likes, rooms, movies; Bearer Firebase ID token; flags `RETRIEVER=two_tower\|dna`, `RANKER=lightgbm\|score` |
 | C5 frontend | Part 5 | `frontend/`, same origin as the API (`/api`, types from `Deployment/openapi.json`), runtime config from `GET /api/config` |
+| D1 signals (v2.1) | A → B, C | `movie_signals.parquet` (DVC): `complexity_kw_score`, `complexity_keywords`, `mindbend_flag`, `signals_version`; `configs/complexity_keywords.yaml`, `configs/provider_tiers.yaml` |
+| D2 API (v2.1) | C → D | `meter: { percent, ready, reason, components: { fit, consistency, lead } }` on recommendation and match responses; `model_versions` on `/model-info` and `/api/health`; seen, passed, liked and super-liked movies are never suggested. Backward compatible. The frontend feature-detects it. |
+| D3 models (v2.1) | B → C, D | registry formats C2/C3 unchanged; new ranker features computed in `build_ranker_features` with safe defaults; `FEATURE_COLUMNS` stays the single source of truth |
 
 Recommendation flow: mood → target DNA → blend with the session vector and the long-term profile → candidates
 (two-tower top-200 ∪ DNA nearest neighbours) → hard filters → ranker (fallback: weighted-distance score) → MMR
@@ -78,7 +92,6 @@ Rollback by hand: `gcloud run services update-traffic vibespace-api --region us-
 | Item | Needs |
 |---|---|
 | Google sign-in in production | the Google provider needs an OAuth client created by the project owner in the console; email-link sign-in and guest mode work without it |
-| Unused table `catalog_movies` | left in `vibespace-db` (13,666 rows from an early Part 5 load); API v2 reads `movies`. Drop it after a team decision |
+| Unused table `catalog_movies` (deferred) | left in `vibespace-db` (13,666 rows, from an early Part 5 load); API v2 reads `movies`. Deferred in v2.1. When it is picked up, back it up to `gs://vibespace-model-registry-nsk/backups/`, then run `Deployment/scripts/drop_catalog_movies.py --confirm` through the Cloud SQL Auth Proxy |
 | Team alert address | re-run `bash Deployment/deploy/setup_monitoring.sh --email <team address>`; the alerts still use the original channel until then |
-| Cloud Monitoring signal in the canary from CI | grant `roles/monitoring.viewer` to the CI service account (the canary runs on probes alone without it) |
 | Unused scaffold files (audit F16) | remove after the team confirms in the release pull request |

@@ -110,8 +110,17 @@ def build_parser() -> argparse.ArgumentParser:
     v11.add_argument(
         "--experiment",
         default=None,
-        choices=("lightgbm-wide", "calibration", "genre-dropout", "encoder", "report"),
-        help="experiment: which v1.1 experiment to run",
+        choices=(
+            "lightgbm-wide",
+            "calibration",
+            "genre-dropout",
+            "encoder",
+            "report",
+            "encoder-v2",
+            "calibration-v2",
+            "report-v21",
+        ),
+        help="experiment: which v1.1 / v2.1 experiment to run",
     )
     v11.add_argument("--minutes", type=float, default=None, help="experiment lightgbm-wide: time cap")
     v11.add_argument("--catalog", default=None, help="predict-catalog: movies parquet (movies_clean columns)")
@@ -164,6 +173,40 @@ def _cmd_select(cfg: Any, stage: str | None) -> int:
     raise VibeSpaceModelError("no stage summary found; run `train` first")
 
 
+def _registry_champion(cfg: Any) -> dict[str, Any] | None:  # pragma: no cover - needs GCP read access
+    """Champion pointer of the registry (read-only), or ``None`` when the registry is not reachable."""
+    try:
+        from vibespace_model.promote import build_registry
+
+        return build_registry(cfg, dry_run=False).get_champion()  # read-only call
+    except Exception as exc:  # noqa: BLE001 - informational only
+        LOGGER.warning("registry champion not readable (%s); comparing with the retrained recipe only", exc)
+        return None
+
+
+def _cmd_experiment_v21(cfg: Any, args: argparse.Namespace, prep: Any) -> int:
+    from vibespace_model import accuracy_v21
+    from vibespace_model.catalog_dna import aligned_embeddings
+
+    info = json.loads(Path(args.encoder_info).read_text(encoding="utf-8")) if args.encoder_info else {}
+    emb = None
+    if args.embeddings and args.index:
+        emb = aligned_embeddings(Path(args.embeddings), Path(args.index), prep.dataset.movie_ids)
+    if args.experiment == "encoder-v2":
+        if emb is None:
+            raise ConfigError("experiment encoder-v2 needs --embeddings, --index and --encoder-info")
+        result = accuracy_v21.run_encoder_v2(cfg, prep, emb, info, _registry_champion(cfg))
+    else:
+        label = "frozen encoder"
+        if emb is not None:  # calibrate the recipe on the adopted fine-tuned embeddings
+            accuracy_v21.assert_encoder_matches_split(info, prep)
+            prep = accuracy_v21.with_embeddings(cfg, prep, emb)
+            label = str(info.get("name", "fine-tuned encoder"))
+        result = accuracy_v21.run_calibration_v2(cfg, prep, label)
+    _print({k: v for k, v in result.items() if k in ("experiment", "decision", "mlflow_run_id")})
+    return EXIT_OK
+
+
 def _cmd_experiment(cfg: Any, args: argparse.Namespace, skip: bool) -> int:
     from vibespace_model import experiments
     from vibespace_model.ci_run import prepare_ci
@@ -175,7 +218,14 @@ def _cmd_experiment(cfg: Any, args: argparse.Namespace, skip: bool) -> int:
     if args.experiment == "report":
         _print(experiments.write_results(cfg))
         return EXIT_OK
+    if args.experiment == "report-v21":
+        from vibespace_model import accuracy_v21
+
+        _print(accuracy_v21.write_results_v21(cfg))
+        return EXIT_OK
     prep = prepare_ci(cfg, skip)
+    if args.experiment in ("encoder-v2", "calibration-v2"):
+        return _cmd_experiment_v21(cfg, args, prep)
     if args.experiment == "lightgbm-wide":
         result = experiments.run_lightgbm_wide(cfg, prep, args.minutes)
     elif args.experiment == "calibration":

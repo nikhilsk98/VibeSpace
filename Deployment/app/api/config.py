@@ -17,7 +17,7 @@ from typing import Any
 
 import yaml
 
-from app.api.scoring import MatchCalibration
+from app.api.scoring import MatchCalibration, MeterSettings
 
 DEPLOYMENT_DIR = Path(__file__).resolve().parents[2]
 
@@ -34,11 +34,23 @@ DEFAULT_TIERS = (DeckTier(True, 50), DeckTier(False, 50), DeckTier(False, 10), D
 
 
 @dataclass
+class KeywordBoost:
+    """Complexity keyword signal in the deck (contract D1): rank boosts and per-mood DNA weight scales."""
+
+    moods: dict[str, float] = field(default_factory=dict)  # mood -> boost x complexity_kw_score (averaged over moods)
+    feelings: dict[str, float] = field(default_factory=dict)  # feeling -> boost (negative = avoid) x score
+    weight_scale: dict[str, dict[str, float]] = field(default_factory=dict)  # mood -> dimension -> weight factor
+    candidate_factor: int = 3  # candidates per card for keyword moods (more room for the boost to work)
+    keywords_file: Path | None = None  # D1 complexity_keywords.yaml; None = the built-in list (app/signals.py)
+
+
+@dataclass
 class ApiSettings:
     """Resolved settings."""
 
     mood_mapping_file: Path
     providers_file: Path
+    provider_tiers_file: Path | None = None  # contract D1 provider_tiers.yaml (overrides tiers in providers_us.yaml)
     image_base_url: str = "https://image.tmdb.org/t/p"
     poster_card: str = "w342"
     poster_details: str = "w500"
@@ -48,9 +60,14 @@ class ApiSettings:
     candidate_factor: int = 3
     memory_candidates: int = 400
     services_boost: float = 0.15
+    major_boost: float = 0.04  # no services picked: a small preference for movies on a major subscription
     superlike_bonus: float = 0.03
     calibration: MatchCalibration = field(default_factory=MatchCalibration)
     runners_up: int = 3
+    match_min_percent: int = 60  # the match is never below this live % when a candidate reaches it
+    keyword_boost: KeywordBoost = field(default_factory=KeywordBoost)
+    meter: MeterSettings = field(default_factory=MeterSettings)
+    match_pool: str = "liked"  # liked | fresh: where the match winner comes from (app/exclusion.py)
     more_like_this: int = 4
     similar_default: int = 8
     details_refresh_seconds: float = 600.0
@@ -71,6 +88,14 @@ class ApiSettings:
         return f"{self.image_base_url}/{size}{path}" if path else None
 
 
+def _provider_tiers_file(env: dict[str, str]) -> Path | None:
+    """``PROVIDER_TIERS_FILE``, else Data-Pipeline/configs/provider_tiers.yaml when it exists (D1), else None."""
+    if env.get("PROVIDER_TIERS_FILE"):
+        return Path(env["PROVIDER_TIERS_FILE"])
+    default = DEPLOYMENT_DIR.parent / "Data-Pipeline" / "configs" / "provider_tiers.yaml"
+    return default if default.is_file() else None
+
+
 def load_api_settings(env: dict[str, str] | None = None, config_file: Path | None = None) -> ApiSettings:
     """Read ``configs/api.yaml`` and apply the environment."""
     env = dict(os.environ if env is None else env)
@@ -83,6 +108,12 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
     images = raw.get("images") or {}
     deck = raw.get("deck") or {}
     match = raw.get("match") or {}
+    kw = raw.get("keyword_boost") or {}
+    meter = raw.get("meter") or {}
+    meter_fields = {k: type(getattr(MeterSettings, k))(v) for k, v in meter.items() if hasattr(MeterSettings, k)}
+    if env.get("METER_FORMULA"):  # smart | counter
+        meter_fields["formula"] = env["METER_FORMULA"]
+    kw_file = env.get("COMPLEXITY_KEYWORDS_FILE") or kw.get("keywords_file")
     details = raw.get("details") or {}
     limits = raw.get("rate_limits") or {}
     tiers = [DeckTier(bool(t.get("playable_only")), int(t.get("min_votes", 0))) for t in deck.get("tiers") or []]
@@ -90,6 +121,7 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
     return ApiSettings(
         mood_mapping_file=base / str(raw.get("mood_mapping", "mood_mapping_ui.yaml")),
         providers_file=base / str(raw.get("providers", "providers_us.yaml")),
+        provider_tiers_file=_provider_tiers_file(env),
         image_base_url=str(images.get("base_url", "https://image.tmdb.org/t/p")).rstrip("/"),
         poster_card=str(images.get("poster_card", "w342")),
         poster_details=str(images.get("poster_details", "w500")),
@@ -99,11 +131,25 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
         candidate_factor=int(deck.get("candidate_factor", 3)),
         memory_candidates=int(deck.get("memory_candidates", 400)),
         services_boost=float(deck.get("services_boost", 0.15)),
+        major_boost=float(deck.get("major_boost", 0.04)),
         superlike_bonus=float(deck.get("superlike_bonus", 0.03)),
         calibration=MatchCalibration(
             float(match.get("lo", 0.70)), float(match.get("hi", 0.97)), float(match.get("gamma", 0.6))
         ),
         runners_up=int(match.get("runners_up", 3)),
+        match_min_percent=int(match.get("min_percent", 60)),
+        match_pool=str(match.get("pool", "liked")),
+        meter=MeterSettings(**meter_fields),
+        keyword_boost=KeywordBoost(
+            moods={str(k): float(v) for k, v in (kw.get("moods") or {}).items()},
+            feelings={str(k): float(v) for k, v in (kw.get("feelings") or {}).items()},
+            weight_scale={
+                str(m): {str(d): float(x) for d, x in (dims or {}).items()}
+                for m, dims in (kw.get("weight_scale") or {}).items()
+            },
+            candidate_factor=int(kw.get("candidate_factor", deck.get("candidate_factor", 3))),
+            keywords_file=(base / str(kw_file)) if kw_file else None,
+        ),
         more_like_this=int(details.get("more_like_this", 4)),
         similar_default=int(details.get("similar_default", 8)),
         details_refresh_seconds=float(details.get("refresh_seconds", 600)),

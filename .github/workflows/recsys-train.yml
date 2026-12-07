@@ -1,5 +1,5 @@
 # Recsys training pipeline: data prep -> two-tower (tuned params, no Optuna) -> ranker -> gates -> bias ->
-# promote or keep the champions (packages two-tower / ranker + gs://vibespace-model-registry-nsk/recsys/).
+# mood-session report (non-blocking) -> promote or keep the champions (packages two-tower / ranker + gs://vibespace-model-registry-nsk/recsys/).
 #
 # Google Cloud access is keyless (Workload Identity Federation) through the repository variables
 # GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT (the same ones model-train uses).
@@ -18,6 +18,9 @@ on:
     paths:
       - "Recsys-Pipeline/**"
       - "Data-Pipeline/dvc.lock"
+      - "Data-Pipeline/configs/complexity_keywords.yaml"
+      - "Data-Pipeline/configs/provider_tiers.yaml"
+      - "Deployment/configs/mood_mapping_ui.yaml"
       - ".github/workflows/recsys-train.yml"
   schedule:
     - cron: "30 7 * * 1" # Mondays 07:30 UTC, after the daily feedback export
@@ -130,7 +133,9 @@ jobs:
             Data-Pipeline/data/processed/movies_clean.parquet \
             Data-Pipeline/data/processed/movie_dna_labels.parquet \
             Data-Pipeline/data/processed/plot_embeddings.npy \
-            Data-Pipeline/data/processed/plot_embeddings_index.parquet
+            Data-Pipeline/data/processed/plot_embeddings_index.parquet \
+            Data-Pipeline/data/processed/catalog_full/movie_signals.parquet \
+            Data-Pipeline/data/processed/catalog_full/movie_details.parquet
 
       - name: Add app feedback (once there are enough swipes)
         id: feedback
@@ -189,6 +194,20 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2086  # CI_ARGS / RUN_ARGS are option lists
           python -m vibespace_recsys ${CI_ARGS} --json-logs ci-run --out "${CI_OUT}" ${RUN_ARGS}
+
+      - name: Mood-session report (non-blocking)
+        # written by ci-run before the promotion step: new ranker vs the champion it would replace, in simulated
+        # app sessions per UI mood (genre fit, diversity, playable trailers, major services, complexity keywords)
+        if: ${{ always() && steps.skip.outputs.skip != 'true' }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          report="${CI_OUT}/reports/mood_eval/mood_eval.md"
+          if [[ -f "${report}" ]]; then
+            cat "${report}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Mood-session report not produced (see mood_eval in ${CI_OUT}/state.json)."
+          fi
 
       - name: Job summary
         if: ${{ always() && steps.skip.outputs.skip != 'true' }}

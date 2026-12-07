@@ -36,9 +36,9 @@ export function moodsText(ids: readonly string[]): string {
   return ids.map(moodLabel).join(" + ");
 }
 
-/** Toggle a mood; picking a 4th replaces the oldest. */
+/** Toggle a mood. With 3 picked a 4th is not added (one has to be removed first): nothing is dropped silently. */
 export function toggleMood(current: readonly MoodId[], id: MoodId): MoodId[] {
   if (current.includes(id)) return current.filter((m) => m !== id);
-  const next = [...current, id];
-  return next.length > MAX_MOODS ? next.slice(next.length - MAX_MOODS) : next;
+  if (current.length >= MAX_MOODS) return [...current];
+  return [...current, id];
 }

@@ -696,6 +696,7 @@ export interface components {
       ranker: string;
       /** Imdb Ratings */
       imdb_ratings: boolean;
+      model_versions: components["schemas"]["ModelVersionsOut"];
     };
     /**
      * AttributionOut
@@ -1133,6 +1134,7 @@ export interface components {
       runners_up: components["schemas"]["CardOut"][];
       /** Meter Percent */
       meter_percent: number;
+      meter: components["schemas"]["MeterOut"];
     };
     /**
      * MatchRecordOut
@@ -1248,16 +1250,53 @@ export interface components {
       swipes: number;
     };
     /**
+     * MeterComponentsOut
+     * @description Points behind the meter: fit (likes x their match %), consistency (up to 15), lead (up to 20).
+     */
+    MeterComponentsOut: {
+      /** Fit */
+      fit: number;
+      /** Consistency */
+      consistency: number;
+      /** Lead */
+      lead: number;
+    };
+    /**
      * MeterOut
-     * @description Match meter: likes x4 + super likes x8 (cap 100); ready at 75.
+     * @description Match meter (contract D2): fit + consistency + lead, capped at 100; ready at 75.
      */
     MeterOut: {
       /** Percent */
       percent: number;
       /** Ready */
       ready: boolean;
-      /** Lead */
+      /**
+       * Lead
+       * @description deprecated: top deck score minus the next three (kept for v2 clients)
+       */
       lead: number;
+      /**
+       * Reason
+       * @description one sentence for the meter sheet
+       */
+      reason: string;
+      components: components["schemas"]["MeterComponentsOut"];
+    };
+    /**
+     * ModelVersionsOut
+     * @description Versions served (None = not served): Movie DNA model, two-tower, ranker, catalog DNA, keyword signals.
+     */
+    ModelVersionsOut: {
+      /** Movie Dna */
+      movie_dna: string | null;
+      /** Two Tower */
+      two_tower: string | null;
+      /** Ranker */
+      ranker: string | null;
+      /** Catalog Dna */
+      catalog_dna: string | null;
+      /** Signals */
+      signals: string | null;
     };
     /**
      * MoodInfo
@@ -1461,8 +1500,19 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @deprecated
+       * @description deprecated alias of `exclude` (older clients): merged into `exclude` on the server
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
+      /**
+       * Exclude
+       * @description ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight
+       */
+      exclude?: number[];
     };
     /**
      * PostersOut
@@ -1522,6 +1572,12 @@ export interface components {
       logo_url: string;
       /** Is User Service */
       is_user_service: boolean;
+      /**
+       * Tier
+       * @description major_subscription | other | free_ad_supported | library (contract D1)
+       * @default other
+       */
+      tier: string;
     };
     /**
      * ProvidersListOut
@@ -1683,8 +1739,19 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @deprecated
+       * @description deprecated alias of `exclude` (older clients): merged into `exclude` on the server
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
+      /**
+       * Exclude
+       * @description ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight
+       */
+      exclude?: number[];
       /**
        * Count
        * @default 10
@@ -1973,8 +2040,19 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @deprecated
+       * @description deprecated alias of `exclude` (older clients): merged into `exclude` on the server
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
+      /**
+       * Exclude
+       * @description ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight
+       */
+      exclude?: number[];
     };
     /**
      * ShareIn

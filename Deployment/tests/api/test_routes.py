@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -78,13 +79,21 @@ def test_attribution_and_health(client: TestClient) -> None:
     assert health.status_code == 200 and body["status"] == "ok"
     assert body["catalog_size"] == 240 and body["deck_movies"] == 238 and body["playable_trailers"] > 100
     assert body["mood_mapping"] == "v1.1" and body["imdb_ratings"] is True
+    assert body["model_versions"] == {
+        "movie_dna": "dna-v3",  # no v1 bundle: the model behind the catalog DNA
+        "two_tower": None,
+        "ranker": "ranker-v2",
+        "catalog_dna": "dna-v3",
+        "signals": "keywords:builtin-v1",
+    }
 
 
 # ---------------------------------------------------------------------------- deck
 def test_deck_cards_have_the_card_fields(client: TestClient) -> None:
     body = deck(client, count=8)
     cards = body["cards"]
-    assert len(cards) == 8 and body["meter"] == {"percent": 0, "ready": False, "lead": body["meter"]["lead"]}
+    assert len(cards) == 8 and body["meter"]["percent"] == 0 and body["meter"]["ready"] is False
+    assert body["meter"]["components"] == {"fit": 0.0, "consistency": 0.0, "lead": 0.0} and body["meter"]["reason"]
     for card in cards:
         assert card["trailer"] is not None and card["trailer"]["playable"] is True  # tier 1: playable only
         assert card["poster_url"].startswith("https://image.tmdb.org/t/p/w342/")
@@ -123,7 +132,8 @@ def test_services_boost_puts_the_users_service_first(client: TestClient) -> None
     assert on_netflix[0]["availability_summary"].startswith("Netflix ✓")
 
 
-def test_meter_counts_likes_and_super_likes(client: TestClient) -> None:
+def test_counter_meter_counts_likes_and_super_likes(client: TestClient) -> None:
+    client.app.state.api.settings.meter = replace(client.app.state.api.settings.meter, formula="counter")  # type: ignore[attr-defined]
     ids = [c["id"] for c in deck(client, count=12)["cards"]]
     meter = deck(client, liked=ids[:5], superliked=ids[5:7])["meter"]
     assert meter["percent"] == 5 * 4 + 2 * 8 and meter["ready"] is False
@@ -198,9 +208,121 @@ def test_match_picks_a_liked_movie_and_super_likes_win(client: TestClient) -> No
     ids = [c["id"] for c in deck(client, count=10)["cards"]]
     body = client.post("/api/match", json=session(liked=ids[:4], superliked=[ids[4]])).json()
     assert body["movie"]["id"] in ids[:5] and len(body["runners_up"]) == 3
-    assert body["match_percent"] == body["movie"]["match_percent"] and body["meter_percent"] == 24
+    assert (
+        body["match_percent"] == body["movie"]["match_percent"]
+        and body["meter_percent"] == body["meter"]["percent"] > 0
+    )
     assert body["why"]["basis"] == "Based on your mood and swipes" and body["why"]["text"].endswith(".")
     assert body["availability_text"].startswith(("On ", "Rent it on", "Not streaming"))
+
+
+def _scores_at(svc: Any, monkeypatch: pytest.MonkeyPatch, fractions: dict[int, float]) -> None:
+    """Fix the live match score of some movies at a fraction of the calibration span (percent = 100 * x ** gamma)."""
+    cal = svc.settings.calibration
+    real = svc.match_score
+
+    def score(ctx: Any, movie_id: int) -> float:
+        if movie_id in fractions:
+            return cal.lo + fractions[movie_id] * (cal.hi - cal.lo)
+        return real(ctx, movie_id)
+
+    monkeypatch.setattr(svc, "match_score", score)
+
+
+def test_match_is_never_below_60_percent_live_when_a_candidate_reaches_it(
+    client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A super like under 60% used to beat a 62% like on the super like bonus; the floor keeps the 62% one."""
+    ids = [c["id"] for c in deck(client, count=10)["cards"]]
+    loved, liked, low = ids[0], ids[1], ids[2]
+    _scores_at(svc, monkeypatch, {loved: 0.35, liked: 0.45, low: 0.10})  # 53%, 62%, 25%
+    cal = svc.settings.calibration
+    span = cal.hi - cal.lo
+    assert cal.percent(cal.lo + 0.35 * span) < 60 <= cal.percent(cal.lo + 0.45 * span)
+    assert 0.35 * span + svc.settings.superlike_bonus > 0.45 * span  # without the floor the super like wins
+    body = client.post("/api/match", json=session(liked=[liked, low], superliked=[loved])).json()
+    assert body["movie"]["id"] == liked
+    assert body["match_percent"] == body["movie"]["match_percent"] == cal.percent(cal.lo + 0.45 * span) >= 60
+    # the runners-up carry their live % too
+    runners = {c["id"]: c["match_percent"] for c in body["runners_up"]}
+    assert runners[loved] == cal.percent(cal.lo + 0.35 * span) and runners[low] == cal.percent(cal.lo + 0.10 * span)
+
+
+def test_match_below_the_floor_still_lets_super_likes_win_close_calls(
+    client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No candidate reaches 60%: the floor changes nothing and the super like bonus still decides."""
+    ids = [c["id"] for c in deck(client, count=10)["cards"]]
+    loved, liked = ids[0], ids[1]
+    _scores_at(svc, monkeypatch, {loved: 0.20, liked: 0.30})  # 38%, 49%
+    body = client.post("/api/match", json=session(liked=[liked], superliked=[loved])).json()
+    assert body["movie"]["id"] == loved and body["match_percent"] < 60
+
+
+def test_match_percent_is_the_live_one_the_details_page_shows(client: TestClient) -> None:
+    """The match's % is recomputed from the session at reveal: the same number the movie's details give now."""
+    ids = [c["id"] for c in deck(client, count=12)["cards"]]
+    body = session(liked=ids[:8])
+    match = client.post("/api/match", json=body).json()
+    details = client.post(f"/api/movies/{match['movie']['id']}", json=body).json()
+    assert match["match_percent"] == details["ratings"]["match_percent"] == details["match_percent"]
+    for runner in match["runners_up"]:
+        again = client.post(f"/api/movies/{runner['id']}", json=body).json()
+        assert runner["match_percent"] == again["match_percent"]
+
+
+def test_why_theme_word_comes_from_the_titles_it_names(
+    client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The theme word in "like the X stories you liked" is one the named titles share, never one from another like."""
+    import dataclasses
+
+    from app.api import scoring
+
+    # movie 2 is "like" liked movie 4 (named next to the sentence); liked movie 6 is not, but shares a keyword
+    monkeypatch.setattr(scoring, "related_titles", lambda *a, **k: [(4, "Near Movie", "liked")])
+    keywords = {2: ("heist",), 4: ("robot",), 6: ("heist",)}
+    real_get = svc.details.get
+
+    def get(movie_id: int) -> Any:
+        facts = real_get(movie_id)
+        return dataclasses.replace(facts, keywords=keywords[movie_id]) if facts and movie_id in keywords else facts
+
+    monkeypatch.setattr(svc.details, "get", get)
+    why = client.post("/api/movies/2", json=session(liked=[4, 6])).json()["why"]
+    assert "heist" not in why["text"] and "a lot like Near Movie, which you liked tonight" in why["text"]
+    assert [t["title"] for t in why["related_titles"]] == ["Near Movie"]
+    keywords[4] = ("heist",)  # now the named title shares it: the sentence may use it
+    why = client.post("/api/movies/2", json=session(liked=[4, 6])).json()["why"]
+    assert "like the heist stories you liked tonight" in why["text"]
+
+
+def test_earlier_rounds_are_never_dealt_or_matched_again(client: TestClient) -> None:
+    """A new round tonight sends the first round's movies as ``earlier``: excluded everywhere, no effect on taste."""
+    first = [c["id"] for c in deck(client, count=6)["cards"]]
+    again = [c["id"] for c in deck(client, count=6, earlier=first)["cards"]]
+    assert again and not set(again) & set(first)
+    body = client.post("/api/match", json=session(earlier=first)).json()
+    assert body["movie"]["id"] not in first and not {c["id"] for c in body["runners_up"]} & set(first)
+    assert body["why"]["basis"] == "Based on your mood"  # earlier rounds are not this round's swipes
+
+
+def test_earlier_is_a_deprecated_alias_merged_into_exclude(client: TestClient) -> None:
+    """Old clients send ``earlier``, new ones ``exclude``: the server treats both as one "never suggest again" list."""
+    from app.api.schemas import OptionalSessionState, SessionState
+
+    st = SessionState.model_validate({"moods": ["cozy"], "exclude": [3, 5], "earlier": [5, 7, 7]})
+    assert st.exclude == [3, 5, 7]
+    assert SessionState.model_validate({"moods": ["cozy"], "earlier": [9]}).exclude == [9]
+    assert SessionState.model_validate({"moods": ["cozy"], "exclude": [2]}).exclude == [2]
+    assert OptionalSessionState.model_validate({"earlier": [4]}).exclude == [4]
+    first = [c["id"] for c in deck(client, count=6)["cards"]]
+    via_alias = deck(client, count=6, earlier=first[:3])["cards"]
+    via_exclude = deck(client, count=6, exclude=first[:3])["cards"]
+    assert [c["id"] for c in via_alias] == [c["id"] for c in via_exclude]
+    assert not {c["id"] for c in via_alias} & set(first[:3])
+    split = deck(client, count=6, earlier=first[:2], exclude=first[2:4])["cards"]
+    assert not {c["id"] for c in split} & set(first[:4])
 
 
 def test_match_never_reveals_a_movie_already_seen(client: TestClient) -> None:
@@ -312,13 +434,23 @@ def test_events_are_logged_in_the_monitoring_contract(client: TestClient, log_st
         line = [x for x in logs(log_stream) if x.get("event") == "swipe"][-1]
         assert line["action"] == v2_action and line["ui_action"] == action and line["session_id"] == sid
         assert line["feeling"] == "drained" and line["model_version"] == "dna-v3" and line["signed_in"] is False
+        # guests are anonymous: no user field, no IP; session, moods, movie, match % and model versions are there
+        assert line["guest"] is True and "user" not in line and not {"ip", "client_ip", "remote_addr"} & set(line)
+        assert line["moods"] == ["cozy"] and line["movie_id"] == 2 and line["match_percent"] == 81
+        assert line["model_versions"]["ranker"] == "ranker-v2" and line["model_versions"]["signals"]
     client.post(
         "/api/events",
         headers=ALICE,
         json={"session_id": sid, "moods": ["cozy"], "movie_id": 2, "action": "like", "position": 0},
     )
     line = [x for x in logs(log_stream) if x.get("event") == "swipe"][-1]
-    assert line["signed_in"] is True and "alice" not in str(line).lower() and "simulation" not in line
+    assert (
+        line["signed_in"] is True
+        and line["guest"] is False
+        and line["user"]
+        and "alice" not in str(line).lower()
+        and "simulation" not in line
+    )
     client.post(
         "/api/events",
         headers={"X-VibeSpace-Simulation": "locust"},
@@ -446,7 +578,7 @@ def test_seen_clear_tonight_reset_and_delete(client: TestClient, app_repo: Memor
     assert client.delete("/api/swipes/tonight", headers=ALICE).status_code == 204
     assert not [s for s in app_repo.v2.swipes if s["user_id"] == user.id] and user.id not in app_repo.v2.profiles
     assert client.delete("/api/me/taste", headers=ALICE).status_code == 204
-    assert user.id not in app_repo.seen
+    assert set(app_repo.seen[user.id].values()) == {None}  # ratings forgotten, "seen it" marks kept
     assert client.delete("/api/me", headers=ALICE).status_code == 204
     assert app_repo.v2.by_uid("alice") is None
 

@@ -20,15 +20,12 @@ describe("Frame", () => {
     expect(screen.getAllByRole("link", { name: "Matches" })[0]).toHaveAttribute("aria-current", "page");
   });
 
-  it("guests get Sign in (opens the sheet) or the Guest mode pill; users their avatar", async () => {
+  it("guests get Sign in (opens the sheet); users their avatar", async () => {
     useAuth.setState({ user: null });
     const { unmount } = renderAt(<Who />);
     screen.getByRole("button", { name: "Sign in" }).click();
     expect(useUi.getState().signInOpen).toBe(true);
     unmount();
-    const pill = renderAt(<Who guest="pill" />);
-    expect(screen.getByText("Guest mode")).toBeInTheDocument();
-    pill.unmount();
     useAuth.setState({ user: { uid: "u", displayName: "Alex", email: null, photoURL: null } });
     renderAt(<Who />);
     expect(screen.getByRole("link", { name: "Profile" })).toHaveTextContent("A");

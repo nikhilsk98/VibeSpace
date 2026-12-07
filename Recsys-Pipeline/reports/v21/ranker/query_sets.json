@@ -1,0 +1,30 @@
+{
+  "app": {
+    "train": {
+      "queries": 24035,
+      "positive_rows": 53695
+    },
+    "val": {
+      "queries": 5965,
+      "positive_rows": 13343
+    },
+    "test": {
+      "queries": 30000,
+      "positive_rows": 61333
+    }
+  },
+  "history": {
+    "train": {
+      "queries": 24035,
+      "positive_rows": 75546
+    },
+    "val": {
+      "queries": 5965,
+      "positive_rows": 18854
+    },
+    "test": {
+      "queries": 30000,
+      "positive_rows": 87974
+    }
+  }
+}

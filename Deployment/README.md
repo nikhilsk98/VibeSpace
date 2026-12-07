@@ -12,8 +12,8 @@ platform in [`infra/terraform/`](../infra/terraform/README.md))
 
 | Item | Value |
 |---|---|
-| Model served | `v20261123-005112-62822a4` (MLP, validation MAE 0.1542, test MAE 0.1563) |
-| Catalog | 13,666 movies with predicted DNA (built into the image) |
+| Model served | `v20261205-175732-d85759e` (MLP, validation MAE 0.155, test MAE 0.156, test Spearman 0.709); two-tower `v20261205-072351-da68598`, ranker `v20261205-181122-d85759e` |
+| Catalog | 61,404 movies in Cloud SQL `movies` (60,716 on the deck, 28,776 with a playable trailer); Model 1 trained on 13,666 |
 | Image | `us-east1-docker.pkg.dev/vibespace-mlops/vibespace-images/vibespace-api:<version>-<commit>`, 0.65 GB compressed / 1.9 GB unpacked |
 | Startup | 4.0 s locally (model load 1.2 s); 19 s on a Cloud Run cold start (1 vCPU, CPU boost) |
 | Latency | `/predict` p50 21 ms / p95 28 ms in the container; about 150 ms end to end from a laptop |
@@ -539,7 +539,7 @@ are in `assets/recsys_manifest.json`, in the startup log line and in `GET /model
 | Variable | Default | Meaning |
 |---|---|---|
 | `RETRIEVER` | `dna` (`two_tower` set by `deploy.sh`) | `two_tower` or `dna` (automatic fallback to `dna`); also read by API v2 |
-| `RANKER` | `score` (`lightgbm` set by `deploy.sh`) | `lightgbm` or `score` (automatic fallback to `score`); also read by API v2 |
+| `RANKER` | `score` (also what `deploy.sh` sets in v2.1) | `lightgbm` or `score` (automatic fallback to `score`); also read by API v2. v2.1 keeps LightGBM off: the C3 ranker orders the deck by viewing history and ignores tonight's mood, so the match meter does not fill. Request-time plugin failures are listed in `/model-info` `runtime_fallbacks` |
 | `VIBESPACE_LOG_SALT` | `vibespace` | salt of the hashed user id in swipe events |
 | `VIBESPACE_FAULT_RATE`, `VIBESPACE_FAULT_AFTER_REQUESTS` | off | canary drills only (see above) |
 | `CANARY_STEPS`, `CANARY_WATCH_SECONDS`, `CANARY_PROBE_INTERVAL_SECONDS` | `configs/canary.yaml` | canary overrides for `deploy.sh` |
@@ -579,6 +579,7 @@ logs them, NDCG, the per-version panels, session length and room completions sta
 | [`deploy.yml`](../.github/workflows/deploy.yml) | `model-train` finished successfully on `main` (deploys only if the champion changed); push to `main` touching `Deployment/**` except docs; manual run with `force` and `dry_run` | Job **lint and tests** (ruff, offline tests), then WIF login and `deploy.sh --builder docker`: no-traffic revision, smoke test, canary 10% → 50% → 100% with automatic rollback. Writes a job summary, opens the issue "New model deployed: <version>", "Deployment rolled back: <reason>" or "Canary rolled back: <reason>", sends an optional Slack message and uploads `last_deploy.json`, the smoke and canary results |
 | [`monitor.yml`](../.github/workflows/monitor.yml) | daily cron `17 7 * * *`; manual run (`since`, `simulation`, `trigger_retraining`) | Copies the model and reference out of the serving image, runs the decay check (DVC data) and the drift monitor (Cloud Logging, Evidently), writes a job summary and uploads the report artifact. On drift or decay it opens "Retraining triggered: <reasons>" and starts `model-train.yml`. Job **recsys**: like-rate, online NDCG@10 and ranker-feature drift from the swipe logs; on a quality drop or drift it opens "Recsys retraining triggered: <reasons>" and starts `recsys-train.yml` (when that workflow exists) |
 | [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml) | manual run (`dry_run`, `skip_catalog`); pull requests into `phase4-integration` from `phase4/*` (dry run) | Job **lint and tests** (ruff, mypy, OpenAPI drift check, unit, contract and integration tests against the docker-compose services), then WIF login and `deploy_staging.sh --builder docker`: image, migrations, catalog, new `vibespace-api-staging` revision, v1 + v2 smoke test, job summary. Never touches production |
+| [`deployment-ci.yml`](../.github/workflows/deployment-ci.yml) | pull requests into `main` or `v21-integration` touching `Deployment/**`, `Model-Pipeline/**` or `infra/**` | Job **lint, types and tests** (ruff, ruff format, mypy, OpenAPI drift check, unit, contract and integration tests against Postgres + pgvector, Redis and the Auth emulator). Deploys nothing; `deploy.yml` is the only workflow that deploys to production |
 | [`model-train.yml`](../.github/workflows/model-train.yml) | Model-Pipeline (unchanged) | Train, validate, bias check, promote; a new champion triggers `deploy.yml` |
 
 Both new workflows have narrow permissions (`deploy.yml`: `contents: read`, `id-token: write`,
@@ -734,10 +735,27 @@ Estimated for this project's traffic (demo use, a few deploys per week). Prices 
 Nothing in `Deployment/` is always on: no minimum instances, VMs or clusters. Phase 4 adds the Cloud SQL
 instance `vibespace-db` (`db-f1-micro`, always on, about $9 to $10 per month; provisioned for the v2 backend)
 and two more Cloud Run services that scale to zero (`vibespace-api-staging`, `vibespace-mlflow`). Cost check
-on 2026-12-04: billing budget "VibeSpace MLOps budget" $10/month; no Compute Engine VMs and no Memorystore
+on 2026-12-04: billing budget "VibeSpace MLOps budget" $10/month (raised to $25/month on 2026-12-06 for v2.1, alerts
+at 50%, 90% and 100%, since Cloud SQL alone is about $9 to $10); no Compute Engine VMs and no Memorystore
 (both APIs disabled); all Cloud Run services have minimum instances 0; images 3.4 GB, DVC bucket 1.6 GB,
-registry bucket under 1 MB. Cloud SQL is the item that can push the month over the $10 budget. To stop all costs,
+registry bucket under 1 MB. Cloud SQL is the largest item; a demo-mode hour (`demo_mode.sh on`) adds about $0.10
+to $0.20. To stop all costs,
 delete the service (`gcloud run services delete vibespace-api --region us-east1`) and the alert policies.
+
+### Demo mode and cold starts (v2.1)
+
+A new instance needs about a minute before it answers (container start and imports about 25 s, the v1 model
+about 15 s, the catalog about 6 s, the card facts about 12 s). Startup CPU boost is on for production and staging
+(`deploy.sh --cpu-boost`, Terraform `startup_cpu_boost`). With `VIBESPACE_V1=lazy` (staging since v2.1;
+production through the next canary) the v1 model loads in a background thread after `/v2` and `/api` are up, so the
+app is not held back by a model it does not use; v1 routes answer 503 until it is loaded and `/health` reports
+`model_version: "v1-loading"` meanwhile. For a live demo keep one instance warm and switch it back afterwards:
+
+```bash
+bash Deployment/deploy/demo_mode.sh on        # min instances 1 on vibespace-api (about $0.10-0.20 per hour)
+bash Deployment/deploy/demo_mode.sh off       # back to 0 after the demo
+bash Deployment/deploy/demo_mode.sh status    # --service vibespace-api-staging for staging; --dry-run prints only
+```
 
 ---
 

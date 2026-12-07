@@ -36,7 +36,7 @@ describe("App", () => {
     setServices({ api, auth });
     useSettings.setState({ theme: "light" });
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Pick a mood.");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Swipe. Match. Watch.");
     expect(document.documentElement.dataset.theme).toBe("light");
     await waitFor(() => expect(useAuth.getState().ready).toBe(true));
   });
@@ -72,6 +72,7 @@ describe("syncAfterSignIn", () => {
       moods: ["hyped"],
       feeling: "bored",
       seen: [{ id: 2, rating: null }],
+      // the live % the match was revealed with (the match screen's number), not the lower % its card was dealt with
       match: { movie_id: 1, moods: ["hyped"], match_percent: 91, feeling: "bored" },
       guest_sync: true,
     });

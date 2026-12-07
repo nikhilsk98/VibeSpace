@@ -27,6 +27,8 @@ describe("Matches", () => {
     renderAt(<Matches />, "/matches");
     expect(screen.getByRole("heading", { level: 1, name: "Matches" })).toBeInTheDocument();
     expect(screen.getByText("Nothing yet tonight")).toBeInTheDocument();
+    // through the mood check (the last mood stays picked), not straight to the deck
+    expect(screen.getByRole("link", { name: "Start swiping" })).toHaveAttribute("href", "/mood");
     fireEvent.click(
       within(screen.getByText(/You're in guest mode/).parentElement as HTMLElement).getByRole("button"),
     );
@@ -64,23 +66,45 @@ describe("Matches", () => {
     ]);
     expect(runners[0]).toHaveTextContent("Super liked");
     expect(runners[1]).not.toHaveTextContent(/liked/i);
-    expect(
-      within(lists[1] as HTMLElement)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual([expect.stringContaining("Movie 2"), expect.stringContaining("Movie 1")]);
-    expect(lists[1]).toHaveTextContent("Super liked");
-    expect(lists[1]).toHaveTextContent("2001 · Netflix ✓");
-    // one score per movie: Movie 2 is a runner-up and was liked; both rows show the runner-up's newer score
-    const pct = (li: Element) => li.querySelector("em")?.textContent;
-    const runnerPct = pct(runners[0] as Element);
+    // the other likes, without repeating the match or its runners-up (Movie 2 is a runner-up)
+    expect(screen.getByRole("heading", { name: "Also liked tonight" })).toBeInTheDocument();
     const likedRows = within(lists[1] as HTMLElement).getAllByRole("listitem");
-    expect(pct(likedRows[0] as Element)).toBe(runnerPct);
-    expect(pct(likedRows[1] as Element)).toBe(`${card(1).match_percent}%`);
+    expect(likedRows.map((li) => li.textContent)).toEqual([expect.stringContaining("Movie 1")]);
+    expect(lists[1]).toHaveTextContent("2001 · Netflix ✓");
+    // tonight's match and runners-up show the live % they were revealed with (63), as the match screen did, not
+    // the 40% the card was dealt with; other likes keep the % their card showed
+    const pct = (li: Element) => li.querySelector("em")?.textContent;
+    expect(pct(runners[0] as Element)).toBe("63%");
+    expect(pct(likedRows[0] as Element)).toBe(`${card(1).match_percent}%`);
     fireEvent.click(screen.getByRole("button", { name: "Rate" }));
     fireEvent.click(screen.getByRole("button", { name: "Loved it" }));
     expect(useSession.getState().seen).toEqual([{ id: 3, rating: "loved" }]);
     expect(screen.queryByRole("button", { name: "Rate" })).toBeNull();
+  });
+
+  it("Tonight without a match lists every like under You liked tonight", () => {
+    const s = useSession.getState();
+    s.swipe(card(1), "like", 0);
+    s.swipe(card(2), "superlike", 1);
+    renderAt(<Matches />, "/matches");
+    expect(screen.getByRole("heading", { name: "You liked tonight" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Runners-up" })).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("Tonight hides the liked list when the match and runners-up already show every like", () => {
+    const s = useSession.getState();
+    s.swipe(card(5), "like", 0);
+    s.swipe(card(2), "like", 1);
+    s.setMatch({
+      result: { ...matchResult(5), runners_up: [card(2)] },
+      moods: ["hyped"],
+      at: 1,
+      likes: 2,
+    });
+    renderAt(<Matches />, "/matches");
+    expect(screen.getByRole("heading", { name: "Runners-up" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /liked tonight/ })).toBeNull();
   });
 
   it("Saved as a guest asks to sign in; arrow keys move between the tabs", () => {

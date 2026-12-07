@@ -35,7 +35,7 @@ test("the top card plays its trailer muted, inline and without YouTube cookies",
   expect(src).toContain("playsinline=1");
   expect(src).toContain("enablejsapi=1");
   await expect(
-    visible(page.getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ })),
+    visible(page.getByRole("button", { name: /^Trailer playing.*\. Pause the .+ trailer$/ })),
   ).toContainText("Trailer playing, muted");
   expect((await context.cookies()).filter((c) => /youtube|google/.test(c.domain))).toEqual([]);
   expect(errors).toEqual([]);
@@ -47,7 +47,7 @@ test("the poster stays when YouTube is blocked", async ({ page, context }) => {
   const trailer = page.getByTestId("card-trailer").first();
   await expect(trailer).toHaveAttribute("data-state", "failed", { timeout: 15_000 });
   await expect(topCard(page).locator("img").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /(pause the .+ trailer|^Play trailer for )/ })).toHaveCount(
+  await expect(page.getByRole("button", { name: /(Pause the .+ trailer$|^Play trailer for )/ })).toHaveCount(
     0,
   );
 });
@@ -55,14 +55,22 @@ test("the poster stays when YouTube is blocked", async ({ page, context }) => {
 test("all four swipe directions by drag, the keyboard, and undo", async ({ page, context }) => {
   await prepare(context);
   const { errors } = watch(page);
+  // the meter is the API's (fit, consistency and lead): remember what the latest deck response said
+  const meters: number[] = [];
+  page.on("response", async (res) => {
+    if (!res.url().endsWith("/api/recommendations") || !res.ok()) return;
+    const body = (await res.json().catch(() => null)) as { meter?: { percent?: number } } | null;
+    if (typeof body?.meter?.percent === "number") meters.push(body.meter.percent);
+  });
   await startGuest(page);
 
-  const shortlist = () => visible(page.getByRole("link", { name: /^Shortlist, \d+ movies$/ }));
+  const shortlist = () =>
+    visible(page.getByRole("link", { name: /^Shortlist, (no movies|1 movie|\d+ movies)$/ }));
   const first = await topTitle(page);
   await drag(page, "right");
   await expect.poll(() => topTitle(page)).not.toBe(first);
   const laptop = (page.viewportSize()?.width ?? 0) >= 900;
-  if (!laptop) await expect(shortlist()).toHaveAccessibleName("Shortlist, 1 movies");
+  if (!laptop) await expect(shortlist()).toHaveAccessibleName("Shortlist, 1 movie");
   else await expect(page.getByRole("region", { name: "You liked tonight" })).toContainText(first);
 
   const second = await topTitle(page);
@@ -72,14 +80,18 @@ test("all four swipe directions by drag, the keyboard, and undo", async ({ page,
   const third = await topTitle(page);
   await drag(page, "up");
   await expect.poll(() => topTitle(page)).not.toBe(third);
-  // like +4, super like +8
-  await expect(
-    visible(
-      page
-        .getByRole("button", { name: "Match 12%, open the match meter" })
-        .or(page.getByRole("region", { name: "Match meter" }).getByText("12%", { exact: true })),
-    ),
-  ).toBeVisible();
+  // after a like and a super like the meter has moved, and it shows what the API last said
+  await expect.poll(() => meters.at(-1) ?? 0).toBeGreaterThan(0);
+  await expect
+    .poll(async () => {
+      const pct = `${meters.at(-1)}%`;
+      return visible(
+        page
+          .getByRole("button", { name: `Match ${pct}, open the match meter` })
+          .or(page.getByRole("region", { name: "Match meter" }).getByText(pct, { exact: true })),
+      ).isVisible();
+    })
+    .toBe(true);
 
   const fourth = await topTitle(page);
   await drag(page, "down");

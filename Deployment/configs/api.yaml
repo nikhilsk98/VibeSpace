@@ -18,6 +18,7 @@ deck:
   candidate_factor: 3        # ask the pipeline for count x this, then boost and cut
   memory_candidates: 400     # in-memory DNA neighbours added to the candidates of every tier
   services_boost: 0.15       # added to the ranker's relevance (0-1) when the movie streams on a user service
+  major_boost: 0.04          # no services picked: added when the movie streams on a major subscription (tiers)
   superlike_bonus: 0.03      # match pick: super likes win close calls
 match:
   # match % = 100 * clip((score - lo) / (hi - lo), 0, 1) ** gamma; calibrated by scripts/calibrate_match.py
@@ -25,6 +26,11 @@ match:
   hi: 0.9485
   gamma: 0.6
   runners_up: 3
+  # the winner is never below this live match % while another candidate reaches it (the super like bonus and
+  # close calls only decide among those)
+  min_percent: 60
+  # liked: the match is the best of tonight's likes (never one seen); fresh: unswiped candidates only
+  pool: liked
 details:
   more_like_this: 4
   similar_default: 8
@@ -40,3 +46,29 @@ rate_limits:
   events: 600/minute
 share:
   token_bytes: 9
+keyword_boost:
+  # Complexity keyword signal (contract D1; built-in keyword list until Data-Pipeline/configs/complexity_keywords.yaml
+  # is merged). Tuned with scripts/tune_keyword_boost.py on the labelled catalog.
+  moods:            # added to the ranker's relevance (0-1) x complexity_kw_score; averaged over the picked moods
+    mind_blown: 1.0
+    thoughtful: 0.35
+  feelings:
+    drained: -0.6   # nothing demanding when drained (outweighs most of a keyword mood's boost)
+  weight_scale:     # DNA weight factors per mood (complexity is weak in mapping v1: lean on the other dimensions)
+    mind_blown: {complexity: 0.3, suspense: 1.3, darkness: 1.2, realism: 1.2, emotional_intensity: 1.2}
+    thoughtful: {complexity: 0.4, realism: 1.3, emotional_intensity: 1.2, darkness: 1.1}
+  candidate_factor: 12   # a wider pool for keyword moods, so the boost has mind-bending films to lift
+meter:
+  # contract D2: percent = fit + consistency + lead (cap 100), ready at 75; formula: counter = v2 likes x4 + super x8
+  formula: smart
+  ready_at: 75
+  fit_per_like: 4.0         # each like adds 4 x (its match % / 80); super likes x2
+  fit_ref_percent: 80.0
+  keyword_fit_points: 25.0  # keyword moods: fit % + 25 x the deck's keyword boost of that like (capped at 100)
+  superlike_factor: 2.0
+  consistency_max: 15.0     # liked DNA spread (mean |x - centroid|): <= 0.08 full, >= 0.20 none (random likes ~0.22)
+  spread_full: 0.08
+  spread_zero: 0.20
+  consistency_full_at: 4
+  lead_max: 20.0            # top candidate's match score minus the mean of the next three: 0.006 = full
+  lead_span: 0.006          # (consistent sessions lead by ~0.005-0.015; raw scores, since match % caps at 100)

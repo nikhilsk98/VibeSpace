@@ -6,7 +6,7 @@ types are generated from the OpenAPI document these models produce (``Deployment
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, field_validator, model_validator
 
@@ -49,6 +49,11 @@ class SeenAnswer(_Request):
     rating: SeenValue | None = None
 
 
+def _merge_earlier(exclude: list[int], earlier: list[int]) -> list[int]:
+    """`earlier` is the deprecated name of `exclude` (sent by older clients): both mean "never suggest again"."""
+    return _unique([*exclude, *earlier]) if earlier else exclude
+
+
 class SessionState(_Request):
     """Tonight's session as the browser keeps it (sent with every request; nothing is stored for guests)."""
 
@@ -61,7 +66,20 @@ class SessionState(_Request):
     superliked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
+    earlier: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="deprecated alias of `exclude` (older clients): merged into `exclude` on the server",
+        json_schema_extra={"deprecated": True},
+    )
     seed_movie_id: MovieId | None = None
+    exclude: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description=(
+            "ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight"
+        ),
+    )
 
     @field_validator("moods")
     @classmethod
@@ -70,7 +88,12 @@ class SessionState(_Request):
             raise ValueError("moods must not repeat")
         return value
 
-    @field_validator("services", "liked", "superliked", "passed")
+    @model_validator(mode="after")
+    def _earlier_into_exclude(self) -> Self:
+        self.exclude = _merge_earlier(self.exclude, self.earlier)
+        return self
+
+    @field_validator("services", "liked", "superliked", "passed", "earlier")
     @classmethod
     def _dedupe(cls, value: list[int]) -> list[int]:
         return _unique(value)
@@ -86,7 +109,20 @@ class OptionalSessionState(_Request):
     superliked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
+    earlier: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="deprecated alias of `exclude` (older clients): merged into `exclude` on the server",
+        json_schema_extra={"deprecated": True},
+    )
     seed_movie_id: MovieId | None = None
+    exclude: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description=(
+            "ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight"
+        ),
+    )
 
     @field_validator("moods")
     @classmethod
@@ -94,6 +130,11 @@ class OptionalSessionState(_Request):
         if len(set(value)) != len(value):
             raise ValueError("moods must not repeat")
         return value
+
+    @model_validator(mode="after")
+    def _earlier_into_exclude(self) -> Self:
+        self.exclude = _merge_earlier(self.exclude, self.earlier)
+        return self
 
 
 class RecommendationsRequest(SessionState):
@@ -111,6 +152,9 @@ class ProviderOut(BaseModel):
     short_name: str
     logo_url: str
     is_user_service: bool
+    tier: str = Field(
+        default="other", description="major_subscription | other | free_ad_supported | library (contract D1)"
+    )
 
 
 class ProvidersOut(BaseModel):
@@ -174,12 +218,22 @@ class WhyOut(BaseModel):
     basis: Literal["Based on your mood and swipes", "Based on your mood"]
 
 
+class MeterComponentsOut(BaseModel):
+    """Points behind the meter: fit (likes x their match %), consistency (up to 15), lead (up to 20)."""
+
+    fit: float
+    consistency: float
+    lead: float
+
+
 class MeterOut(BaseModel):
-    """Match meter: likes x4 + super likes x8 (cap 100); ready at 75."""
+    """Match meter (contract D2): fit + consistency + lead, capped at 100; ready at 75."""
 
     percent: int = Field(ge=0, le=100)
     ready: bool
-    lead: float
+    lead: float = Field(description="deprecated: top deck score minus the next three (kept for v2 clients)")
+    reason: str = Field(description="one sentence for the meter sheet")
+    components: MeterComponentsOut
 
 
 class RecommendationsOut(BaseModel):
@@ -198,6 +252,7 @@ class MatchOut(BaseModel):
     availability_text: str
     runners_up: list[CardOut]
     meter_percent: int
+    meter: MeterOut
 
 
 class CastFullOut(BaseModel):
@@ -320,6 +375,16 @@ class ClientConfigOut(BaseModel):
     auth_emulator_host: str | None = None
 
 
+class ModelVersionsOut(BaseModel):
+    """Versions served (None = not served): Movie DNA model, two-tower, ranker, catalog DNA, keyword signals."""
+
+    movie_dna: str | None
+    two_tower: str | None
+    ranker: str | None
+    catalog_dna: str | None
+    signals: str | None
+
+
 class ApiHealthOut(BaseModel):
     """Readiness of the /api layer."""
 
@@ -332,6 +397,7 @@ class ApiHealthOut(BaseModel):
     retriever: list[str]
     ranker: str
     imdb_ratings: bool
+    model_versions: ModelVersionsOut
 
 
 class EventIn(_Request):

@@ -150,6 +150,15 @@ calibration:
   precision_k: 50             # precision@50: top-50 predicted movies in the true top 20%
   top_share: 0.2
   max_mae_increase: 0.002     # adoption: mean MAE may get at most this much worse
+  # v2.1 range-compression calibration (experiment calibration-v2; reports/v21/calibration-v2)
+  v2:
+    trigger_ratio: 0.8        # try only if prediction std / label std < 0.8 on a dimension (validation)
+    methods: [spline, quantile]
+    scopes: [compressed, all] # only the compressed dimensions, or every dimension
+    strengths: [0.5, 1.0]     # blend of the map with the identity
+    folds: 5                  # cross-fitting inside the validation split for the selection
+    precision_rule: non_decreasing  # strictly increasing maps cannot change rankings (see accuracy_v21)
+    require_range_improvement: true # the step exists to reduce range compression; it must not get worse
 
 # Plot encoder used for Model 1 (``encoder.json`` in the bundle when a fine-tuned encoder is adopted).
 encoder:
@@ -167,6 +176,30 @@ encoder:
     time_cap_minutes: 60
     eval_every_steps: 100
     patience_evals: 4
+  # v2.1: plot-encoder fine-tune v2 (``encoder_finetune --recipe v2``; reports/v21/encoder-v2)
+  finetune_v2:
+    max_epochs: 10
+    batch_size: 32
+    learning_rate: 0.00002     # replaced by the search's best value
+    head_learning_rate: 0.001  # replaced by the search's best value
+    warmup_ratio: 0.1
+    max_seq_length: 256
+    head_hidden: 0
+    amp: bf16                  # mixed precision on CUDA (fp16 + loss scaling without bf16; off on CPU)
+    time_cap_minutes: 60
+    eval_every_steps: 150
+    patience_evals: 6
+    search:
+      n_trials: 20             # Optuna, at most 20
+      # a trial is scored by the champion recipe retrained on its re-encoded plots (validation MAE);
+      # "head" = the text head's own validation MAE (first run: picked rates that hurt the MLP, see docs)
+      objective: downstream
+      epochs: [1, 10]          # searched per trial (integer); the final run uses the best value
+      encoder_lr: [0.000005, 0.0001]
+      head_lr: [0.0003, 0.005]
+      startup_trials: 6
+      trial_cap_minutes: 8
+      time_cap_minutes: 75
 
 # Genre face-validity check and the genre-dropout experiment (audit F12).
 face_validity:

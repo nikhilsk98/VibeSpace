@@ -645,7 +645,14 @@ Relative paths resolve against `Model-Pipeline/`. Environment overrides: `RANDOM
   (section 19; setup record in `docs/ci_setup_for_later.md`).
 - Only Model 1 (Movie DNA) is in scope; the ranker (Model 3) comes later.
 
-## 24. Model 1 v1.1 (Phase 4)
+## 24. Model 1 v1.1 (Phase 4) and v2.1
+
+**v2.1** ([`docs/model_v21.md`](docs/model_v21.md), results [`reports/v21/results.md`](reports/v21/results.md)):
+plot-encoder fine-tune v2 (mixed precision, up to 10 epochs, 20-trial Optuna search scored by the champion
+recipe's validation MAE) gains +0.00189 validation MAE (< 0.002) → **not adopted**; spline / quantile-mapping
+calibration of the range-compressed dimensions cannot lower calibration error without narrowing the range
+further → **not adopted**. The frozen encoder and the uncalibrated champion recipe stay.
+
 
 Details, numbers and reproduction commands: [`docs/model_v1_1.md`](docs/model_v1_1.md); results table:
 [`reports/v1_1/results.md`](reports/v1_1/results.md); calibration: [`docs/calibration.md`](docs/calibration.md);

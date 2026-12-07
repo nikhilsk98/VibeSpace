@@ -2,12 +2,17 @@
 import type { ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@/store/auth";
+import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 
-export function Wordmark({ to = "/" }: { to?: string }) {
+/** The VibeSpace logo: the mark (design/logo; the on-light file in light mode, never recolored) and the name
+ *  "VibeSpace" set as text, or just the mark where space is tight (`mark`). */
+export function Wordmark({ to = "/", mark = false }: { to?: string; mark?: boolean }) {
+  const tone = useSettings((s) => s.theme) === "light" ? "on-light" : "on-dark";
   return (
-    <Link to={to} className="wm" aria-label="VibeSpace home">
-      Vibe<span>Space</span>
+    <Link to={to} className={mark ? "wm wm-mark" : "wm"} aria-label="VibeSpace home">
+      <img src={`/assets/logo/vibespace-mark-color-${tone}.svg`} alt="" />
+      {mark ? null : <span aria-hidden="true">VibeSpace</span>}
     </Link>
   );
 }
@@ -43,8 +48,8 @@ export function Tabs() {
   );
 }
 
-/** Signed-in avatar, or the Sign in button (opens the sheet) / the "Guest mode" pill. */
-export function Who({ guest = "signin" }: { guest?: "signin" | "pill" }) {
+/** Signed-in avatar, or the Sign in button (opens the sheet): the same on every page. */
+export function Who() {
   const user = useAuth((s) => s.user);
   const openSignIn = useUi((s) => s.openSignIn);
   if (user) {
@@ -55,7 +60,6 @@ export function Who({ guest = "signin" }: { guest?: "signin" | "pill" }) {
       </Link>
     );
   }
-  if (guest === "pill") return <span className="pill">Guest mode</span>;
   return (
     <button type="button" className="signin" onClick={() => openSignIn()}>
       Sign in

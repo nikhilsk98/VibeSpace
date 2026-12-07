@@ -170,6 +170,22 @@ async def test_failing_plugins_fall_back() -> None:
     assert rec.ranker == "score" and [c["movie_id"] for c in rec.cards] == [3, 2]
 
 
+async def test_request_time_plugin_failures_are_counted() -> None:
+    """A plugin that loads but raises on every request (v2.0's LightGBM ranker, bug D07) shows up in
+    runtime_fallbacks, which /model-info reports, instead of only in the logs."""
+    from app.v2.recommend.pipeline import reset_runtime_fallbacks, runtime_fallbacks
+
+    reset_runtime_fallbacks()
+    catalog = catalog_frame([{"movie_id": i, "dna": vec(0.1 * i)} for i in range(1, 8)])
+    ranker = FakeRanker(error=RuntimeError("plot_embeddings are required"))
+    for _ in range(2):
+        await pipeline(catalog, [(FakeRetriever([1, 2, 3]), 10)], ranker).recommend(query(vec(0.3), k=2))
+    failures = runtime_fallbacks()
+    assert failures == {"ranker:fake_ranker": {"count": 2, "last_error": "RuntimeError: plot_embeddings are required"}}
+    reset_runtime_fallbacks()
+    assert runtime_fallbacks() == {}
+
+
 async def test_no_candidates_returns_no_cards() -> None:
     catalog = catalog_frame([{"movie_id": 1, "dna": vec(0.5), "language": "fr"}])
     rec = await pipeline(catalog, [(FakeRetriever([1]), 10)], ScoreRanker()).recommend(query(languages=["en"]))

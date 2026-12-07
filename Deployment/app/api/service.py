@@ -25,10 +25,12 @@ from app.api.config import ApiSettings, DeckTier
 from app.api.details import CardFacts, DetailsStore, slugify
 from app.api.external import OmdbClient, TrailerChecker
 from app.api.moods import MOOD_IDS, AppMoods, AppTarget
-from app.api.providers import ProviderCatalog, availability_summary, availability_text
+from app.api.providers import ProviderCatalog, availability_summary, availability_text, major_ids
 from app.api.repo import AppRepository
 from app.api.schemas import OptionalSessionState, SessionState
 from app.events import user_hash
+from app.exclusion import suggestable
+from app.signals import KeywordSignal, keyword_adjustment, load_keyword_list
 from app.v2.auth import AuthUser
 from app.v2.catalog import Catalog
 from app.v2.db.repository import ProfileRecord, UserRecord
@@ -39,6 +41,7 @@ from app.v2.recommend.rankers import ScoreRanker, match_scores
 from app.v2.recommend.retrievers import InMemoryDnaRetriever
 from app.v2.recommend.session_math import query_vector
 from app.v2.service import V2Services
+from app.versions import model_versions, swipe_version_fields
 
 LOGGER = logging.getLogger("vibespace.api")
 UI_TO_V2 = {"like": "like", "superlike": "love", "pass": "skip"}
@@ -104,8 +107,13 @@ class AppService:
         self.versions = dict(versions or {})
         self.log = log
         self.dimensions = list(v2.dimensions)
+        if v2.exclusions is None:  # /v2 sessions skip what the user saw in the app too (app/exclusion.py)
+            v2.exclusions = repo.excluded_movies
         self._tier_cache: dict[tuple[Any, ...], tuple[Catalog, RecommendationPipeline]] = {}
         self._posters: tuple[Any, list[str]] | None = None
+        self.keywords = load_keyword_list(settings.keyword_boost.keywords_file)
+        self.majors = major_ids(providers)
+        self._kw_cache: dict[int, KeywordSignal] = {}
         self._pending_checks: set[int] = set()
         self._tasks: set[asyncio.Task[Any]] = set()
         self.started = False
@@ -132,6 +140,7 @@ class AppService:
             passed=list(st.passed),
             seen=[(s.id, s.rating) for s in st.seen],
             seed_movie_id=st.seed_movie_id,
+            exclude=list(getattr(st, "exclude", []) or []),
         )
 
     async def context(self, st: SessionState | OptionalSessionState, user: UserRecord | None, k: int = 10) -> Context:
@@ -140,7 +149,7 @@ class AppService:
         session = self._session(st)
         moods = session.moods[:3] if st.moods else NEUTRAL_MOODS
         seed = catalog.dna_of(session.seed_movie_id) if session.seed_movie_id else None
-        target = self.moods.resolve(moods, session.feeling, seed)
+        target = self.moods.resolve(moods, session.feeling, seed, self.settings.keyword_boost.weight_scale)
         vector = scoring.session_vector(target.target, scoring.replay_steps(session), catalog.dna_of)
         profile = ProfileRecord(None, 0, None)
         excluded = session.excluded()
@@ -165,6 +174,24 @@ class AppService:
         )
         query = Query(state=state, vector=q, weights=target.weights, limits=target.limits, seen=excluded, k=k)
         return Context(session, target, query, catalog, services, excluded, user is not None)
+
+    # ------------------------------------------------------------------ complexity keyword signal (D1)
+    def signal(self, catalog: Catalog, movie_id: int) -> KeywordSignal:
+        """The movie's complexity keyword signal: the catalog's D1 columns, else computed from its TMDB keywords."""
+        cached = self._kw_cache.get(movie_id)
+        if cached is not None:
+            return cached
+        facts = self.details.get(movie_id)
+        computed = self.keywords.signal(facts.keywords if facts else ())
+        row = catalog.row(movie_id)
+        if row is not None and np.isfinite(catalog.kw_score[row]):
+            computed = KeywordSignal(float(catalog.kw_score[row]), computed.keywords, bool(catalog.mindbend[row]))
+        self._kw_cache[movie_id] = computed
+        return computed
+
+    def _keyword_moods(self, ctx: Context) -> bool:
+        kb = self.settings.keyword_boost
+        return any(m in kb.moods for m in ctx.target.moods) or (ctx.session.feeling or "") in kb.feelings
 
     # ------------------------------------------------------------------ scoring and cards
     def match_score(self, ctx: Context, movie_id: int) -> float:
@@ -208,11 +235,30 @@ class AppService:
             "backdrop_url": s.image(s.backdrop, facts.backdrop_path if facts else None),
             "trailer": trailer,
             "match_percent": s.calibration.percent(score),
-            "vibe_tags": scoring.vibe_tags(catalog.dna[row], ctx.target.weights, self.dimensions),
+            "vibe_tags": self.vibe_tags(ctx, movie_id),
             "cast": [{"name": n, "photo_url": s.image(s.cast, p)} for n, p in (facts.cast if facts else ())],
             "providers": providers,
             "availability_summary": availability_summary(providers),
         }
+
+    def mind_bending(self, catalog: Catalog, movie_id: int) -> bool:
+        """May this movie be called mind-bending (keyword signal or a supporting genre)?"""
+        row = catalog.row(movie_id)
+        sig = self.signal(catalog, movie_id)
+        genres = catalog.genre_sets[row] if row is not None else frozenset()
+        return scoring.mind_bending_ok(sig.mindbend, sig.score, genres)
+
+    def vibe_tags(self, ctx: Context, movie_id: int) -> list[str]:
+        """The one vibe-tag function: card, details, match, Matches and "why" all show these."""
+        row = ctx.catalog.row(movie_id)
+        if row is None:
+            return []
+        return scoring.vibe_tags(
+            ctx.catalog.dna[row],
+            ctx.target.weights,
+            self.dimensions,
+            mind_bending=self.mind_bending(ctx.catalog, movie_id),
+        )
 
     def why(self, ctx: Context, movie_id: int) -> dict[str, Any]:
         """Template sentence, related liked titles, tags and basis."""
@@ -229,15 +275,18 @@ class AppService:
 
         related = scoring.related_titles(dna, movie_id, positives, catalog.dna_of, title_of)
         facts = self.details.get(movie_id)
-        liked_keywords = [f.keywords for f in (self.details.get(m) for m, _ in positives) if f is not None]
+        # the theme word comes from the titles named next to it, so the sentence and the chips always agree
+        liked_keywords = [f.keywords for f in (self.details.get(m) for m, _, _ in related) if f is not None]
         keyword = scoring.shared_keyword(facts.keywords if facts else (), liked_keywords) if related else None
-        vibes = scoring.shared_vibes(dna, ctx.target.target, ctx.target.weights, self.dimensions)
+        ok = self.mind_bending(catalog, movie_id)
+        vibes = scoring.shared_vibes(dna, ctx.target.target, ctx.target.weights, self.dimensions, mind_bending=ok)
         swiped = ctx.session.swiped
         labels = [self.moods.label(m) for m in ctx.target.moods] if len(ctx.target.moods) <= 3 else ["any"]
+        idea = scoring.keyword_idea(ctx.target.moods, self.signal(catalog, movie_id).keywords) if not keyword else None
         return {
-            "text": scoring.why_text(vibes, labels, related, keyword, swiped),
+            "text": scoring.why_text(vibes, labels, related, keyword, swiped, idea),
             "related_titles": [{"id": m, "title": t} for m, t, _ in related],
-            "tags": scoring.vibe_tags(dna, ctx.target.weights, self.dimensions),
+            "tags": self.vibe_tags(ctx, movie_id),
             "basis": scoring.BASIS_SWIPES if swiped else scoring.BASIS_MOOD,
         }
 
@@ -280,58 +329,126 @@ class AppService:
         excluded = set(ctx.excluded) | set(extra_excluded or ())
         picked: list[tuple[int, float]] = []
         boost = self.settings.services_boost
+        kb = self.settings.keyword_boost
+        keyword_moods = self._keyword_moods(ctx)
+        factor = kb.candidate_factor if keyword_moods else self.settings.candidate_factor
         for tier in self.settings.tiers:
             need = count - len(picked)
             if need <= 0:
                 break
             _, pipeline = self._tier(ctx.catalog, tier)
-            query = replace(
-                ctx.query, seen=excluded | {m for m, _ in picked}, k=max(need * self.settings.candidate_factor, need)
-            )
+            query = replace(ctx.query, seen=excluded | {m for m, _ in picked}, k=max(need * factor, need))
             rec = await pipeline.recommend(query)
-            scored = []
-            for card in rec.cards:
-                facts = self.details.get(card["movie_id"])
-                on_service = bool(facts and ctx.services and (facts.stream_ids & ctx.services))
-                scored.append(
-                    (card["rank_score"] + (boost if on_service else 0.0), card["movie_id"], card["match_score"])
+            adjust = (
+                keyword_adjustment(
+                    ctx.target.moods,
+                    ctx.session.feeling,
+                    [self.signal(ctx.catalog, int(c["movie_id"])).score for c in rec.cards],
+                    kb.moods,
+                    kb.feelings,
                 )
+                if keyword_moods
+                else [0.0] * len(rec.cards)
+            )
+            scored = []
+            for card, kw in zip(rec.cards, adjust, strict=True):
+                facts = self.details.get(card["movie_id"])
+                if ctx.services:
+                    service_boost = boost if facts and facts.stream_ids & ctx.services else 0.0
+                else:  # no services picked: a small preference for the major subscriptions
+                    service_boost = self.settings.major_boost if facts and facts.stream_ids & self.majors else 0.0
+                scored.append((card["rank_score"] + service_boost + kw, card["movie_id"], card["match_score"]))
             scored.sort(key=lambda t: -t[0])
             for _, movie_id, match in scored[:need]:
                 picked.append((int(movie_id), float(match)))
-        return picked
+        return suggestable(picked, excluded, key=lambda t: t[0])
 
     async def recommendations(self, req: Any, user: UserRecord | None) -> dict[str, Any]:
         """``POST /api/recommendations``."""
         ctx = await self.context(req, user, req.count)
         picked = await self.deck(ctx, req.count, set(req.queued))
         cards = [self.card(ctx, m, s) for m, s in picked]
-        meter = scoring.meter(len(ctx.session.liked), len(ctx.session.superliked), [s for _, s in picked])
-        return {"cards": cards, "meter": meter}
+        return {"cards": cards, "meter": self.meter(ctx, [s for _, s in picked])}
+
+    # ------------------------------------------------------------------ match and meter
+    def match_candidates(self, ctx: Context) -> dict[int, float]:
+        """Movies the match may reveal, scored (super likes win close calls)."""
+        bonus = self.settings.superlike_bonus
+        out: dict[int, float] = {}
+        for movie_id, kind in ctx.session.match_candidates(self.settings.match_pool):
+            if ctx.catalog.row(movie_id) is None:
+                continue
+            out[movie_id] = self.match_score(ctx, movie_id) + (bonus if kind == "superliked" else 0.0)
+        return out
+
+    def meter(self, ctx: Context, deck_scores: list[float] | None = None) -> dict[str, Any]:
+        """The match meter (contract D2) for this session."""
+        session, s = ctx.session, self.settings.meter
+        if s.formula == "counter":
+            return scoring.counter_meter(len(session.liked), len(session.superliked), deck_scores or ())
+        likes = [(m, "superliked") for m in session.superliked]
+        likes += [(m, "liked") for m in session.liked if m not in session.superliked]
+        likes = [(m, k) for m, k in likes if (r := ctx.catalog.row(m)) is not None and ctx.catalog.has_dna[r]]
+        pct = self.settings.calibration.percent
+        rows = [r for m, _ in likes if (r := ctx.catalog.row(m)) is not None]
+        dna = ctx.catalog.dna[rows] if rows else np.zeros((0, len(self.dimensions)))
+        ranked = sorted(self.match_candidates(ctx).items(), key=lambda kv: -kv[1])
+        top_title = None
+        if ranked:
+            top_title = str(ctx.catalog.record(ctx.catalog.row(ranked[0][0]))["title"])  # type: ignore[arg-type]
+        kb = self.settings.keyword_boost
+        adjust = (
+            keyword_adjustment(
+                ctx.target.moods,
+                ctx.session.feeling,
+                [self.signal(ctx.catalog, m).score for m, _ in likes],
+                kb.moods,
+                kb.feelings,
+            )
+            if self._keyword_moods(ctx)
+            else [0.0] * len(likes)
+        )
+        # a Mind-blown like is picked partly for its keywords, so its fit counts them as the deck does
+        fits = [
+            min(100.0, max(0.0, pct(self.match_score(ctx, m)) + s.keyword_fit_points * a))
+            for (m, _), a in zip(likes, adjust, strict=True)
+        ]
+        return scoring.smart_meter(
+            [(f, k) for f, (_, k) in zip(fits, likes, strict=True)],
+            dna,
+            [sc for _, sc in ranked],
+            s,
+            top_title,
+            deck_scores or (),
+        )
 
     # ------------------------------------------------------------------ match
     async def match(self, st: SessionState, user: UserRecord | None) -> dict[str, Any]:
         """``POST /api/match``: the liked movie that best fits the session (super likes win close calls)."""
         ctx = await self.context(st, user)
-        bonus = self.settings.superlike_bonus
-        candidates: dict[int, float] = {}
-        for movie_id, kind in ctx.session.match_candidates():
-            if ctx.catalog.row(movie_id) is None:
-                continue
-            candidates[movie_id] = self.match_score(ctx, movie_id) + (bonus if kind == "superliked" else 0.0)
+        candidates = self.match_candidates(ctx)
         ranked = sorted(candidates.items(), key=lambda kv: -kv[1])
         need = 1 + self.settings.runners_up
-        if len(ranked) < need:  # too few likes yet: fill from the deck
-            fresh = await self.deck(ctx, need - len(ranked))
+        if len(ranked) < need:  # too few likes yet: fill from fresh candidates only
+            fresh = await self.deck(ctx, need - len(ranked), set(candidates))
             ranked += [(m, s) for m, s in fresh if m not in candidates]
+        # last guard: the winner and runners-up are tonight's likes (never seen) or fresh candidates
+        ranked = [(m, s) for m, s in ranked if m in candidates or m not in ctx.excluded]
         if not ranked:
             raise ApiError(404, "not_found", "no movie matches this session yet")
+        # the % on the match screen is the live one: never reveal a candidate under the floor while another reaches
+        # it (the super like bonus only decides among those); fill-ins from the deck stay behind tonight's likes
+        live = {m: self.match_score(ctx, m) for m, _ in ranked}
+        pct = self.settings.calibration.percent
+        floor = self.settings.match_min_percent
+        above = [kv for kv in ranked if kv[0] in candidates and pct(live[kv[0]]) >= floor]
+        if above:
+            ranked = above + [kv for kv in ranked if kv not in above]
         top_id = ranked[0][0]
-        top_score = self.match_score(ctx, top_id)
-        movie = self.card(ctx, top_id, top_score)
-        runners = [self.card(ctx, m) for m, _ in ranked[1:need]]
+        movie = self.card(ctx, top_id, live[top_id])
+        runners = [self.card(ctx, m, live[m]) for m, _ in ranked[1:need]]
         why = self.why(ctx, top_id)
-        meter = scoring.meter(len(ctx.session.liked), len(ctx.session.superliked))
+        meter = self.meter(ctx)
         return {
             "movie": movie,
             "match_percent": movie["match_percent"],
@@ -339,6 +456,7 @@ class AppService:
             "availability_text": availability_text(movie["providers"]),
             "runners_up": runners,
             "meter_percent": meter["percent"],
+            "meter": meter,
         }
 
     # ------------------------------------------------------------------ details
@@ -364,7 +482,7 @@ class AppService:
         top = rows[np.argsort(dist, kind="stable")[: n * 3]]
         ids = [int(tier_catalog.ids[r]) for r in top]
         playable = [m for m in ids if (f := self.details.get(m)) is not None and f.playable]
-        ordered = (playable + [m for m in ids if m not in playable])[:n]
+        ordered = suggestable(playable + [m for m in ids if m not in playable], ctx.excluded | {movie_id})[:n]
         return [(m, self.match_score(ctx, m)) for m in ordered]
 
     async def movie_details(self, id_or_slug: str, st: OptionalSessionState, user: UserRecord | None) -> dict[str, Any]:
@@ -518,7 +636,19 @@ class AppService:
             "retriever": self.v2.pipeline.retriever_names,
             "ranker": self.v2.ranker.name,
             "imdb_ratings": bool(self.omdb and self.omdb.enabled),
+            "model_versions": self.model_versions(),
         }
+
+    @property
+    def signals_version(self) -> str:
+        """Where the complexity keyword signal comes from: the catalog's D1 columns or the keyword list."""
+        if np.isfinite(self.v2.catalog.kw_score).any():
+            return f"catalog:{self.v2.catalog.version}"
+        return f"keywords:{self.keywords.version}"
+
+    def model_versions(self) -> dict[str, str | None]:
+        """``{movie_dna, two_tower, ranker, catalog_dna, signals}`` (app/versions.py)."""
+        return model_versions({**self.v2.versions, **self.versions}, signals=self.signals_version)
 
     # ------------------------------------------------------------------ share
     async def share(self, movie_id: int, moods: list[str], match_percent: int, base_url: str) -> dict[str, str]:
@@ -577,10 +707,14 @@ class AppService:
 
         ``simulation`` (the ``X-VibeSpace-Simulation`` header of smoke and load tests) keeps the line out of the
         swipe metrics, which skip lines that carry it.
+        Guests are logged anonymously: no user field and no IP, only the browser's random session id, with
+        ``guest: true`` (``scripts/export_swipes.py --guest-days`` turns these lines into feedback ratings).
         """
         if self.log is None:
             return
-        extra = {"simulation": simulation[:40]} if simulation else {}
+        extra: dict[str, Any] = {"simulation": simulation[:40]} if simulation else {}
+        if user is not None:
+            extra["user"] = user_hash(user.uid)
         action = {"like": "like", "superlike": "love", "pass": "skip", "seen": "seen"}[ev.action]
         self.log.emit(
             "INFO",
@@ -588,8 +722,8 @@ class AppService:
             event="swipe",
             kind="app",
             session_id=ev.session_id,
-            user=user_hash(user.uid if user else f"guest:{ev.session_id}"),
             signed_in=user is not None,
+            guest=user is None,
             mood=ev.moods[0],
             moods=list(ev.moods),
             feeling=ev.feeling,
@@ -599,12 +733,13 @@ class AppService:
             movie_id=ev.movie_id,
             position=ev.position,
             match_percent=ev.match_percent,
-            retriever=",".join(self.v2.pipeline.retriever_names),
-            retriever_version=self.versions.get("two_tower") or "none",
-            ranker=self.v2.ranker.name,
-            ranker_version=self.versions.get("ranker") or "none",
-            model_version=self.versions.get("catalog_dna") or "none",
-            catalog_version=self.v2.catalog.version,
+            **swipe_version_fields(
+                {**self.v2.versions, **self.versions},
+                retrievers=list(self.v2.pipeline.retriever_names),
+                ranker=self.v2.ranker.name,
+                catalog_version=self.v2.catalog.version,
+                signals=self.signals_version,
+            ),
             **extra,
         )
 

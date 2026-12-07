@@ -42,9 +42,21 @@ Applied policy on `vibespace-models` (`gcloud artifacts repositories list-cleanu
 
 | Rule | Action | Condition |
 |---|---|---|
-| `keep-champions` | Keep | package name prefix `movie-dna-champions` (all versions, forever) |
-| `keep-latest-10` | Keep | the 10 most recent versions per package with prefix `movie-dna` |
+| `keep-champions` | Keep | packages `movie-dna-champions`, `two-tower-champions`, `ranker-champions` (all versions, forever) |
+| `keep-latest-10` | Keep | the 10 most recent versions per package `movie-dna`, `two-tower`, `ranker` |
 | `delete-older` | Delete | any version older than 1 day not kept by a rule above |
+
+Recsys packages (`two-tower`, `ranker`) follow the same rule: a promoted version is copied to
+`<package>-champions` (kept forever) and its full bundle stays in the bucket under
+`recsys/<model>/bundles/<package>-champions/`. Movie DNA champions also get a full bucket copy under
+`champions/bundles/<version>/` (`ModelRegistry.backup`, run by `protect`; `backfill_backups()` for older
+ones). Reads try the regular package, the protected package, then the bucket copies, and promotion treats a
+champion that no store holds as "no champion".
+
+**2026-12-06 incident:** the old policy kept only `movie-dna*`, so `delete-older` removed every `two-tower`
+and `ranker` version while their champion pointers still named them, and `deploy` failed in `pull_recsys`.
+The champions were restored from their verified bucket copies (sha256 matched the pointers), and the policy
+above was set with `--dry-run` until a dry-run report confirms it deletes nothing that is needed.
 
 Backfill (`python -m vibespace_model.cli protect`): copies every champion in the history (TEST entries
 excluded) that is not yet protected. Current protected versions: `v20261115-005730-e63b305` and

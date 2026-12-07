@@ -152,6 +152,24 @@ def test_dry_run_flow_promote_reject_rollback(trained, tmp_path, monkeypatch) ->
     assert registry.get_champion()["version"] == "v20260101-000001-test000"  # unchanged after failure
 
 
+def test_missing_champion_is_treated_as_no_champion(trained) -> None:
+    """A pointer to a version no store holds any more must not block promotion."""
+    cfg, prep = trained
+    registry = build_registry(cfg, dry_run=True)
+    candidate_dir = cfg.artifacts_subdir("part1") / "selected"
+    promote(cfg, registry, candidate_dir, prep, version="v20260101-000000-aaaaaaa")
+    # every copy of the champion disappears; only champion.json is left
+    registry.backend.delete_bundle("v20260101-000000-aaaaaaa")
+    registry.backend.delete_bundle("v20260101-000000-aaaaaaa", registry.champion_package)
+    for key in registry.backend.list_keys("champions/bundles/"):
+        registry.backend.delete_text(key)
+    assert registry.locate("v20260101-000000-aaaaaaa") is None
+    result = promote(cfg, registry, candidate_dir, prep, version="v20260101-000001-bbbbbbb")
+    assert result["decision"]["promote"] is True and result["champion_evaluation"] is None
+    assert "not found in the registry: treated as no champion" in result["decision"]["reasons"][0]
+    assert registry.get_champion()["version"] == "v20260101-000001-bbbbbbb"
+
+
 def test_rollback_without_history(trained) -> None:
     cfg, _ = trained
     with pytest.raises(RegistryError, match="nothing to roll back"):

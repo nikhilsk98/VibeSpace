@@ -2,12 +2,15 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
+import { useSwipeController } from "@/hooks/useSwipe";
+import { serverMeter } from "@/lib/meter";
 import Details from "@/pages/Details";
 import { useAuth } from "@/store/auth";
+import { useDeck } from "@/store/deck";
 import { freshSession, useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
-import { at, card, details, fakeApi, renderAt } from "./fixtures";
+import { at, card, details, fakeApi, fakeMeter, renderAt } from "./fixtures";
 import { media } from "./setup";
 
 beforeEach(() => {
@@ -21,7 +24,10 @@ afterEach(() => {
   Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
 });
 
-function page(path = "/movie/1-movie-1-2001", api = fakeApi()) {
+function page(
+  path: string | { pathname: string; state?: unknown } = "/movie/1-movie-1-2001",
+  api = fakeApi(),
+) {
   return renderAt(
     null,
     path,
@@ -175,6 +181,137 @@ describe("Details", () => {
     await waitFor(() => expect(share).toHaveBeenCalled());
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0] as HTMLElement);
     expect(await screen.findByText("deck")).toBeInTheDocument();
+  });
+
+  describe("opened from the deck's top card", () => {
+    const fromDeck = { pathname: "/movie/1-movie-1-2001", state: { fromDeck: true } };
+    beforeEach(() => {
+      useDeck.setState({ cards: [card(1), card(3)], loading: false, error: null, exhausted: false });
+    });
+
+    it("on a laptop, Pass / Super like / Like / Seen it swipe the card and go back to the deck", async () => {
+      media.add(LAPTOP);
+      const { api } = page(fromDeck);
+      const group = await screen.findByRole("group", { name: "Swipe this movie" });
+      expect(
+        within(group)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["Pass", "Super like", "Like", "Seen it"]);
+      fireEvent.click(within(group).getByRole("button", { name: "Like" }));
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "like" }]);
+      expect(api.event).toHaveBeenCalledWith(expect.objectContaining({ movie_id: 1, action: "like" }));
+      expect(useUi.getState().toast).toBe("Liked Movie 1");
+      expect(await screen.findByText("deck")).toBeInTheDocument();
+    });
+
+    it("a like here that makes the meter ready still reveals the match once back on the deck", async () => {
+      // regression: the details page closes before the refill brings the API's meter; the deck reveals instead
+      media.add(LAPTOP);
+      const likes = Array.from({ length: 18 }, (_, i) => ({
+        id: 200 + i,
+        action: "like" as const,
+        at: 1,
+        card: card(200 + i),
+        position: i,
+      }));
+      useSession.setState({ swipes: likes, autoRevealed: false });
+      // a newer API: the deck already holds its meter (72%, not ready yet)
+      useDeck.setState({ meter: serverMeter(fakeMeter({ liked: likes.map((l) => l.id) })) });
+      // the recommendations answer arrives after the details page has closed, as on a real network
+      const slow = fakeApi();
+      const quick = slow.recommendations;
+      slow.recommendations = vi.fn(async (body) => {
+        await new Promise((r) => setTimeout(r, 50));
+        return quick(body);
+      });
+      function Deck() {
+        useSwipeController();
+        return <p>deck</p>;
+      }
+      renderAt(
+        null,
+        fromDeck,
+        [at("/movie/:idSlug", <Details />), at("/swipe", <Deck />), at("/match", <p>match</p>)],
+        slow,
+      );
+      const group = await screen.findByRole("group", { name: "Swipe this movie" });
+      fireEvent.click(within(group).getByRole("button", { name: "Like" })); // 19 likes x4 = 76%: ready
+      expect(await screen.findByText("match")).toBeInTheDocument();
+      expect(useSession.getState().autoRevealed).toBe(true);
+    });
+
+    it("on a laptop, ← passes and → likes", async () => {
+      media.add(LAPTOP);
+      page(fromDeck);
+      await screen.findByRole("group", { name: "Swipe this movie" });
+      expect(screen.queryByText("Pass", { selector: ".keys2 *" })).toBeNull();
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "pass" }]);
+      expect(useUi.getState().toast).toBe("Passed Movie 1");
+      expect(await screen.findByText("deck")).toBeInTheDocument();
+    });
+
+    it("Seen it swipes the card down and asks how it was", async () => {
+      media.add(LAPTOP);
+      page(fromDeck);
+      const group = await screen.findByRole("group", { name: "Swipe this movie" });
+      fireEvent.click(within(group).getByRole("button", { name: "Seen it" }));
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "seen" }]);
+      expect(useUi.getState().seenCard?.id).toBe(1);
+      expect(useUi.getState().toast).toBeNull();
+    });
+
+    it("has no swipe actions when the movie is not the deck's top card", async () => {
+      media.add(LAPTOP);
+      useDeck.setState({ cards: [card(3)] });
+      page(fromDeck);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(useSession.getState().swipes).toEqual([]);
+    });
+
+    it("on a phone, the four choices sit in a bar at the bottom; Save stays with the trailer", async () => {
+      const { api } = page(fromDeck);
+      const bar = await screen.findByRole("group", { name: "Swipe this movie" });
+      expect(bar).toHaveClass("dbar");
+      expect(
+        within(bar)
+          .getAllByRole("button")
+          .map((b) => b.textContent),
+      ).toEqual(["Pass", "Super like", "Like", "Seen it"]);
+      // Seen it is only in the bar (no second one next to Save)
+      expect(screen.getAllByRole("button", { name: "Seen it" })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "+ Save" })).toBeInTheDocument();
+      fireEvent.click(within(bar).getByRole("button", { name: "Super like" }));
+      expect(useSession.getState().swipes).toMatchObject([{ id: 1, action: "superlike" }]);
+      expect(api.event).toHaveBeenCalledWith(expect.objectContaining({ movie_id: 1, action: "superlike" }));
+      expect(useUi.getState().toast).toBe("Super liked Movie 1");
+      expect(await screen.findByText("deck")).toBeInTheDocument();
+    });
+
+    it("on a phone opened from somewhere else: no bar, Save and Seen it as before", async () => {
+      page();
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Seen it" })).toBeInTheDocument();
+    });
+
+    it("has no swipe actions when opened from somewhere else", async () => {
+      media.add(LAPTOP);
+      page();
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByRole("group", { name: "Swipe this movie" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Seen it" })).toBeInTheDocument();
+    });
+  });
+
+  it("shows the % the movie's card showed tonight, not a re-scored one", async () => {
+    useSession.getState().swipe(card(1, { match_percent: 40 }), "like", 0);
+    page();
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getByText("Your match").closest(".rt")).toHaveTextContent("Your match40%");
   });
 
   it("uses two columns, header share and close on a laptop", async () => {

@@ -1,0 +1,151 @@
+{
+  "name": "tuned",
+  "overrides": {
+    "extra_train_users": 70000,
+    "hidden_sizes": [
+      2048,
+      1024
+    ],
+    "hard_negatives": 16,
+    "recency_half_life": 10,
+    "temperature_init": 0.04248,
+    "learning_rate": 0.000604,
+    "weight_decay": 0.000126,
+    "dropout": 0.1296
+  },
+  "metrics": {
+    "val_recall_at_10": 0.14644629539354137,
+    "val_recall_at_50": 0.37317165764766586,
+    "val_recall_at_100": 0.5077490410015733,
+    "val_ndcg_at_10": 0.13579865147136025,
+    "val_coverage_at_100": 0.7034245572954778,
+    "val_coverage_at_10": 0.346626664715352,
+    "val_mean_popularity_pct_top10": 0.9533901729479205,
+    "val_n_queries": 29414.0,
+    "test_recall_at_10": 0.12403666058672341,
+    "test_recall_at_50": 0.3311222841486133,
+    "test_recall_at_100": 0.46204428562582506,
+    "test_ndcg_at_10": 0.1190993496238152,
+    "test_coverage_at_100": 0.7191570320503439,
+    "test_coverage_at_10": 0.3563588467730133,
+    "test_mean_popularity_pct_top10": 0.9497596889864618,
+    "test_n_queries": 29442.0
+  },
+  "gates": {
+    "recall_at_100": 0.5077490410015733,
+    "popularity_recall_at_100": 0.23733057453697654,
+    "dna_similarity_recall_at_100": 0.02202219529699905,
+    "ratio_vs_popularity": 2.1394168955777126,
+    "vs_popularity_passed": true,
+    "vs_dna_passed": true,
+    "passed": true
+  },
+  "bias_gate": {
+    "passed": false,
+    "fairness": {
+      "groups": {
+        "history_group": {
+          "column": "history_group",
+          "groups": {
+            "heavy": {
+              "n": 9829.0,
+              "mean": 0.1178987762394322
+            },
+            "light": {
+              "n": 9849.0,
+              "mean": 0.16473795358447424
+            },
+            "medium": {
+              "n": 9736.0,
+              "mean": 0.12459432599298725
+            }
+          },
+          "compared": [
+            "light",
+            "heavy"
+          ],
+          "ratio": 0.7156746437242595,
+          "gated": true,
+          "passed": false
+        },
+        "language_group": {
+          "column": "language_group",
+          "groups": {
+            "english": {
+              "n": 27623.0,
+              "mean": 0.13793199926933955
+            },
+            "international": {
+              "n": 1791.0,
+              "mean": 0.10289554358549617
+            }
+          },
+          "compared": [
+            "english",
+            "international"
+          ],
+          "ratio": 0.7459874730342467,
+          "gated": true,
+          "passed": false
+        }
+      },
+      "passed": false,
+      "min_ratio": 0.8
+    }
+  },
+  "exposure": {
+    "long_tail_catalog_share": 0.7999414605590517,
+    "long_tail_top10_share": 0.03759,
+    "non_english_catalog_share": 0.17130103907507682,
+    "non_english_top10_share": 0.05308,
+    "distinct_movies_top10": 4737,
+    "long_tail_exposure_ratio": 0.04699093852908891,
+    "non_english_exposure_ratio": 0.30986385305425035
+  },
+  "gates_passed": false,
+  "training": {
+    "examples": 1193697,
+    "best_epoch": 13,
+    "epochs_run": 17,
+    "stopped_by": "early_stopping",
+    "seconds": 900.9,
+    "device": "cuda",
+    "early_stopping_users": 5000,
+    "extra_train_users": 70000,
+    "hard_negatives": 16,
+    "recency_half_life": 10,
+    "group_reweight": 0,
+    "final_temperature": 0.03747829049825668
+  },
+  "onnx_parity_max_abs_diff": 2.384185791015625e-07,
+  "serving_parity_max_abs_diff": 2.384185791015625e-07,
+  "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+  "params": {
+    "history_len": 50,
+    "min_history": 5,
+    "examples_per_user": 12,
+    "embedding_dim": 64,
+    "hidden_sizes": [
+      2048,
+      1024
+    ],
+    "dropout": 0.1296,
+    "temperature_init": 0.04248,
+    "learning_rate": 0.000604,
+    "weight_decay": 0.000126,
+    "batch_size": 1024,
+    "logq_correction": true,
+    "max_epochs": 40,
+    "patience": 4,
+    "eval_users": 5000,
+    "time_cap_minutes": 60,
+    "extra_train_users": 70000,
+    "hard_negatives": 16,
+    "hard_negative_ranks": [
+      10,
+      200
+    ],
+    "hard_negative_start_epoch": 2,
+    "recency_half_life": 10
+  }
+}

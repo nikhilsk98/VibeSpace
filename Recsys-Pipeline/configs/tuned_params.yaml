@@ -2,6 +2,9 @@
 # two_tower: empty on purpose. The best 64-d trial of the 6-epoch search (validation Recall@100 0.4541 after
 # 6 epochs) reached 0.4555 after full training, below the defaults in recsys_config.yaml (0.4622), so the
 # defaults are kept. The full study is in reports/tuning/two_tower_tuning.json.
+# v2.1 (more users, hard negatives, recency, larger towers; 40-trial search): validation Recall@100 0.5077
+# (+0.048) but the bias gate fails (history ratio 0.716 < 0.8), so it stays empty. See reports/v21/results.md
+# and docs/two_tower_v21.md.
 ranker:
   bagging_fraction: 0.8649
   feature_fraction: 0.8653

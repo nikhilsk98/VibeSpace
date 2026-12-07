@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -101,6 +102,48 @@ def test_first_champion_then_rules_and_rollback(tmp_path: Path, monkeypatch: pyt
     assert [m["version"] for m in registry.list_versions()][0] == v1
 
 
+def _stamps(monkeypatch: pytest.MonkeyPatch) -> None:
+    import vibespace_model.registry as base
+
+    import vibespace_recsys.registry as reg
+
+    stamps = iter(f"20260101-00000{i}" for i in range(1, 10))
+    monkeypatch.setattr(base, "make_version", lambda sha, when=None: f"v{next(stamps)}-{sha[:7]}")
+    monkeypatch.setattr(reg, "make_version", base.make_version)
+
+
+def test_champion_gets_a_protected_registry_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _stamps(monkeypatch)
+    root = tmp_path / "reg"
+    registry = build_registry(_cfg(tmp_path), "two_tower", dry_run=True, dry_run_root=root)
+    v1 = _push(registry, tmp_path / "1", 0.50)["version"]
+    inner = mirror_of(registry).inner
+    assert inner.bundle_exists(v1, "two-tower-champions")  # kept forever by the cleanup policy
+    # registry copy gone and bucket copies gone: the protected registry package still serves it
+    inner.delete_bundle(v1, "two-tower")
+    shutil.rmtree(root / "two_tower" / "bucket" / "recsys" / "two_tower" / "bundles")
+    assert registry.locate(v1) == "protected"
+    assert registry.verify_remote(v1) == v1
+
+
+def test_missing_champion_is_treated_as_no_champion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _stamps(monkeypatch)
+    root = tmp_path / "reg"
+    registry = build_registry(_cfg(tmp_path), "ranker", dry_run=True, dry_run_root=root)
+    v1 = _push(registry, tmp_path / "1", 0.50)["version"]
+    # every copy of the champion disappears; only the pointer is left
+    inner = mirror_of(registry).inner
+    inner.delete_bundle(v1, "ranker")
+    inner.delete_bundle(v1, "ranker-champions")
+    shutil.rmtree(root / "ranker" / "bucket" / "recsys" / "ranker" / "bundles")
+    assert registry.locate(v1) is None
+    worse = _push(registry, tmp_path / "2", 0.30)  # far below the old champion's metric
+    assert worse["decision"]["promote"] and "not found in the registry" in worse["decision"]["reason"]
+    assert registry.get_champion()["version"] == worse["version"]
+    failed = _push(registry, tmp_path / "3", 0.90, passed=False)
+    assert not failed["decision"]["promote"]  # gates still apply
+
+
 def test_bucket_copy_survives_package_cleanup(tmp_path: Path) -> None:
     """Artifact Registry deletes non-movie-dna versions after a day; pull falls back to the bucket copy."""
     root = tmp_path / "reg"
@@ -190,7 +233,9 @@ def test_gcs_mirror_and_backend_commands(tmp_path: Path) -> None:
     assert mirror.get("recsys/two_tower/bundles/two-tower/v1/v1.tar.gz", tmp_path / "o" / "x")
     assert not mirror.get("missing", tmp_path / "o" / "y")
     backend.upload_bundle("v1", [f, g], package="two-tower-champions")
-    assert len([c for c in fake.calls if c[1:4] == ["artifacts", "generic", "upload"]]) == 1  # bucket only
+    uploads = [c for c in fake.calls if c[1:4] == ["artifacts", "generic", "upload"]]
+    assert len(uploads) == 2 and "--package=two-tower-champions" in uploads[1]  # protected registry copy
+    assert "gs://bucket/recsys/two_tower/bundles/two-tower-champions/v1/v1.tar.gz" in fake.objects  # + bucket
     backend.write_text("champion.json", "{}")
     assert any("gs://bucket/recsys/two_tower/champion.json" in " ".join(c) for c in fake.calls)
     mirror.delete("recsys/two_tower/bundles/two-tower/v1/v1.tar.gz")

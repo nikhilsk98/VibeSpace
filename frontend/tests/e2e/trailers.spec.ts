@@ -16,6 +16,14 @@ test("30 cards: one muted player behind the top card, unloaded on every swipe", 
   let played = 0;
   let poster = 0;
   for (let i = 0; i < 30; i++) {
+    // the meter got ready and the match revealed itself after the last swipe (a deployed API gets there in about 9
+    // likes): close it and keep swiping
+    await page.waitForTimeout(300);
+    if (/\/match$/.test(page.url())) {
+      await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click();
+      await expect(page).toHaveURL(/\/swipe$/);
+      await expect(topCard(page)).toBeVisible();
+    }
     const title = await topTitle(page);
     expect(seen.has(title), `the deck repeated ${title}`).toBe(false);
     seen.add(title);
@@ -31,7 +39,7 @@ test("30 cards: one muted player behind the top card, unloaded on every swipe", 
         const src = (await trailer.locator("iframe").getAttribute("src")) ?? "";
         expect(src).toContain("mute=1");
         await expect(
-          topCard(page).getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ }),
+          topCard(page).getByRole("button", { name: /^Trailer playing.*\. Pause the .+ trailer$/ }),
         ).toContainText("Trailer playing, muted");
       } else {
         await expect(topCard(page).locator("img").first()).toBeVisible();
@@ -97,7 +105,7 @@ test("no sound without the setting and a gesture", async ({ page, context }) => 
   await expect(trailer).toHaveAttribute("data-state", "playing");
   expect(await trailer.locator("iframe").getAttribute("src")).toContain("mute=1");
   await expect(
-    topCard(page).getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ }),
+    topCard(page).getByRole("button", { name: /^Trailer playing.*\. Pause the .+ trailer$/ }),
   ).toContainText("Trailer playing, muted");
   // the details preview is opened by a tap (a gesture): with the setting on, it plays with sound
   await topCard(page).locator("h2").click();

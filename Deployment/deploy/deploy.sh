@@ -212,9 +212,11 @@ SQL_CONNECTION="${PROJECT_ID}:${REGION}:${SQL_INSTANCE}"
 
 # ------------------------------------------------------------------ 6. new revision without traffic
 step "6/8 Deploy a new revision (tag ${TAG})"
-# production asks for the Part 3 plug-ins; the image falls back to dna / score when a bundle is missing
+# production asks for the two-tower retriever and the score ranker; the image falls back to dna when a bundle is
+# missing. RANKER=lightgbm loads the C3 ranker, which v2.1 keeps off: it orders the deck by viewing history and
+# ignores tonight's mood (bug log D07), so the match meter does not fill
 env_vars="GOOGLE_CLOUD_PROJECT=${PROJECT_ID},TORCH_THREADS=1"
-env_vars="${env_vars},RETRIEVER=${RETRIEVER:-two_tower},RANKER=${RANKER:-lightgbm}"
+env_vars="${env_vars},RETRIEVER=${RETRIEVER:-two_tower},RANKER=${RANKER:-score}"
 # API v2 + the app (/api): Firebase Auth, tracing (same as staging, infra/terraform/run_staging.tf)
 env_vars="${env_vars},VIBESPACE_ENV=production,FIREBASE_PROJECT_ID=${PROJECT_ID},TRACING=cloud_trace,TRACE_SAMPLE_RATIO=0.1"
 # public Firebase web config for the browser (GET /api/config); without it the app offers guest mode only

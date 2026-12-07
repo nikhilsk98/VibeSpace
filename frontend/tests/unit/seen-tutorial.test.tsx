@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeenSheet } from "@/components/SeenSheet";
 import { Tutorial } from "@/components/Tutorial";
-import { REDUCED_MOTION } from "@/hooks/useMedia";
+import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
 import Swipe from "@/pages/Swipe";
 import { setServices } from "@/services";
 import { useAuth } from "@/store/auth";
@@ -58,28 +58,68 @@ describe("SeenSheet", () => {
 });
 
 describe("Tutorial", () => {
-  it("cycles through the four swipes, and Skip / Start / Escape finish it", () => {
+  const heading = () => screen.getByRole("heading", { level: 2 });
+  const card = () => screen.getByTestId("tutorial-card");
+  /** Drag the demo card by (dx, dy) and let it go. */
+  function drag(dx: number, dy: number) {
+    const c = card();
+    fireEvent.pointerDown(c, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(c, { pointerId: 1, clientX: 100 + dx, clientY: 100 + dy });
+    fireEvent.pointerUp(c, { pointerId: 1, clientX: 100 + dx, clientY: 100 + dy });
+  }
+  function fly() {
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+  }
+
+  it("hands-on: a ghost hand shows the move; the person swipes each way to go on, the wrong way gets a hint", () => {
     vi.useFakeTimers();
+    render(<Tutorial onDone={() => undefined} />);
+    expect(screen.getByRole("dialog", { name: "How to swipe" })).toBeInTheDocument();
+    expect(heading()).toHaveTextContent("Swipe right to like");
+    expect(screen.getByText("Your turn: swipe the card right.")).toBeInTheDocument();
+    expect(card()).toHaveClass("demo", "r");
+    expect(card().querySelector(".tghost:not(.cursor)")).not.toBeNull(); // the finger, not a cursor
+    // nothing happens on its own
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(heading()).toHaveTextContent("Swipe right to like");
+    // the wrong way: back to the middle, with a hint
+    drag(-120, 0);
+    fly();
+    expect(heading()).toHaveTextContent("Swipe right to like");
+    expect(screen.getByText("Almost! Swipe it right.")).toHaveClass("miss");
+    // too short a drag: springs back, still on this step
+    drag(20, 0);
+    fly();
+    expect(heading()).toHaveTextContent("Swipe right to like");
+    // while held, the hand steps aside and the card shows its stamp
+    const c = card();
+    fireEvent.pointerDown(c, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(c, { pointerId: 1, clientX: 180, clientY: 100 });
+    expect(c.querySelector(".tghost")).toBeNull();
+    expect(c).toHaveTextContent("LIKE");
+    fireEvent.pointerUp(c, { pointerId: 1, clientX: 180, clientY: 100 });
+    fly();
+    expect(heading()).toHaveTextContent("Swipe left to pass");
+    drag(-120, 0);
+    fly();
+    expect(heading()).toHaveTextContent("Swipe up to super like");
+    drag(0, -120);
+    fly();
+    expect(heading()).toHaveTextContent("Swipe down if you’ve seen it");
+    drag(0, 120);
+    fly();
+    expect(heading()).toHaveTextContent("You're all set!");
+    expect(screen.queryByTestId("tutorial-card")).toBeNull();
+  });
+
+  it("Skip / Start swiping / Escape finish it at any time; Tab stays inside", () => {
     const done = vi.fn();
     render(<Tutorial onDone={done} />);
-    expect(screen.getByRole("dialog", { name: "How to swipe" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Swipe right to like");
     expect(screen.getByRole("button", { name: "Start swiping" })).toHaveFocus();
-    act(() => {
-      vi.advanceTimersByTime(2000);
-    });
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Swipe left to pass");
-    act(() => {
-      vi.advanceTimersByTime(2000);
-    });
-    act(() => {
-      vi.advanceTimersByTime(2000);
-    });
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Swipe down if you’ve seen it");
-    act(() => {
-      vi.advanceTimersByTime(2000);
-    });
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Swipe right to like");
     fireEvent.keyDown(document, { key: "Tab" });
     expect(screen.getByRole("button", { name: "Skip" })).toHaveFocus();
     fireEvent.keyDown(document, { key: "Tab" });
@@ -90,14 +130,38 @@ describe("Tutorial", () => {
     expect(done).toHaveBeenCalledTimes(3);
   });
 
-  it("stays still with reduced motion", () => {
-    vi.useFakeTimers();
+  it("with reduced motion: no ghost, no demo movement, the direction is spelled out, and it moves on at once", () => {
     media.add(REDUCED_MOTION);
     render(<Tutorial onDone={() => undefined} />);
-    act(() => {
-      vi.advanceTimersByTime(5000);
-    });
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Swipe right to like");
+    expect(card()).not.toHaveClass("demo");
+    expect(card().querySelector(".tghost")).toBeNull();
+    expect(card()).toHaveTextContent("→");
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(heading()).toHaveTextContent("Swipe left to pass");
+  });
+
+  it("on laptops: a mouse cursor and the pulsing arrow key; the arrow keys or a drag go on", () => {
+    vi.useFakeTimers();
+    media.add(LAPTOP);
+    render(<Tutorial onDone={() => undefined} />);
+    expect(heading()).toHaveTextContent("Press → to like");
+    expect(
+      screen.getByText("Or drag the card right. We'll show you more movies like it."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Your turn: press → or drag the card right.")).toBeInTheDocument();
+    expect(screen.getByText("Click a card or press Enter to see its details.")).toBeInTheDocument();
+    expect(screen.queryByText(/Tap a card/)).toBeNull();
+    expect(card().querySelector(".tghost.cursor")).not.toBeNull();
+    expect(document.querySelector(".tlab.r")).toHaveClass("pulse");
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    expect(screen.getByText("Almost! Press → or drag it right.")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    fly();
+    expect(heading()).toHaveTextContent("Press ← to pass");
+    expect(document.querySelector(".tlab.r")).toHaveClass("done");
+    drag(-120, 0);
+    fly();
+    expect(heading()).toHaveTextContent("Press ↑ to super like");
   });
 
   it("shows once on the deck", async () => {

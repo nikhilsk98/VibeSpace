@@ -152,8 +152,14 @@ test("sweep: every guest screen and state", async ({ page, context }, info) => {
 
   await page.getByRole("link", { name: "Find my movie" }).click();
   await s.check("mood check");
-  for (const m of ["Cozy", "Laughing", "Hyped", "Inspired"])
+  for (const m of ["Cozy", "Laughing", "Hyped"])
     await page.getByRole("button", { name: m, exact: true }).click();
+  // a 4th mood is not added (aria-disabled but still tappable): the hint says to remove one first
+  await page.getByRole("button", { name: "Inspired", exact: true }).click({ force: true });
+  await expect(page.locator("#mood-hint")).toHaveText(
+    "You can pick up to 3. Tap one of your moods to remove it first.",
+  );
+  await s.check("mood check: a 4th mood is refused");
   await page.getByRole("button", { name: /Add how you feel right now/ }).click();
   await page.getByRole("button", { name: /Stressed/ }).click();
   await s.check("mood check: 3 moods + feeling");
@@ -181,15 +187,16 @@ test("sweep: every guest screen and state", async ({ page, context }, info) => {
   await visible(page.getByRole("button", { name: "Seen it" })).click();
   await s.check("seen-it sheet", { allow: GUEST_401 });
   await page.getByRole("dialog").getByRole("button", { name: "Rate later" }).click();
-  await visible(page.getByRole("button", { name: "Close" })).click();
+  // opened from the deck's top card, Seen it swipes the card down and goes back to the deck
+  await expect(page).toHaveURL(/\/swipe$/);
 
   await revealMatch(page);
   await page.waitForTimeout(1500); // the reveal animation and the count-up
   await s.check("match", { allow: GUEST_401 });
-  await page.getByRole("button", { name: "Replay the reveal" }).click();
-  await expect(page.getByRole("img", { name: /^\d+% match$/ })).toBeVisible();
-  await page.waitForTimeout(1500);
-  await s.check("match: reveal replayed", { allow: GUEST_401 });
+  // "Will you watch it tonight?": the other top picks (the reveal is no longer replayed)
+  await visible(page.getByRole("button", { name: "Show me other picks" })).click();
+  await expect(page.getByRole("heading", { name: "Tonight's other top picks" })).toBeVisible();
+  await s.check("match: other top picks", { allow: GUEST_401 });
 
   await page.goto("/matches");
   await s.check("matches: tonight", { allow: GUEST_401 });
