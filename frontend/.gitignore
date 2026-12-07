@@ -11,3 +11,4 @@ blob-report/
 firebase-debug.log
 ui-debug.log
 .openapi.json
+.vercel
