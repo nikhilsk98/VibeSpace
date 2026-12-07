@@ -49,6 +49,9 @@
   --muted-text: #9aa1b0;
   /* small Cobalt text on tinted chips and circles */
   --ink: #8aabff;
+  --pass-ink: var(--pass);
+  --second-ink: var(--second);
+  --seen-ink: var(--seen);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -68,6 +71,10 @@
   --muted-text: #636978;
   /* Cobalt #3f66e0 is 4.3:1 on the light tints; small text there uses this shade (5.2:1 or more) */
   --ink: #3459cf;
+  /* pass / super like / seen as text (the details page's deck buttons): 4.6:1 or more on white and the light tints */
+  --pass-ink: #b8432f;
+  --second-ink: #6a4fd6;
+  --seen-ink: #5c616d;
 }
 
 *,
@@ -2931,6 +2938,15 @@ a {
 .meter-sheet h2 {
   margin-top: 4px;
   font-size: 19px;
+}
+.meter-sheet .meter-reason {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--main);
+}
+.credit.about {
+  margin-top: -4px;
 }
 .why6 {
   margin: 0;

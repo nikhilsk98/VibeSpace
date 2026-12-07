@@ -3,7 +3,10 @@
 - :class:`ScoreRanker`: ``1 - weighted L1 distance`` to the query DNA, minus the current-mood penalty, plus a small
   rating tie-breaker (the v1 ``/recommend`` score, applied to the personalised query vector).
 - :class:`LightGBMRanker`: the C3 contract, ``build_ranker_features(state, ids, catalog)`` +
-  ``Ranker.score(features)``. Only imported when ``RANKER=lightgbm``.
+  ``Ranker.score(features)``. Only imported when ``RANKER=lightgbm``. The features are built from a
+  ``RankerCatalog`` of the in-memory snapshot (D3: DNA, genres, language, year, popularity, trailer_key and the D1
+  ``complexity_kw_score`` / ``mindbend_flag`` columns, safe defaults when missing), with the plot embeddings of the
+  ranker bundle's own catalog; it is rebuilt only when the snapshot version changes.
 """
 
 from __future__ import annotations
@@ -50,10 +53,20 @@ class LightGBMRanker:
 
     name = "lightgbm"
 
-    def __init__(self, model: Any, build_features: Any, user_state_cls: Any) -> None:
+    def __init__(
+        self,
+        model: Any,
+        build_features: Any,
+        user_state_cls: Any,
+        catalog_cls: Any = None,
+        bundle_catalog: Any = None,
+    ) -> None:
         self.model = model
         self._build = build_features
         self._user_state_cls = user_state_cls
+        self._catalog_cls = catalog_cls
+        self._bundle_catalog = bundle_catalog
+        self._cached: tuple[tuple[int, str], Any] | None = None
 
     @classmethod
     def load(cls, bundle_dir: Path | None) -> LightGBMRanker:
@@ -68,13 +81,28 @@ class LightGBMRanker:
             )
         except ImportError as exc:  # Part 3 not installed in this image yet
             raise PluginUnavailableError(f"vibespace_recsys is not installed: {exc}") from exc
-        return cls(Ranker.load(Path(bundle_dir)), build_ranker_features, UserState)
+        from vibespace_recsys import serving
+
+        catalog_cls = getattr(serving, "RankerCatalog", None)
+        bundle_catalog = None
+        if catalog_cls is not None and any(Path(bundle_dir).rglob("catalog_plot.npy")):
+            bundle_catalog = catalog_cls.load(Path(bundle_dir))  # plot embeddings of the ranker's catalog
+        return cls(Ranker.load(Path(bundle_dir)), build_ranker_features, UserState, catalog_cls, bundle_catalog)
+
+    def ranker_catalog(self, catalog: Catalog) -> Any:
+        """The snapshot as the recsys ``RankerCatalog`` (cached per snapshot), or the plain frame for old packages."""
+        frame = catalog.frame.rename(columns={"movie_id": "movieId"})
+        if self._catalog_cls is None:
+            return frame
+        key = (id(catalog), catalog.version)
+        if self._cached is None or self._cached[0] != key:
+            self._cached = (key, self._catalog_cls.from_frame(frame, plot_source=self._bundle_catalog))
+        return self._cached[1]
 
     def score(self, query: Query, rows: np.ndarray, catalog: Catalog) -> np.ndarray:
         """LambdaRank scores of the candidate rows."""
         ids = [int(catalog.ids[r]) for r in rows]
-        frame = catalog.frame.rename(columns={"movie_id": "movieId"})
-        features = self._build(self._user_state_cls(**asdict(query.state)), ids, frame)
+        features = self._build(self._user_state_cls(**asdict(query.state)), ids, self.ranker_catalog(catalog))
         scores = self.model.score(features)
         return np.asarray(pd.Series(scores).to_numpy(dtype=np.float64))
 

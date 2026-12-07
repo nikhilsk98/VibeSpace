@@ -294,10 +294,10 @@ const SWIPED: Record<Action, string> = {
 };
 
 const DECK_ACTIONS: { action: Action; label: string; icon: IconName; color: string }[] = [
-  { action: "pass", label: "Pass", icon: "x", color: "var(--pass)" },
-  { action: "superlike", label: "Super like", icon: "star", color: "var(--second)" },
+  { action: "pass", label: "Pass", icon: "x", color: "var(--pass-ink)" },
+  { action: "superlike", label: "Super like", icon: "star", color: "var(--second-ink)" },
   { action: "like", label: "Like", icon: "heart", color: "var(--main)" },
-  { action: "seen", label: "Seen it", icon: "eye", color: "var(--seen)" },
+  { action: "seen", label: "Seen it", icon: "eye", color: "var(--seen-ink)" },
 ];
 
 function Actions({ movie, laptop, deck }: { movie: MovieDetails; laptop: boolean; deck?: DeckSwipe }) {

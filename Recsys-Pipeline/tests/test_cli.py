@@ -27,8 +27,13 @@ def test_ci_run_end_to_end(tree: dict[str, Path], tmp_path: Path, capsys: pytest
     code = _run(tree["config"], "ci-run", "--dry-run", "--out", str(out), "--explain-rows", "100")
     assert code == 0, capsys.readouterr()
     state = json.loads((out / "state.json").read_text())
-    assert list(state["steps"]) == ["prepare", "two_tower", "ranker", "bias", "promote"]
+    assert list(state["steps"]) == ["prepare", "two_tower", "ranker", "bias", "mood_eval", "promote"]
     assert "PROMOTED" in state["headline"]
+    # non-blocking mood report: written before promotion; no champion yet on the first run
+    assert state["steps"]["mood_eval"]["status"] == "done"
+    assert state["steps"]["mood_eval"]["models"] == ["two_tower_order", "new"]
+    assert "champion unavailable" in state["steps"]["mood_eval"]["note"]
+    assert (out / "reports" / "mood_eval" / "mood_eval.md").is_file()
     assert (out / "job_summary.md").read_text().startswith("## VibeSpace recsys training run")
     assert (out / "bias_report.md").is_file()
     # registry commands on the dry-run folder (default location under artifacts/)
@@ -157,3 +162,40 @@ def test_job_summary_format() -> None:
         {"headline": "PROMOTED v1", "dry_run": True, "steps": {"prepare": {"status": "passed", "users": 3}}}
     )
     assert "PROMOTED v1" in text and "Dry run" in text and "| prepare | passed |" in text
+
+
+def test_mood_eval_command_and_failures(
+    trained: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``mood-eval`` with an explicit champion; missing inputs are reported, never raised (non-blocking)."""
+    cfg_path = trained["cfg"].path
+    tt = trained["out"] / "two_tower" / "model"
+    rk = trained["out"] / "ranker" / "model"
+    code = _run(
+        cfg_path,
+        "mood-eval",
+        "--two-tower-dir",
+        str(tt),
+        "--ranker-dir",
+        str(rk),
+        "--champion-dir",
+        str(rk),
+        "--out",
+        str(tmp_path / "me"),
+    )
+    res = json.loads(capsys.readouterr().out)
+    assert code == 0 and res["status"] == "done" and res["models"] == ["two_tower_order", "champion", "new"]
+    assert res["after_swipes"]["champion"] == res["after_swipes"]["new"]  # same model, same sessions
+    code = _run(
+        cfg_path,
+        "mood-eval",
+        "--two-tower-dir",
+        str(tt),
+        "--ranker-dir",
+        str(tmp_path / "nope"),
+        "--no-champion",
+        "--out",
+        str(tmp_path / "me2"),
+    )
+    res = json.loads(capsys.readouterr().out)
+    assert code == 0 and res["status"] == "failed" and "note" not in res

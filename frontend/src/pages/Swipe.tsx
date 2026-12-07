@@ -17,7 +17,8 @@ import { feelingLabel, moodLabel, moodsText } from "@/lib/moods";
 import { preloadDeckRoutes, whenIdle } from "@/pages/preload";
 import { getApi } from "@/services";
 import { retry, useDeck } from "@/store/deck";
-import { meterPercent, useSession, type SwipeRecord } from "@/store/session";
+import { meterView } from "@/lib/meter";
+import { useSession, type SwipeRecord } from "@/store/session";
 import { useSettings } from "@/store/settings";
 
 function MeterButton({ percent, onClick }: { percent: number; onClick: () => void }) {
@@ -88,6 +89,7 @@ export default function Swipe() {
   const { onSwipe, onUndo, onOpen } = useSwipeController();
   useEffect(() => whenIdle(() => void preloadDeckRoutes()), []);
   const cards = useDeck((s) => s.cards);
+  const apiMeter = useDeck((s) => s.meter);
   const moods = useSession((s) => s.moods);
   const feeling = useSession((s) => s.feeling);
   const swipes = useSession((s) => s.swipes);
@@ -103,7 +105,8 @@ export default function Swipe() {
 
   if (!moods.length) return <Navigate to="/mood" replace />;
 
-  const percent = meterPercent(swipes);
+  const meter = meterView(swipes, apiMeter);
+  const percent = meter.percent;
   const shortlist = liked(swipes).length;
   const reveal = () => {
     setMeterOpen(false);
@@ -123,7 +126,13 @@ export default function Swipe() {
   const sheet = (
     <>
       {meterOpen ? (
-        <MeterSheet percent={percent} onReveal={reveal} onClose={() => setMeterOpen(false)} />
+        <MeterSheet
+          percent={percent}
+          reason={meter.reason}
+          server={meter.server}
+          onReveal={reveal}
+          onClose={() => setMeterOpen(false)}
+        />
       ) : null}
       {tutorialSeen ? null : <Tutorial onDone={() => setTutorialSeen(true)} />}
     </>

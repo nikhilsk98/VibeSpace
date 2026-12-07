@@ -167,7 +167,7 @@ def test_full_catalog_with_catalog_dna(tree: dict[str, Path]) -> None:
     """catalog: full + dna_source: catalog (the C1 / C2 switches)."""
     proc = tree["processed"]
     full = proc / "catalog_full"
-    full.mkdir()
+    full.mkdir(exist_ok=True)
     cat = pd.read_parquet(proc / "movies_clean.parquet")
     extra = cat.head(5).copy()
     extra["movieId"] = extra["movieId"] + 100_000

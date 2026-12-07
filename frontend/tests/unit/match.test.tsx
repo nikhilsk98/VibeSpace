@@ -78,7 +78,10 @@ describe("Match", () => {
     expect(after.moods).toEqual(["hyped", "inspired"]);
     expect(after.match?.result.movie.id).toBe(1);
     expect(after.sessionId).not.toBe(before);
-    expect(sessionState(after, []).earlier).toEqual([1, 4]);
+    // earlier rounds travel as `exclude` (the API's `earlier` is only a deprecated alias for old clients)
+    const body = sessionState(after, []);
+    expect(body.exclude).toEqual([1, 4]);
+    expect(body).not.toHaveProperty("earlier");
   });
 
   it("not this one: the other two top picks, one can be picked instead; or a different mood", async () => {

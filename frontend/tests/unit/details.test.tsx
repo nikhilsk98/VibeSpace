@@ -2,13 +2,15 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
+import { useSwipeController } from "@/hooks/useSwipe";
+import { serverMeter } from "@/lib/meter";
 import Details from "@/pages/Details";
 import { useAuth } from "@/store/auth";
 import { useDeck } from "@/store/deck";
 import { freshSession, useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
-import { at, card, details, fakeApi, renderAt } from "./fixtures";
+import { at, card, details, fakeApi, fakeMeter, renderAt } from "./fixtures";
 import { media } from "./setup";
 
 beforeEach(() => {
@@ -201,6 +203,42 @@ describe("Details", () => {
       expect(api.event).toHaveBeenCalledWith(expect.objectContaining({ movie_id: 1, action: "like" }));
       expect(useUi.getState().toast).toBe("Liked Movie 1");
       expect(await screen.findByText("deck")).toBeInTheDocument();
+    });
+
+    it("a like here that makes the meter ready still reveals the match once back on the deck", async () => {
+      // regression: the details page closes before the refill brings the API's meter; the deck reveals instead
+      media.add(LAPTOP);
+      const likes = Array.from({ length: 18 }, (_, i) => ({
+        id: 200 + i,
+        action: "like" as const,
+        at: 1,
+        card: card(200 + i),
+        position: i,
+      }));
+      useSession.setState({ swipes: likes, autoRevealed: false });
+      // a newer API: the deck already holds its meter (72%, not ready yet)
+      useDeck.setState({ meter: serverMeter(fakeMeter({ liked: likes.map((l) => l.id) })) });
+      // the recommendations answer arrives after the details page has closed, as on a real network
+      const slow = fakeApi();
+      const quick = slow.recommendations;
+      slow.recommendations = vi.fn(async (body) => {
+        await new Promise((r) => setTimeout(r, 50));
+        return quick(body);
+      });
+      function Deck() {
+        useSwipeController();
+        return <p>deck</p>;
+      }
+      renderAt(
+        null,
+        fromDeck,
+        [at("/movie/:idSlug", <Details />), at("/swipe", <Deck />), at("/match", <p>match</p>)],
+        slow,
+      );
+      const group = await screen.findByRole("group", { name: "Swipe this movie" });
+      fireEvent.click(within(group).getByRole("button", { name: "Like" })); // 19 likes x4 = 76%: ready
+      expect(await screen.findByText("match")).toBeInTheDocument();
+      expect(useSession.getState().autoRevealed).toBe(true);
     });
 
     it("on a laptop, ← passes and → likes", async () => {

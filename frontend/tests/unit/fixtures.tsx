@@ -36,6 +36,7 @@ export function card(id: number, over: Partial<Card> = {}): Card {
           short_name: "Netflix",
           logo_url: "https://image.tmdb.org/t/p/w92/n.jpg",
           is_user_service: true,
+          tier: "major_subscription",
         },
         {
           id: 1899,
@@ -43,6 +44,7 @@ export function card(id: number, over: Partial<Card> = {}): Card {
           short_name: "Max",
           logo_url: "https://image.tmdb.org/t/p/w92/m.jpg",
           is_user_service: false,
+          tier: "major_subscription",
         },
       ],
       rent: [
@@ -52,6 +54,7 @@ export function card(id: number, over: Partial<Card> = {}): Card {
           short_name: "Apple",
           logo_url: "https://image.tmdb.org/t/p/w92/a.jpg",
           is_user_service: false,
+          tier: "other",
         },
       ],
       buy: [],
@@ -101,12 +104,45 @@ export function matchResult(id = 1): MatchResponse {
     availability_text: "On Netflix ✓ and Max",
     runners_up: [card(21), card(22), card(23)],
     meter_percent: 76,
+    meter: {
+      percent: 76,
+      ready: true,
+      lead: 0,
+      reason: "Ready to reveal your match.",
+      components: { fit: 41, consistency: 15, lead: 20 },
+    },
+  };
+}
+
+/**
+ * The v2.1 meter the fake API returns for a session, like the real one does for every request: here simply likes x4
+ * + super likes x8 (the real API scores fit, consistency and lead), ready at 75.
+ */
+export function fakeMeter(body: { liked?: number[]; superliked?: number[] }) {
+  const percent = Math.min(100, (body.liked?.length ?? 0) * 4 + (body.superliked?.length ?? 0) * 8);
+  return {
+    percent,
+    ready: percent >= 75,
+    lead: 0,
+    reason: percent ? "Your likes are pointing one way." : "Like a few movies and the meter starts to fill.",
+    components: { fit: percent, consistency: 0, lead: 0 },
   };
 }
 
 export function fakeApi(over: Partial<ApiClient> = {}): ApiClient {
   let next = 100;
   const api: ApiClient = {
+    health: vi.fn(async () => ({
+      status: "ok" as const,
+      catalog_size: 10,
+      deck_movies: 10,
+      playable_trailers: 10,
+      details_version: "v-test",
+      mood_mapping: "v1",
+      retriever: ["two_tower"],
+      ranker: "lightgbm",
+      imdb_ratings: false,
+    })),
     config: vi.fn(async () => ({ firebase: null, auth_emulator_host: null })),
     moods: vi.fn(async () => ({ moods: [], feelings: [] })),
     services: vi.fn(async () => ({
@@ -122,7 +158,7 @@ export function fakeApi(over: Partial<ApiClient> = {}): ApiClient {
     })),
     recommendations: vi.fn(async (body) => ({
       cards: Array.from({ length: body.count ?? 10 }, () => card(next++)),
-      meter: { percent: 0, ready: false, lead: 0 },
+      meter: fakeMeter(body),
     })),
     match: vi.fn(async () => matchResult()),
     movie: vi.fn(async (v) => details(Number(String(v).split("-")[0]))),

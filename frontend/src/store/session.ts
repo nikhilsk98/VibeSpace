@@ -33,6 +33,8 @@ export interface TonightMatch {
 /** A session ends after this long without a swipe (a new evening starts fresh). */
 export const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
 export const METER_READY = 75;
+/** Most ids remembered from earlier evenings (the API accepts up to 1000). */
+export const EARLIER_MAX = 1000;
 
 export interface SessionData {
   sessionId: string;
@@ -46,7 +48,8 @@ export interface SessionData {
   autoRevealed: boolean;
   syncedUid: string | null;
   lastActive: number;
-  /** movies swiped in earlier rounds tonight (before "keep swiping" after a match): never dealt again */
+  /** Movies never suggested again, sent as `exclude`: earlier evenings (swiped, seen or matched) and earlier rounds
+   *  tonight (before "keep swiping" after a match). */
   earlier: number[];
 }
 
@@ -88,11 +91,41 @@ export function freshSession(): SessionData {
   };
 }
 
+/** `earlier` plus the movies of the evening that is ending (newest kept when over EARLIER_MAX). */
+export function carryOver(
+  s: Pick<SessionData, "earlier" | "swipes" | "seen" | "match">,
+  seenOnly = false,
+): number[] {
+  const ids = seenOnly
+    ? s.seen.map((x) => x.id)
+    : [
+        ...s.swipes.map((x) => x.id),
+        ...s.seen.map((x) => x.id),
+        ...(s.match ? [s.match.result.movie.id] : []),
+      ];
+  const merged = [...(s.earlier ?? []).filter((m) => !ids.includes(m)), ...ids];
+  return [...new Set(merged)].slice(-EARLIER_MAX);
+}
+
 export const useSession = create<SessionStore>()(
   persist(
     (set, get) => ({
       ...freshSession(),
-      setMoods: (moods) => set({ moods, lastActive: Date.now() }),
+      setMoods: (moods) => {
+        const s = get();
+        // A different mood is a new evening: tonight's swipes, seen answers and match belong to the old one.
+        if ((s.swipes.length || s.seen.length) && !sameMoods(s.moods, moods)) {
+          set({
+            ...freshSession(),
+            moods,
+            feeling: s.feeling,
+            syncedUid: s.syncedUid,
+            earlier: carryOver(s),
+          });
+          return;
+        }
+        set({ moods, lastActive: Date.now() });
+      },
       setFeeling: (feeling) => set({ feeling }),
       setSeed: (card) => set({ seedMovieId: card?.id ?? null, seedTitle: card?.title ?? null }),
       swipe: (card, action, position) =>
@@ -123,8 +156,15 @@ export const useSession = create<SessionStore>()(
       setMatch: (match) => set({ match }),
       setAutoRevealed: (autoRevealed) => set({ autoRevealed }),
       markSynced: (syncedUid) => set({ syncedUid }),
+      // Starting tonight over brings the swipes back, but a movie marked "seen it" stays seen.
       clearTonight: () =>
-        set({ ...freshSession(), moods: get().moods, feeling: get().feeling, syncedUid: get().syncedUid }),
+        set({
+          ...freshSession(),
+          moods: get().moods,
+          feeling: get().feeling,
+          syncedUid: get().syncedUid,
+          earlier: carryOver(get(), true),
+        }),
       newRound: () =>
         set((s) => {
           // tonight's match keeps the % it was shown with (the swipes that held them are about to go)
@@ -145,7 +185,9 @@ export const useSession = create<SessionStore>()(
           return {
             sessionId: newSessionId(),
             swipes: s.swipes.filter((r) => r.action === "seen"),
-            earlier: [...new Set([...s.earlier, ...played])],
+            earlier: [...new Set([...s.earlier.filter((m) => !played.includes(m)), ...played])].slice(
+              -EARLIER_MAX,
+            ),
             match,
             autoRevealed: false,
             lastActive: Date.now(),
@@ -153,13 +195,18 @@ export const useSession = create<SessionStore>()(
         }),
       expireIfIdle: (now = Date.now()) => {
         if (get().swipes.length && now - get().lastActive > SESSION_IDLE_MS) {
-          set({ ...freshSession(), moods: get().moods, feeling: get().feeling });
+          set({ ...freshSession(), moods: get().moods, feeling: get().feeling, earlier: carryOver(get()) });
         }
       },
     }),
     { name: "vibespace-session", version: 1 },
   ),
 );
+
+/** True when both lists hold the same moods, in any order. */
+export function sameMoods(a: readonly MoodId[], b: readonly MoodId[]): boolean {
+  return a.length === b.length && a.every((m) => b.includes(m));
+}
 
 /** Movie ids by action. */
 export function idsOf(swipes: readonly SwipeRecord[], action: Action): number[] {
@@ -188,6 +235,6 @@ export function sessionState(
   };
   if (data.feeling) state.feeling = data.feeling;
   if (data.seedMovieId) state.seed_movie_id = data.seedMovieId;
-  if (data.earlier?.length) state.earlier = [...data.earlier];
+  if (data.earlier?.length) state.exclude = [...data.earlier];
   return state;
 }

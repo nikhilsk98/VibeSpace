@@ -66,6 +66,8 @@ class Catalog:
     votes: np.ndarray = field(init=False)
     quality: np.ndarray = field(init=False)
     genre_sets: list[frozenset[str]] = field(init=False)
+    kw_score: np.ndarray = field(init=False)  # D1 complexity keyword score, NaN when the catalog has none
+    mindbend: np.ndarray = field(init=False)
     _row: dict[int, int] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -86,6 +88,8 @@ class Catalog:
         self.quality = ((rating * self.votes + 5.0 * 500) / (self.votes + 500)) / 10.0
         genres = frame["genres"] if "genres" in frame.columns else pd.Series([[]] * len(frame))
         self.genre_sets = [frozenset(_genre_list(g)) for g in genres]
+        self.kw_score = _numbers(frame, "complexity_kw_score").to_numpy(dtype=np.float64)
+        self.mindbend = np.array([v is True or v == 1 for v in _column(frame, "mindbend_flag")], dtype=bool)
         self._row = {int(m): i for i, m in enumerate(self.ids)}
 
     def __len__(self) -> int:

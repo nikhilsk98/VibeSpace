@@ -472,6 +472,20 @@ def test_cors_allowlist(api: TestClient) -> None:
     assert "X-Request-ID" in res.headers["access-control-expose-headers"]
 
 
+def test_cors_allows_the_guest_session_header(api: TestClient) -> None:
+    """The web app sends tonight's guest session id as ``X-Session-ID``; a cross-origin preflight must allow it."""
+    res = api.options(
+        "/api/recommendations",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-request-id,x-session-id",
+        },
+    )
+    assert res.status_code == 200
+    assert "x-session-id" in res.headers["access-control-allow-headers"].lower()
+
+
 def test_catalog_reloads_when_a_new_version_is_current(api: TestClient, v2: V2Services, repo: MemoryRepository) -> None:
     v2.settings.catalog_refresh_seconds = 0
     repo.catalog_version = "fixture-2"

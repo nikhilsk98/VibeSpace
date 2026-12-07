@@ -15,6 +15,7 @@ import { LaptopHeader, Wordmark } from "@/components/Layout";
 import { MovieRow } from "@/components/MovieRow";
 import { ErrorState, Skeleton } from "@/components/States";
 import { LAPTOP, REDUCED_MOTION, useMedia } from "@/hooks/useMedia";
+import { cleanMatch, matchExcluded } from "@/lib/exclude";
 import { moviePath } from "@/lib/format";
 import { moodsText } from "@/lib/moods";
 import { useShownPercent } from "@/lib/percent";
@@ -25,6 +26,11 @@ import { useAuth } from "@/store/auth";
 import { sessionState, useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
+
+/** When a match was computed (kept outside the component: reading the clock is not render work). */
+function stamp(): number {
+  return Date.now();
+}
 
 function likesOf(swipes: readonly { action: string }[]): number {
   return swipes.filter((s) => s.action === "like" || s.action === "superlike").length;
@@ -94,23 +100,31 @@ export default function Match() {
   const stored = useSession((s) => s.match);
   const swipes = useSession((s) => s.swipes);
   const moods = useSession((s) => s.moods);
+  const seen = useSession((s) => s.seen);
   const services = useSettings((s) => s.services);
   const likes = likesOf(swipes);
+  const excluded = matchExcluded({ swipes, seen });
   const fresh =
-    stored && (stored.likes ?? likes) === likes && moods.join() === stored.moods.join() ? stored : null;
+    stored &&
+    (stored.likes ?? likes) === likes &&
+    moods.join() === stored.moods.join() &&
+    cleanMatch(stored.result, excluded)
+      ? stored
+      : null;
 
   const query = useQuery({
-    queryKey: ["match", useSession.getState().sessionId, likes, moods.join(), services.join()],
+    queryKey: ["match", useSession.getState().sessionId, likes, moods.join(), services.join(), excluded.size],
     enabled: !fresh,
     retry: 1,
     queryFn: async () => {
       const s = useSession.getState();
       const result = await getApi().match(sessionState(s, services));
-      s.setMatch({ result, moods: [...s.moods], at: Date.now(), likes: likesOf(s.swipes) });
+      s.setMatch({ result, moods: [...s.moods], at: stamp(), likes: likesOf(s.swipes) });
       return result;
     },
   });
-  const result = fresh?.result ?? query.data ?? null;
+  const raw = fresh?.result ?? query.data ?? null;
+  const result = raw ? cleanMatch(raw, excluded) : null;
   // the % this movie was shown with tonight (the same number on every screen)
   const shown = useShownPercent();
   const [step, setStep] = useState<"ask" | "yes" | "others">("ask");

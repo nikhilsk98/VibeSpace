@@ -1,0 +1,78 @@
+# Deployment CI: the API's checks on every pull request into main or v21-integration that touches the API, so
+# nothing reaches the production deployer (deploy.yml, the only workflow that deploys) without them: ruff (lint and
+# format), mypy, the OpenAPI drift check, and unit + contract + integration tests (coverage >= 85%) against Postgres
+# + pgvector, Redis and the Firebase Auth emulator from docker-compose.dev.yml. No Google Cloud access, no secrets,
+# and it deploys nothing. Under `act` the docker-compose services are skipped and the integration tests are off.
+name: deployment-ci
+
+on:
+  pull_request:
+    branches: [main, v21-integration]
+    paths:
+      - "Deployment/**"
+      - "!Deployment/**/*.md"
+      - "!Deployment/docs/**"
+      - "Model-Pipeline/**"
+      - "!Model-Pipeline/**/*.md"
+      - "infra/**"
+      - ".github/workflows/deployment-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deployment-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: lint, types and tests (unit, contract, integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: Deployment
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            Deployment/requirements.txt
+            Deployment/requirements-dev.txt
+
+      - name: Install (CPU PyTorch, serving + dev requirements, Model-Pipeline package)
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
+          pip install -r requirements.txt -r requirements-dev.txt
+          pip install --no-deps ../Model-Pipeline
+
+      - name: Lint (ruff) and types (mypy, API v2)
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy
+
+      - name: OpenAPI contract is up to date (C4)
+        run: python scripts/export_openapi.py --check
+
+      - name: Start Postgres + pgvector, Redis and the Firebase Auth emulator
+        if: ${{ !env.ACT }}
+        run: docker compose -f docker-compose.dev.yml up -d --wait db redis firebase-auth
+
+      - name: Tests (unit, contract, integration; coverage >= 85%)
+        env:
+          VIBESPACE_INTEGRATION: ${{ env.ACT && '0' || '1' }}
+        run: python -m pytest --cov --cov-report=term
+
+      - name: Stop the services
+        if: ${{ always() && !env.ACT }}
+        run: docker compose -f docker-compose.dev.yml down --volumes

@@ -55,6 +55,13 @@ test("the poster stays when YouTube is blocked", async ({ page, context }) => {
 test("all four swipe directions by drag, the keyboard, and undo", async ({ page, context }) => {
   await prepare(context);
   const { errors } = watch(page);
+  // the meter is the API's (fit, consistency and lead): remember what the latest deck response said
+  const meters: number[] = [];
+  page.on("response", async (res) => {
+    if (!res.url().endsWith("/api/recommendations") || !res.ok()) return;
+    const body = (await res.json().catch(() => null)) as { meter?: { percent?: number } } | null;
+    if (typeof body?.meter?.percent === "number") meters.push(body.meter.percent);
+  });
   await startGuest(page);
 
   const shortlist = () =>
@@ -73,14 +80,18 @@ test("all four swipe directions by drag, the keyboard, and undo", async ({ page,
   const third = await topTitle(page);
   await drag(page, "up");
   await expect.poll(() => topTitle(page)).not.toBe(third);
-  // like +4, super like +8
-  await expect(
-    visible(
-      page
-        .getByRole("button", { name: "Match 12%, open the match meter" })
-        .or(page.getByRole("region", { name: "Match meter" }).getByText("12%", { exact: true })),
-    ),
-  ).toBeVisible();
+  // after a like and a super like the meter has moved, and it shows what the API last said
+  await expect.poll(() => meters.at(-1) ?? 0).toBeGreaterThan(0);
+  await expect
+    .poll(async () => {
+      const pct = `${meters.at(-1)}%`;
+      return visible(
+        page
+          .getByRole("button", { name: `Match ${pct}, open the match meter` })
+          .or(page.getByRole("region", { name: "Match meter" }).getByText(pct, { exact: true })),
+      ).isVisible();
+    })
+    .toBe(true);
 
   const fourth = await topTitle(page);
   await drag(page, "down");

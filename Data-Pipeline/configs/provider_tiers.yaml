@@ -1,0 +1,255 @@
+# Provider tiers (contract D1): canonical US provider id -> tier.
+# Ids are the canonical service ids of Deployment/configs/providers_us.yaml (app/api/providers.py), i.e.
+# what the app shows. Tiers: major_subscription (big paid streaming services), free_ad_supported (free
+# with ads / FAST), library (free with a library card), other (stores, live-TV bundles, niche services).
+# New ids: `python -m scripts.provider_tiers sync` adds them with a suggested tier; review and commit.
+# The DVC stage build_provider_tiers fails if a provider in movie_details.parquet has no tier.
+version: 1
+tiers: [major_subscription, free_ad_supported, library, other]
+providers:
+  # --- major_subscription (13)
+  8: {name: "Netflix", tier: major_subscription}
+  9: {name: "Prime Video", tier: major_subscription}
+  15: {name: "Hulu", tier: major_subscription}
+  34: {name: "MGM+", tier: major_subscription}
+  43: {name: "Starz", tier: major_subscription}
+  289: {name: "Cinemax", tier: major_subscription}
+  337: {name: "Disney+", tier: major_subscription}
+  350: {name: "Apple TV+", tier: major_subscription}
+  386: {name: "Peacock", tier: major_subscription}
+  526: {name: "AMC+", tier: major_subscription}
+  531: {name: "Paramount+", tier: major_subscription}
+  1899: {name: "Max", tier: major_subscription}
+  2061: {name: "Cinemax", tier: major_subscription}
+  # --- free_ad_supported (32)
+  73: {name: "Tubi", tier: free_ad_supported}
+  83: {name: "The CW", tier: free_ad_supported}
+  155: {name: "History", tier: free_ad_supported}
+  157: {name: "Lifetime", tier: free_ad_supported}
+  207: {name: "The Roku Channel", tier: free_ad_supported}
+  300: {name: "Pluto TV", tier: free_ad_supported}
+  439: {name: "Shout! Factory TV", tier: free_ad_supported}
+  457: {name: "VIX", tier: free_ad_supported}
+  538: {name: "Plex", tier: free_ad_supported}
+  559: {name: "Filmzie", tier: free_ad_supported}
+  638: {name: "Public Domain Movies", tier: free_ad_supported}
+  1875: {name: "Runtime", tier: free_ad_supported}
+  1898: {name: "Amazon MX Player", tier: free_ad_supported}
+  1957: {name: "Cineverse", tier: free_ad_supported}
+  1960: {name: "Midnight Pulp", tier: free_ad_supported}
+  1963: {name: "Xumo Play", tier: free_ad_supported}
+  1964: {name: "National Geographic", tier: free_ad_supported}
+  1971: {name: "DistroTV", tier: free_ad_supported}
+  1972: {name: "myfilmfriend", tier: free_ad_supported}
+  1990: {name: "GlewedTV", tier: free_ad_supported}
+  2129: {name: "BYUtv", tier: free_ad_supported}
+  2239: {name: "FlixHouse", tier: free_ad_supported}
+  2285: {name: "JustWatch TV Free", tier: free_ad_supported}
+  2409: {name: "Fawesome", tier: free_ad_supported}
+  2478: {name: "FOUND TV", tier: free_ad_supported}
+  2529: {name: "Vimeo", tier: free_ad_supported}
+  2533: {name: "Mometu", tier: free_ad_supported}
+  2621: {name: "KQED", tier: free_ad_supported}
+  2679: {name: "Amasian TV", tier: free_ad_supported}
+  2782: {name: "Filmtap", tier: free_ad_supported}
+  2785: {name: "JustWatch TV Plus", tier: free_ad_supported}
+  2796: {name: "PBS Kids", tier: free_ad_supported}
+  # --- library (2)
+  191: {name: "Kanopy", tier: library}
+  212: {name: "Hoopla", tier: library}
+  # --- other (195)
+  2: {name: "Apple TV", tier: other}
+  3: {name: "Google Play", tier: other}
+  7: {name: "Fandango at Home", tier: other}
+  10: {name: "Amazon", tier: other}
+  11: {name: "MUBI", tier: other}
+  25: {name: "Fandor", tier: other}
+  80: {name: "AMC", tier: other}
+  87: {name: "Acorn TV", tier: other}
+  99: {name: "Shudder", tier: other}
+  100: {name: "GuideDoc", tier: other}
+  123: {name: "FXNow", tier: other}
+  143: {name: "Sundance Now", tier: other}
+  151: {name: "BritBox", tier: other}
+  190: {name: "Curiosity Stream", tier: other}
+  192: {name: "YouTube", tier: other}
+  196: {name: "AcornTV", tier: other}
+  197: {name: "BritBox", tier: other}
+  199: {name: "Fandor", tier: other}
+  202: {name: "Screambox", tier: other}
+  209: {name: "PBS", tier: other}
+  211: {name: "Freeform", tier: other}
+  251: {name: "ALLBLK", tier: other}
+  257: {name: "fuboTV", tier: other}
+  258: {name: "Criterion Channel", tier: other}
+  268: {name: "History Vault", tier: other}
+  278: {name: "Pure Flix", tier: other}
+  283: {name: "Crunchyroll", tier: other}
+  284: {name: "Lifetime Movie Club", tier: other}
+  287: {name: "BFI Player", tier: other}
+  290: {name: "Hallmark+", tier: other}
+  291: {name: "MZ Choice", tier: other}
+  294: {name: "PBS Masterpiece", tier: other}
+  295: {name: "RetroCrush", tier: other}
+  299: {name: "Sling TV Orange and Blue", tier: other}
+  309: {name: "Sun Nxt", tier: other}
+  315: {name: "Hoichoi", tier: other}
+  331: {name: "FlixFling", tier: other}
+  344: {name: "Rakuten Viki", tier: other}
+  361: {name: "TCM", tier: other}
+  363: {name: "TNT", tier: other}
+  368: {name: "IndieFlix", tier: other}
+  397: {name: "BBC America", tier: other}
+  417: {name: "Here TV", tier: other}
+  427: {name: "Mhz Choice", tier: other}
+  430: {name: "HiDive", tier: other}
+  432: {name: "Flix Premiere", tier: other}
+  433: {name: "OVID", tier: other}
+  438: {name: "Chai Flicks", tier: other}
+  444: {name: "Dekkoo", tier: other}
+  446: {name: "Retrocrush", tier: other}
+  455: {name: "Night Flight Plus", tier: other}
+  464: {name: "Kocowa", tier: other}
+  473: {name: "Revry", tier: other}
+  475: {name: "DOCSVILLE", tier: other}
+  486: {name: "Spectrum On Demand", tier: other}
+  503: {name: "Hi-YAH", tier: other}
+  506: {name: "TBS", tier: other}
+  507: {name: "tru TV", tier: other}
+  508: {name: "DisneyNOW", tier: other}
+  514: {name: "AsianCrush", tier: other}
+  520: {name: "Discovery +", tier: other}
+  528: {name: "AMC+ Amazon Channel", tier: other}
+  529: {name: "ARROW", tier: other}
+  532: {name: "aha", tier: other}
+  546: {name: "WOW Presents Plus", tier: other}
+  551: {name: "Magellan TV", tier: other}
+  554: {name: "BroadwayHD", tier: other}
+  562: {name: "MovieSaints", tier: other}
+  567: {name: "True Story", tier: other}
+  569: {name: "DocAlliance Films", tier: other}
+  575: {name: "OnDemandKorea", tier: other}
+  579: {name: "Film Movement Plus", tier: other}
+  585: {name: "Metrograph", tier: other}
+  597: {name: "Full Moon", tier: other}
+  600: {name: "Shout! Factory", tier: other}
+  602: {name: "FILMBOX+ Now", tier: other}
+  603: {name: "CuriosityStream", tier: other}
+  604: {name: "DocuBay", tier: other}
+  623: {name: "Tencent Video", tier: other}
+  677: {name: "Eventive", tier: other}
+  688: {name: "ShortsTV", tier: other}
+  692: {name: "Cultpix", tier: other}
+  1715: {name: "Shahid VIP", tier: other}
+  1746: {name: "Hallmark TV", tier: other}
+  1771: {name: "Takflix", tier: other}
+  1793: {name: "Klassiki", tier: other}
+  1811: {name: "Cohen Media", tier: other}
+  1852: {name: "Britbox", tier: other}
+  1860: {name: "Univer Video", tier: other}
+  1866: {name: "ViX", tier: other}
+  1956: {name: "Angel Studios", tier: other}
+  1968: {name: "Crunchyroll", tier: other}
+  1976: {name: "Outside Watch", tier: other}
+  2033: {name: "A&E Crime Central", tier: other}
+  2034: {name: "Acorn TV", tier: other}
+  2036: {name: "ALLBLK", tier: other}
+  2039: {name: "BBC Select", tier: other}
+  2042: {name: "Carnegie Hall+", tier: other}
+  2045: {name: "UP Faith & Family", tier: other}
+  2050: {name: "ScreenPix", tier: other}
+  2055: {name: "Lifetime Movie Club", tier: other}
+  2056: {name: "IFC Films Unlimited", tier: other}
+  2057: {name: "HISTORY Vault", tier: other}
+  2058: {name: "Hallmark+", tier: other}
+  2059: {name: "Eros Now Select", tier: other}
+  2060: {name: "CuriosityStream", tier: other}
+  2064: {name: "ALLBLK", tier: other}
+  2066: {name: "UP Faith & Family", tier: other}
+  2069: {name: "ScreenPix", tier: other}
+  2071: {name: "Carnegie Hall+", tier: other}
+  2073: {name: "HISTORY Vault", tier: other}
+  2078: {name: "Troma NOW", tier: other}
+  2089: {name: "Lifetime Movie Club", tier: other}
+  2135: {name: "Kino Film Collection", tier: other}
+  2164: {name: "Gaia", tier: other}
+  2174: {name: "Strand Releasing", tier: other}
+  2266: {name: "Qello Concerts by Stingray", tier: other}
+  2273: {name: "Stingray Classica", tier: other}
+  2274: {name: "Stingray Djazz", tier: other}
+  2275: {name: "Stingray Karaoke", tier: other}
+  2296: {name: "Viaplay", tier: other}
+  2308: {name: "Darkroom", tier: other}
+  2316: {name: "Alchemiya", tier: other}
+  2317: {name: "All warrior network", tier: other}
+  2318: {name: "Amebatv", tier: other}
+  2320: {name: "Aspire TV", tier: other}
+  2323: {name: "Best of British Tv", tier: other}
+  2325: {name: "Best Westerns Ever", tier: other}
+  2326: {name: "Broadway HD", tier: other}
+  2327: {name: "Brown Sugar", tier: other}
+  2358: {name: "Lionsgate+", tier: other}
+  2364: {name: "Cinefest", tier: other}
+  2366: {name: "The Coda Collection", tier: other}
+  2367: {name: "Midnight Pulp", tier: other}
+  2369: {name: "Daring Docs", tier: other}
+  2371: {name: "Dekkoo", tier: other}
+  2376: {name: "DocCom", tier: other}
+  2377: {name: "DocuramaFilms", tier: other}
+  2378: {name: "Dove", tier: other}
+  2379: {name: "Dox", tier: other}
+  2383: {name: "Philo", tier: other}
+  2390: {name: "Hidive", tier: other}
+  2392: {name: "Echoboom", tier: other}
+  2394: {name: "Fear Factory", tier: other}
+  2395: {name: "Film Movement Plus", tier: other}
+  2398: {name: "Food Matters", tier: other}
+  2400: {name: "France Channel", tier: other}
+  2401: {name: "Fuse+", tier: other}
+  2403: {name: "Hi-YAH", tier: other}
+  2404: {name: "Indie Club", tier: other}
+  2405: {name: "IndieFlix Shorts", tier: other}
+  2406: {name: "Here TV", tier: other}
+  2407: {name: "IndiePix Unlimited", tier: other}
+  2411: {name: "Eternal Family", tier: other}
+  2414: {name: "Kartoon Channel", tier: other}
+  2415: {name: "Kidstream", tier: other}
+  2418: {name: "Magnolia Selects", tier: other}
+  2419: {name: "Monsters and Nightmares", tier: other}
+  2420: {name: "Marquee TV", tier: other}
+  2424: {name: "Outside TV Features Amzon Channel", tier: other}
+  2427: {name: "Passionflix", tier: other}
+  2428: {name: "Pinoy Box Office", tier: other}
+  2430: {name: "PBS Documentaries", tier: other}
+  2431: {name: "PBS Living", tier: other}
+  2432: {name: "PixL", tier: other}
+  2433: {name: "Great American Pure Flix", tier: other}
+  2435: {name: "Revry", tier: other}
+  2438: {name: "Sensical", tier: other}
+  2442: {name: "Demand Africa", tier: other}
+  2443: {name: "The Surf Network", tier: other}
+  2445: {name: "MovieSphere+", tier: other}
+  2448: {name: "FUEL TV+", tier: other}
+  2465: {name: "Vemox Cine", tier: other}
+  2466: {name: "Warriors and Gangsters", tier: other}
+  2467: {name: "Xive TV Documentaries", tier: other}
+  2468: {name: "XLTV", tier: other}
+  2470: {name: "Yipee Kids TV", tier: other}
+  2528: {name: "YouTube TV", tier: other}
+  2555: {name: "Bloodstream", tier: other}
+  2565: {name: "MovieMe", tier: other}
+  2603: {name: "KableOne", tier: other}
+  2623: {name: "Artiflix", tier: other}
+  2657: {name: "WETA+", tier: other}
+  2667: {name: "YOW.tv", tier: other}
+  2668: {name: "Wonder Project", tier: other}
+  2685: {name: "Artify", tier: other}
+  2703: {name: "Chilling", tier: other}
+  2704: {name: "Cineverse", tier: other}
+  2736: {name: "Brew", tier: other}
+  2745: {name: "Sony Pictures Core", tier: other}
+  2754: {name: "Howdy", tier: other}
+  2765: {name: "Pijama Films", tier: other}
+  2784: {name: "JustWatch TV Store", tier: other}
+  2786: {name: "BINGE Movies & TV", tier: other}
+  2864: {name: "NextUp Comedy", tier: other}

@@ -5,7 +5,9 @@ import { useNavigate } from "react-router-dom";
 import { Frame, LaptopHeader, Who, Wordmark } from "@/components/Layout";
 import { LAPTOP, useMedia } from "@/hooks/useMedia";
 import { FEELINGS, MAX_MOODS, MOODS, toggleMood } from "@/lib/moods";
+import { useDeck } from "@/store/deck";
 import { useSession } from "@/store/session";
+import { useUi } from "@/store/ui";
 
 export default function Mood() {
   const laptop = useMedia(LAPTOP);
@@ -66,7 +68,12 @@ export default function Mood() {
                     return;
                   }
                   setBlocked(false);
+                  const hadSwipes = useSession.getState().swipes.length > 0;
                   setMoods(toggleMood(moods, m.id));
+                  if (hadSwipes && useSession.getState().swipes.length === 0) {
+                    useDeck.setState({ cards: [], key: "" });
+                    useUi.getState().showToast("New mood, fresh deck: tonight's swipes start over");
+                  }
                 }}
               >
                 {m.label}

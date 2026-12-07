@@ -78,6 +78,7 @@ def test_replay_order_and_super_like_weight() -> None:
     assert scoring.replay_steps(s) == [(3, "skip"), (1, "like"), (2, "love"), (4, "like"), (5, "skip")]
     assert s.excluded() == {1, 2, 3, 4, 5, 6} and s.swiped
     assert s.positive() == [(2, "superliked"), (1, "liked"), (4, "liked")]
+    assert s.match_candidates() == [(2, "superliked"), (1, "liked")]  # seen films shape taste, never the match
     start = np.full(12, 0.5)
     dna = {1: np.ones(12), 2: np.ones(12)}
     like = scoring.session_vector(start, [(1, "like")], dna.get)
@@ -125,10 +126,11 @@ def test_related_titles_keyword_and_why_templates() -> None:
     )
 
 
-def test_meter() -> None:
-    assert scoring.meter(0, 0) == {"percent": 0, "ready": False, "lead": 0.0}
-    assert scoring.meter(30, 0)["percent"] == 100
-    assert scoring.meter(1, 0, [0.9, 0.8, 0.7])["lead"] == pytest.approx(0.15)
+def test_counter_meter() -> None:
+    assert scoring.counter_meter(0, 0)["percent"] == 0 and scoring.counter_meter(0, 0)["ready"] is False
+    assert scoring.counter_meter(30, 0)["percent"] == 100
+    assert scoring.counter_meter(1, 0, [0.9, 0.8, 0.7])["lead"] == pytest.approx(0.15)
+    assert scoring.counter_meter(5, 2)["components"] == {"fit": 36, "consistency": 0, "lead": 0}
 
 
 # ---------------------------------------------------------------------------- providers

@@ -1,0 +1,1424 @@
+{
+  "champion": {
+    "name": "champion",
+    "app_val_ndcg_at_10": 0.11158014938202293,
+    "app_val_two_tower_ndcg_at_10": 0.1126555553907344,
+    "app_val_ratio": 0.9904540348233913,
+    "app_val_map_at_10": 0.06513948558885048,
+    "app_test_ndcg_at_10": 0.10346522334077839,
+    "app_test_two_tower_ndcg_at_10": 0.10227133306763297,
+    "app_test_ratio": 1.0116737529211228,
+    "app_test_map_at_10": 0.06043422671384657,
+    "app_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1496.0,
+                "mean": 0.07892182643049728
+              },
+              "light": {
+                "n": 1566.0,
+                "mean": 0.1566251127105206
+              },
+              "medium": {
+                "n": 1641.0,
+                "mean": 0.09836652266846717
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.5038899897002025,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4420.0,
+                "mean": 0.11258530250900398
+              },
+              "international": {
+                "n": 283.0,
+                "mean": 0.0958812913563823
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.8516323997860575,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.01575859178541492,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.03503772003352892,
+        "distinct_movies_top10": 2099,
+        "long_tail_exposure_ratio": 0.019699681242177122,
+        "non_english_exposure_ratio": 0.2045388645784734
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.11158014938202293,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.5038899897002025,
+            "language_ratio": 0.8516323997860575,
+            "long_tail_top10_share": 0.01575859178541492,
+            "non_english_top10_share": 0.03503772003352892
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.11155640802801509,
+            "accuracy_loss": 0.00021277399375552175,
+            "fairness_passed": false,
+            "history_ratio": 0.505371477543825,
+            "language_ratio": 0.8540866460419936,
+            "long_tail_top10_share": 0.0167476948868399,
+            "non_english_top10_share": 0.03500419111483655
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.11136224331058296,
+            "accuracy_loss": 0.0019529107340940932,
+            "fairness_passed": false,
+            "history_ratio": 0.5014785769167694,
+            "language_ratio": 0.8521232674235981,
+            "long_tail_top10_share": 0.018357082984073764,
+            "non_english_top10_share": 0.03525565800502934
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.11114799474724532,
+            "accuracy_loss": 0.0038730422675633536,
+            "fairness_passed": false,
+            "history_ratio": 0.5013561777661415,
+            "language_ratio": 0.8515855199171163,
+            "long_tail_top10_share": 0.021139983235540654,
+            "non_english_top10_share": 0.035557418273260685
+          }
+        ]
+      },
+      "passed": false
+    },
+    "history_val_ndcg_at_10": 0.17411798640499004,
+    "history_val_two_tower_ndcg_at_10": 0.15231990225330871,
+    "history_val_ratio": 1.143107261948153,
+    "history_val_map_at_10": 0.10683368220279926,
+    "history_test_ndcg_at_10": 0.16783206879716436,
+    "history_test_two_tower_ndcg_at_10": 0.14183270427175643,
+    "history_test_ratio": 1.1833100811191772,
+    "history_test_map_at_10": 0.10219358578010511,
+    "history_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1700.0,
+                "mean": 0.17360742234949278
+              },
+              "light": {
+                "n": 1603.0,
+                "mean": 0.19797332264712098
+              },
+              "medium": {
+                "n": 1755.0,
+                "mean": 0.15282331683132017
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.8769233148596522,
+            "gated": true,
+            "passed": true
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4746.0,
+                "mean": 0.17393272608311555
+              },
+              "international": {
+                "n": 312.0,
+                "mean": 0.17693608091658072
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9830257637791743,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": true,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.01931265716680637,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.03121542330259849,
+        "distinct_movies_top10": 2404,
+        "long_tail_exposure_ratio": 0.024142588075519198,
+        "non_english_exposure_ratio": 0.18222553389718538
+      },
+      "mitigation": {
+        "needed": false,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.17411798640499004,
+            "accuracy_loss": 0.0,
+            "fairness_passed": true,
+            "history_ratio": 0.8769233148596522,
+            "language_ratio": 0.9830257637791743,
+            "long_tail_top10_share": 0.01931265716680637,
+            "non_english_top10_share": 0.03121542330259849
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.17400656433460313,
+            "accuracy_loss": 0.0006399228057218931,
+            "fairness_passed": true,
+            "history_ratio": 0.8749736094512732,
+            "language_ratio": 0.984765742288903,
+            "long_tail_top10_share": 0.02030176026823135,
+            "non_english_top10_share": 0.03133277451802179
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.17403986597295026,
+            "accuracy_loss": 0.00044866376904950656,
+            "fairness_passed": true,
+            "history_ratio": 0.8755360532031266,
+            "language_ratio": 0.9743625917107962,
+            "long_tail_top10_share": 0.021777032690695725,
+            "non_english_top10_share": 0.03151718357082984
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.17366899226972193,
+            "accuracy_loss": 0.002578677507927174,
+            "fairness_passed": true,
+            "history_ratio": 0.8739400320474189,
+            "language_ratio": 0.971538264005595,
+            "long_tail_top10_share": 0.02454316848281643,
+            "non_english_top10_share": 0.03188600167644594
+          }
+        ]
+      },
+      "passed": true
+    }
+  },
+  "v2_retrained": {
+    "name": "v2_retrained",
+    "app_val_ndcg_at_10": 0.11583600238072363,
+    "app_val_two_tower_ndcg_at_10": 0.1126555553907344,
+    "app_val_ratio": 1.0282316036608952,
+    "app_val_map_at_10": 0.06875079187217842,
+    "app_test_ndcg_at_10": 0.10396231688055178,
+    "app_test_two_tower_ndcg_at_10": 0.10227133306763297,
+    "app_test_ratio": 1.016534289347735,
+    "app_test_map_at_10": 0.060755149403713765,
+    "app_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1496.0,
+                "mean": 0.08209744095833515
+              },
+              "light": {
+                "n": 1566.0,
+                "mean": 0.16221717481813955
+              },
+              "medium": {
+                "n": 1641.0,
+                "mean": 0.10233202422770704
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.5060958622314436,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4420.0,
+                "mean": 0.11650751607556557
+              },
+              "international": {
+                "n": 283.0,
+                "mean": 0.10534804997365159
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9042167709190876,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.013327745180217938,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.04140821458507963,
+        "distinct_movies_top10": 1992,
+        "long_tail_exposure_ratio": 0.01666090062503278,
+        "non_english_exposure_ratio": 0.24172774904728675
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.11583600238072363,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.5060958622314436,
+            "language_ratio": 0.9042167709190876,
+            "long_tail_top10_share": 0.013327745180217938,
+            "non_english_top10_share": 0.04140821458507963
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.11600155393734923,
+            "accuracy_loss": -0.0014291891400177725,
+            "fairness_passed": false,
+            "history_ratio": 0.50761652219804,
+            "language_ratio": 0.9052753151497837,
+            "long_tail_top10_share": 0.014015088013411567,
+            "non_english_top10_share": 0.04142497904442582
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.11611958997937552,
+            "accuracy_loss": -0.0024481818504045183,
+            "fairness_passed": false,
+            "history_ratio": 0.5098057201749889,
+            "language_ratio": 0.9081865993564697,
+            "long_tail_top10_share": 0.015088013411567477,
+            "non_english_top10_share": 0.041642917015926234
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.1159687078778152,
+            "accuracy_loss": -0.0011456325698757652,
+            "fairness_passed": false,
+            "history_ratio": 0.5053542171635943,
+            "language_ratio": 0.9040508852516806,
+            "long_tail_top10_share": 0.01699916177703269,
+            "non_english_top10_share": 0.04186085498742666
+          }
+        ]
+      },
+      "passed": false
+    },
+    "history_val_ndcg_at_10": 0.1777259524743066,
+    "history_val_two_tower_ndcg_at_10": 0.15231990225330871,
+    "history_val_ratio": 1.1667940291791121,
+    "history_val_map_at_10": 0.10918213562682957,
+    "history_test_ndcg_at_10": 0.17169021021131772,
+    "history_test_two_tower_ndcg_at_10": 0.14183270427175643,
+    "history_test_ratio": 1.2105121388812645,
+    "history_test_map_at_10": 0.10465063313156375,
+    "history_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1700.0,
+                "mean": 0.17639343071227886
+              },
+              "light": {
+                "n": 1603.0,
+                "mean": 0.1981221302451488
+              },
+              "medium": {
+                "n": 1755.0,
+                "mean": 0.16038704308900004
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.8903267418638006,
+            "gated": true,
+            "passed": true
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4746.0,
+                "mean": 0.17812201272484307
+              },
+              "international": {
+                "n": 312.0,
+                "mean": 0.1717012667401841
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9639531022222529,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": true,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.015473595976529756,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.04092204526404023,
+        "distinct_movies_top10": 2253,
+        "long_tail_exposure_ratio": 0.019343410411201578,
+        "non_english_exposure_ratio": 0.2388896499694036
+      },
+      "mitigation": {
+        "needed": false,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.1777259524743066,
+            "accuracy_loss": 0.0,
+            "fairness_passed": true,
+            "history_ratio": 0.8903267418638006,
+            "language_ratio": 0.9639531022222529,
+            "long_tail_top10_share": 0.015473595976529756,
+            "non_english_top10_share": 0.04092204526404023
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.17778372679485765,
+            "accuracy_loss": -0.0003250753181891497,
+            "fairness_passed": true,
+            "history_ratio": 0.8897711573256043,
+            "language_ratio": 0.9625361639885169,
+            "long_tail_top10_share": 0.0161441743503772,
+            "non_english_top10_share": 0.04098910310142498
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.1777518532694429,
+            "accuracy_loss": -0.0001457344567616925,
+            "fairness_passed": true,
+            "history_ratio": 0.8891526641050004,
+            "language_ratio": 0.9592746987560629,
+            "long_tail_top10_share": 0.017233864207879295,
+            "non_english_top10_share": 0.04115674769488684
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.1772775100068852,
+            "accuracy_loss": 0.0025232244429030937,
+            "fairness_passed": true,
+            "history_ratio": 0.8893065637305154,
+            "language_ratio": 0.9594253603498809,
+            "long_tail_top10_share": 0.019245599329421628,
+            "non_english_top10_share": 0.04140821458507963
+          }
+        ]
+      },
+      "passed": true
+    }
+  },
+  "app_legacy": {
+    "name": "app_legacy",
+    "app_val_ndcg_at_10": 0.11807465760498807,
+    "app_val_two_tower_ndcg_at_10": 0.1126555553907344,
+    "app_val_ratio": 1.048103284347213,
+    "app_val_map_at_10": 0.07082849785711688,
+    "app_test_ndcg_at_10": 0.11494767693358728,
+    "app_test_two_tower_ndcg_at_10": 0.10227133306763297,
+    "app_test_ratio": 1.1239481630455654,
+    "app_test_map_at_10": 0.06865337148480065,
+    "app_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1496.0,
+                "mean": 0.09681687952073115
+              },
+              "light": {
+                "n": 1566.0,
+                "mean": 0.1529171625539236
+              },
+              "medium": {
+                "n": 1641.0,
+                "mean": 0.10420401364643556
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.6331328537867053,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4420.0,
+                "mean": 0.11868066985110001
+              },
+              "international": {
+                "n": 283.0,
+                "mean": 0.10860973135829304
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9151425543397905,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.02581726739312657,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.05248952221290863,
+        "distinct_movies_top10": 2675,
+        "long_tail_exposure_ratio": 0.03227394586484337,
+        "non_english_exposure_ratio": 0.30641683492593313
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.11807465760498807,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.6331328537867053,
+            "language_ratio": 0.9151425543397905,
+            "long_tail_top10_share": 0.02581726739312657,
+            "non_english_top10_share": 0.05248952221290863
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.11811651678564544,
+            "accuracy_loss": -0.00035451452078238965,
+            "fairness_passed": false,
+            "history_ratio": 0.6326767867267042,
+            "language_ratio": 0.9114206761577829,
+            "long_tail_top10_share": 0.02834870075440067,
+            "non_english_top10_share": 0.052657166806370496
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.1178598977934277,
+            "accuracy_loss": 0.0018188476334933812,
+            "fairness_passed": false,
+            "history_ratio": 0.6396148590723659,
+            "language_ratio": 0.8978742962866305,
+            "long_tail_top10_share": 0.032137468566638724,
+            "non_english_top10_share": 0.05326068734283319
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.11699806195774483,
+            "accuracy_loss": 0.009117923092734515,
+            "fairness_passed": false,
+            "history_ratio": 0.6326904178983744,
+            "language_ratio": 0.8849421481109806,
+            "long_tail_top10_share": 0.04033528918692372,
+            "non_english_top10_share": 0.05431684828164292
+          }
+        ]
+      },
+      "passed": false
+    },
+    "history_val_ndcg_at_10": 0.14113923780639084,
+    "history_val_two_tower_ndcg_at_10": 0.15231990225330871,
+    "history_val_ratio": 0.9265974814747164,
+    "history_val_map_at_10": 0.08360244423069815,
+    "history_test_ndcg_at_10": 0.1381013475945165,
+    "history_test_two_tower_ndcg_at_10": 0.14183270427175643,
+    "history_test_ratio": 0.9736918456402657,
+    "history_test_map_at_10": 0.08171417569690913,
+    "history_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1700.0,
+                "mean": 0.12939274642636314
+              },
+              "light": {
+                "n": 1603.0,
+                "mean": 0.1751478366450226
+              },
+              "medium": {
+                "n": 1755.0,
+                "mean": 0.12145448077375291
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.7387630295920088,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4746.0,
+                "mean": 0.1405459859209917
+              },
+              "international": {
+                "n": 312.0,
+                "mean": 0.1501635116785203
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9359529778571082,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.026571668063704947,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.05151718357082984,
+        "distinct_movies_top10": 2782,
+        "long_tail_exposure_ratio": 0.03321701571154334,
+        "non_english_exposure_ratio": 0.3007406367701669
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.14113923780639084,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.7387630295920088,
+            "language_ratio": 0.9359529778571082,
+            "long_tail_top10_share": 0.026571668063704947,
+            "non_english_top10_share": 0.05151718357082984
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.14086216833448645,
+            "accuracy_loss": 0.001963093156875817,
+            "fairness_passed": false,
+            "history_ratio": 0.7337265813818736,
+            "language_ratio": 0.9416647893317271,
+            "long_tail_top10_share": 0.028683989941324393,
+            "non_english_top10_share": 0.05181894383906119
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.1405317969084746,
+            "accuracy_loss": 0.004303841421827159,
+            "fairness_passed": false,
+            "history_ratio": 0.7289326450216882,
+            "language_ratio": 0.9493178401619294,
+            "long_tail_top10_share": 0.031668063704945515,
+            "non_english_top10_share": 0.05207041072925398
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.13868423131034469,
+            "accuracy_loss": 0.01739421676212982,
+            "fairness_passed": false,
+            "history_ratio": 0.7114056498878178,
+            "language_ratio": 0.9592550892178362,
+            "long_tail_top10_share": 0.038055322715842416,
+            "non_english_top10_share": 0.05305951383067896
+          }
+        ]
+      },
+      "passed": false
+    }
+  },
+  "history_full": {
+    "name": "history_full",
+    "app_val_ndcg_at_10": 0.11494713347567322,
+    "app_val_two_tower_ndcg_at_10": 0.1126555553907344,
+    "app_val_ratio": 1.0203414565485982,
+    "app_val_map_at_10": 0.06774953924758254,
+    "app_test_ndcg_at_10": 0.10409942272968051,
+    "app_test_two_tower_ndcg_at_10": 0.10227133306763297,
+    "app_test_ratio": 1.0178748981480332,
+    "app_test_map_at_10": 0.060886343864171785,
+    "app_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1496.0,
+                "mean": 0.08084064946648296
+              },
+              "light": {
+                "n": 1566.0,
+                "mean": 0.16054916193726726
+              },
+              "medium": {
+                "n": 1641.0,
+                "mean": 0.10252210209657044
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.5035258265506893,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4420.0,
+                "mean": 0.11592330681979787
+              },
+              "international": {
+                "n": 283.0,
+                "mean": 0.09970089255330204
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.8600590794764552,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.013478625314333612,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.04142497904442582,
+        "distinct_movies_top10": 1972,
+        "long_tail_exposure_ratio": 0.016849514594372773,
+        "non_english_exposure_ratio": 0.241825614532731
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.11494713347567322,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.5035258265506893,
+            "language_ratio": 0.8600590794764552,
+            "long_tail_top10_share": 0.013478625314333612,
+            "non_english_top10_share": 0.04142497904442582
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.1149860654071633,
+            "accuracy_loss": -0.00033869423545329624,
+            "fairness_passed": false,
+            "history_ratio": 0.5027471299693403,
+            "language_ratio": 0.8598823141526453,
+            "long_tail_top10_share": 0.014199497066219615,
+            "non_english_top10_share": 0.04154233025984912
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.1147928806398301,
+            "accuracy_loss": 0.0013419459118200194,
+            "fairness_passed": false,
+            "history_ratio": 0.500718496402952,
+            "language_ratio": 0.8581985178509142,
+            "long_tail_top10_share": 0.015255658005029338,
+            "non_english_top10_share": 0.04177703269069573
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.11445798616543873,
+            "accuracy_loss": 0.004255411122000785,
+            "fairness_passed": false,
+            "history_ratio": 0.5017467410944702,
+            "language_ratio": 0.8592283626850146,
+            "long_tail_top10_share": 0.017334450963956412,
+            "non_english_top10_share": 0.04207879295892707
+          }
+        ]
+      },
+      "passed": false
+    },
+    "history_val_ndcg_at_10": 0.1762902061942847,
+    "history_val_two_tower_ndcg_at_10": 0.15231990225330871,
+    "history_val_ratio": 1.157368167825589,
+    "history_val_map_at_10": 0.10810798703295739,
+    "history_test_ndcg_at_10": 0.16982875481724768,
+    "history_test_two_tower_ndcg_at_10": 0.14183270427175643,
+    "history_test_ratio": 1.1973878358255783,
+    "history_test_map_at_10": 0.10354165333908588,
+    "history_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1700.0,
+                "mean": 0.17422790906661756
+              },
+              "light": {
+                "n": 1603.0,
+                "mean": 0.2007321574859572
+              },
+              "medium": {
+                "n": 1755.0,
+                "mean": 0.15596283137746594
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.8679621205127841,
+            "gated": true,
+            "passed": true
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4746.0,
+                "mean": 0.17660932598276308
+              },
+              "international": {
+                "n": 312.0,
+                "mean": 0.17143590325800795
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9707069675060078,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": true,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.01559094719195306,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.04298407376362112,
+        "distinct_movies_top10": 2249,
+        "long_tail_exposure_ratio": 0.019490110165132687,
+        "non_english_exposure_ratio": 0.25092710467904583
+      },
+      "mitigation": {
+        "needed": false,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.1762902061942847,
+            "accuracy_loss": 0.0,
+            "fairness_passed": true,
+            "history_ratio": 0.8679621205127841,
+            "language_ratio": 0.9707069675060078,
+            "long_tail_top10_share": 0.01559094719195306,
+            "non_english_top10_share": 0.04298407376362112
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.17634260144569083,
+            "accuracy_loss": -0.0002972102224918505,
+            "fairness_passed": true,
+            "history_ratio": 0.8675666263957788,
+            "language_ratio": 0.9719186945620788,
+            "long_tail_top10_share": 0.016244761106454318,
+            "non_english_top10_share": 0.04308466051969824
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.1761670875605345,
+            "accuracy_loss": 0.0006983861236994349,
+            "fairness_passed": true,
+            "history_ratio": 0.8653336908910848,
+            "language_ratio": 0.9711497966499355,
+            "long_tail_top10_share": 0.01741827326068734,
+            "non_english_top10_share": 0.043235540653813916
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.176025287428309,
+            "accuracy_loss": 0.0015027423910534132,
+            "fairness_passed": true,
+            "history_ratio": 0.863713656718489,
+            "language_ratio": 0.9692678286829239,
+            "long_tail_top10_share": 0.01978206202849958,
+            "non_english_top10_share": 0.04353730092204526
+          }
+        ]
+      },
+      "passed": true
+    }
+  },
+  "app_full": {
+    "name": "app_full",
+    "app_val_ndcg_at_10": 0.1275758531836519,
+    "app_val_two_tower_ndcg_at_10": 0.1126555553907344,
+    "app_val_ratio": 1.1324417401447089,
+    "app_val_map_at_10": 0.07686828298191485,
+    "app_test_ndcg_at_10": 0.12261360393807791,
+    "app_test_two_tower_ndcg_at_10": 0.10227133306763297,
+    "app_test_ratio": 1.1989049155836504,
+    "app_test_map_at_10": 0.07453824678739795,
+    "app_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1496.0,
+                "mean": 0.10721661804238965
+              },
+              "light": {
+                "n": 1566.0,
+                "mean": 0.1682154809682478
+              },
+              "medium": {
+                "n": 1641.0,
+                "mean": 0.10735389014931376
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.6373766399219093,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4420.0,
+                "mean": 0.12751556676365028
+              },
+              "international": {
+                "n": 283.0,
+                "mean": 0.12851742907201633
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9922044635066218,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.028164291701592625,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.044610226320201174,
+        "distinct_movies_top10": 2800,
+        "long_tail_exposure_ratio": 0.03520794094346549,
+        "non_english_exposure_ratio": 0.26042005676713764
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.1275758531836519,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.6373766399219093,
+            "language_ratio": 0.9922044635066218,
+            "long_tail_top10_share": 0.028164291701592625,
+            "non_english_top10_share": 0.044610226320201174
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.12735158056202558,
+            "accuracy_loss": 0.0017579550991005943,
+            "fairness_passed": false,
+            "history_ratio": 0.6386808252640908,
+            "language_ratio": 0.9938239430750792,
+            "long_tail_top10_share": 0.02950544844928751,
+            "non_english_top10_share": 0.04487845766974015
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.12705136414450757,
+            "accuracy_loss": 0.004111193662873602,
+            "fairness_passed": false,
+            "history_ratio": 0.6391385306533267,
+            "language_ratio": 0.9921126258677676,
+            "long_tail_top10_share": 0.03176865046102263,
+            "non_english_top10_share": 0.04524727577535625
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.12659229289231186,
+            "accuracy_loss": 0.007709611707821695,
+            "fairness_passed": false,
+            "history_ratio": 0.6359603838682489,
+            "language_ratio": 0.9857610908208742,
+            "long_tail_top10_share": 0.03632858340318525,
+            "non_english_top10_share": 0.045817267393126575
+          }
+        ]
+      },
+      "passed": false
+    },
+    "history_val_ndcg_at_10": 0.15117154927850718,
+    "history_val_two_tower_ndcg_at_10": 0.15231990225330871,
+    "history_val_ratio": 0.9924609131320751,
+    "history_val_map_at_10": 0.09031686969451165,
+    "history_test_ndcg_at_10": 0.14813118741631556,
+    "history_test_two_tower_ndcg_at_10": 0.14183270427175643,
+    "history_test_ratio": 1.0444078337002658,
+    "history_test_map_at_10": 0.08853116940988381,
+    "history_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1700.0,
+                "mean": 0.13907274142731263
+              },
+              "light": {
+                "n": 1603.0,
+                "mean": 0.17976840658271645
+              },
+              "medium": {
+                "n": 1755.0,
+                "mean": 0.13677109975621846
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.7736217062330215,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4746.0,
+                "mean": 0.15196841515699974
+              },
+              "international": {
+                "n": 312.0,
+                "mean": 0.1390499933191299
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9149927185558675,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.023134953897736798,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.043285834031852474,
+        "distinct_movies_top10": 2687,
+        "long_tail_exposure_ratio": 0.02892080863213237,
+        "non_english_exposure_ratio": 0.25268868341704226
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.15117154927850718,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.7736217062330215,
+            "language_ratio": 0.9149927185558675,
+            "long_tail_top10_share": 0.023134953897736798,
+            "non_english_top10_share": 0.043285834031852474
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.15108227752210698,
+            "accuracy_loss": 0.0005905327875930233,
+            "fairness_passed": false,
+            "history_ratio": 0.7702472554975857,
+            "language_ratio": 0.907726510413226,
+            "long_tail_top10_share": 0.024090528080469405,
+            "non_english_top10_share": 0.04350377200335289
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.1508760497242926,
+            "accuracy_loss": 0.0019547299450517475,
+            "fairness_passed": false,
+            "history_ratio": 0.7679346264493668,
+            "language_ratio": 0.9123764106560893,
+            "long_tail_top10_share": 0.025750209555741827,
+            "non_english_top10_share": 0.043738474434199495
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.1502823017813504,
+            "accuracy_loss": 0.005882373379123673,
+            "fairness_passed": false,
+            "history_ratio": 0.7665306619324925,
+            "language_ratio": 0.9167560630637382,
+            "long_tail_top10_share": 0.029874266554903606,
+            "non_english_top10_share": 0.04430846605196982
+          }
+        ]
+      },
+      "passed": false
+    }
+  },
+  "app_full_rw": {
+    "name": "app_full_rw",
+    "app_val_ndcg_at_10": 0.1266212119088251,
+    "app_val_two_tower_ndcg_at_10": 0.1126555553907344,
+    "app_val_ratio": 1.1239677570240745,
+    "app_val_map_at_10": 0.07601222405548165,
+    "app_test_ndcg_at_10": 0.12070784404560213,
+    "app_test_two_tower_ndcg_at_10": 0.10227133306763297,
+    "app_test_ratio": 1.1802705648295102,
+    "app_test_map_at_10": 0.07271808042305997,
+    "app_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1496.0,
+                "mean": 0.10663337116036106
+              },
+              "light": {
+                "n": 1566.0,
+                "mean": 0.16547220677165864
+              },
+              "medium": {
+                "n": 1641.0,
+                "mean": 0.10776755670133263
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.6444186201463337,
+            "gated": true,
+            "passed": false
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4420.0,
+                "mean": 0.12792710931076443
+              },
+              "international": {
+                "n": 283.0,
+                "mean": 0.10622521715062087
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.8303573630556705,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": false,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.02757753562447611,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.045381391450125735,
+        "distinct_movies_top10": 2754,
+        "long_tail_exposure_ratio": 0.03447444217380996,
+        "non_english_exposure_ratio": 0.264921869097573
+      },
+      "mitigation": {
+        "needed": true,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.1266212119088251,
+            "accuracy_loss": 0.0,
+            "fairness_passed": false,
+            "history_ratio": 0.6444186201463337,
+            "language_ratio": 0.8303573630556705,
+            "long_tail_top10_share": 0.02757753562447611,
+            "non_english_top10_share": 0.045381391450125735
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.1263882694102545,
+            "accuracy_loss": 0.0018396799008554288,
+            "fairness_passed": false,
+            "history_ratio": 0.644653994102591,
+            "language_ratio": 0.8292903793883234,
+            "long_tail_top10_share": 0.029321039396479464,
+            "non_english_top10_share": 0.04569991617770327
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.12590554491530354,
+            "accuracy_loss": 0.005652030830639143,
+            "fairness_passed": false,
+            "history_ratio": 0.6432237112247615,
+            "language_ratio": 0.8350411340627583,
+            "long_tail_top10_share": 0.03238893545683152,
+            "non_english_top10_share": 0.046303436714165966
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.1250869037165176,
+            "accuracy_loss": 0.012117307749449635,
+            "fairness_passed": false,
+            "history_ratio": 0.6385157064634599,
+            "language_ratio": 0.8362572556392681,
+            "long_tail_top10_share": 0.03834031852472758,
+            "non_english_top10_share": 0.04740989103101425
+          }
+        ]
+      },
+      "passed": false
+    },
+    "history_val_ndcg_at_10": 0.15511341569959078,
+    "history_val_two_tower_ndcg_at_10": 0.15231990225330871,
+    "history_val_ratio": 1.0183397796673768,
+    "history_val_map_at_10": 0.09341221083977137,
+    "history_test_ndcg_at_10": 0.14837540619328227,
+    "history_test_two_tower_ndcg_at_10": 0.14183270427175643,
+    "history_test_ratio": 1.046129712855152,
+    "history_test_map_at_10": 0.08848238113429893,
+    "history_bias": {
+      "fairness": {
+        "groups": {
+          "history_group": {
+            "column": "history_group",
+            "groups": {
+              "heavy": {
+                "n": 1700.0,
+                "mean": 0.1458108306464805
+              },
+              "light": {
+                "n": 1603.0,
+                "mean": 0.18045190307423079
+              },
+              "medium": {
+                "n": 1755.0,
+                "mean": 0.14098053782422865
+              }
+            },
+            "compared": [
+              "light",
+              "heavy"
+            ],
+            "ratio": 0.8080315483649939,
+            "gated": true,
+            "passed": true
+          },
+          "language_group": {
+            "column": "language_group",
+            "groups": {
+              "english": {
+                "n": 4746.0,
+                "mean": 0.15561153625947718
+              },
+              "international": {
+                "n": 312.0,
+                "mean": 0.1475362356443959
+              }
+            },
+            "compared": [
+              "english",
+              "international"
+            ],
+            "ratio": 0.9481060285812232,
+            "gated": true,
+            "passed": true
+          }
+        },
+        "passed": true,
+        "min_ratio": 0.8
+      },
+      "exposure": {
+        "long_tail_catalog_share": 0.7999414605590517,
+        "long_tail_top10_share": 0.02102263202011735,
+        "non_english_catalog_share": 0.17130103907507682,
+        "non_english_top10_share": 0.044090528080469406,
+        "distinct_movies_top10": 2650,
+        "long_tail_exposure_ratio": 0.02628021306137246,
+        "non_english_exposure_ratio": 0.25738622671836603
+      },
+      "mitigation": {
+        "needed": false,
+        "adopted_weight": null,
+        "note": "penalty applied to the per-request z-scored ranker score: z - 4\u00b7\u03bb\u00b7popularity percentile",
+        "trials": [
+          {
+            "weight": 0.0,
+            "ndcg_at_10": 0.15511341569959078,
+            "accuracy_loss": 0.0,
+            "fairness_passed": true,
+            "history_ratio": 0.8080315483649939,
+            "language_ratio": 0.9481060285812232,
+            "long_tail_top10_share": 0.02102263202011735,
+            "non_english_top10_share": 0.044090528080469406
+          },
+          {
+            "weight": 0.02,
+            "ndcg_at_10": 0.1548860447721124,
+            "accuracy_loss": 0.001465836636069695,
+            "fairness_passed": true,
+            "history_ratio": 0.8072349334603954,
+            "language_ratio": 0.9516390407519276,
+            "long_tail_top10_share": 0.022581726739312656,
+            "non_english_top10_share": 0.04442581726739313
+          },
+          {
+            "weight": 0.05,
+            "ndcg_at_10": 0.15402349171131222,
+            "accuracy_loss": 0.007026626184220119,
+            "fairness_passed": true,
+            "history_ratio": 0.803539205019748,
+            "language_ratio": 0.9453761334308087,
+            "long_tail_top10_share": 0.02556580050293378,
+            "non_english_top10_share": 0.044995808885163455
+          },
+          {
+            "weight": 0.1,
+            "ndcg_at_10": 0.15329374114555538,
+            "accuracy_loss": 0.011731251908987494,
+            "fairness_passed": false,
+            "history_ratio": 0.792545267568197,
+            "language_ratio": 0.939456840258773,
+            "long_tail_top10_share": 0.030930427493713327,
+            "non_english_top10_share": 0.04616932103939648
+          }
+        ]
+      },
+      "passed": true
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "candidate": "app_full",
+  "adopt": false,
+  "checks": {
+    "ratio_improves": true,
+    "ratio_gate": true,
+    "bias_gate": false,
+    "long_tail_exposure": true,
+    "non_english_exposure": true
+  },
+  "champion_ratio": 0.9904540348233913,
+  "candidate_ratio": 1.1324417401447089,
+  "required_ratio": 1.05,
+  "exposure_tolerance": 0.9,
+  "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+  "two_tower": "v20261205-072351-da68598",
+  "champion": "v20261205-181122-d85759e",
+  "signals": {
+    "complexity": "D1 movie_signals.parquet (movie_signals.parquet)",
+    "trailer": "movie_details.parquet",
+    "provider_tier": "movie_details.parquet + app ProviderCatalog + provider_tiers.yaml",
+    "coverage": {
+      "complexity_kw_score": 1.0,
+      "has_playable_trailer": 1.0,
+      "provider_tier": 1.0
+    },
+    "mindbend_share": 0.03768476511049319
+  },
+  "seconds": 476.5
+}

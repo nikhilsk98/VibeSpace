@@ -245,7 +245,42 @@ stages:
           persist: true
       - data/raw/trailer_checks:
           persist: true
+      - data/raw/tmdb_videos:
+          persist: true
       - data/processed/catalog_full/movie_details.parquet:
           persist: true
       - data/interim/catalog_full/enrich_details_summary.json
       - data/metrics/catalog_details
+      - reports/trailer_coverage_report.md:
+          cache: false
+
+  # ---- Movie signals (v2.1, contract D1) -------------------------------------------------------
+  # Keyword complexity signal for every catalog movie; reads the catalog and the DNA labels (never writes them).
+  build_movie_signals:
+    cmd: python -m scripts.run_pipeline build_movie_signals --catalog full
+    deps:
+      - scripts/movie_signals.py
+      - scripts/gx_suites.py
+      - scripts/validate.py
+      - configs/complexity_keywords.yaml
+      - data/processed/catalog_full/movies_catalog.parquet
+      - data/processed/movie_dna_labels.parquet
+    outs:
+      - data/processed/catalog_full/movie_signals.parquet
+      - data/metrics/movie_signals
+      - reports/movie_signals_report.md:
+          cache: false
+
+  # Provider tiers (v2.1, contract D1): every canonical provider (the app's canonicaliser) has a tier.
+  build_provider_tiers:
+    cmd: python -m scripts.run_pipeline build_provider_tiers --catalog full
+    deps:
+      - scripts/provider_tiers.py
+      - configs/provider_tiers.yaml
+      - ../Deployment/app/api/providers.py
+      - ../Deployment/configs/providers_us.yaml
+      - data/processed/catalog_full/movie_details.parquet
+    outs:
+      - data/metrics/provider_tiers
+      - reports/provider_tiers_report.md:
+          cache: false

@@ -13,11 +13,17 @@ The transformer stack is loaded lazily (``transformers`` is needed only to run a
 rest of the package); tests use a tiny in-memory encoder through the same :class:`EncoderBackend` protocol.
 
 ``python -m vibespace_model.encoder_finetune --config configs/model_config.yaml --out artifacts/v1_1/encoder``
+
+v2.1 (``--recipe v2``): up to 10 epochs, mixed precision on CUDA (bf16 autocast, float32 loss), and a small
+Optuna search (at most 20 trials, median pruning) over the encoder and head learning rates before the final
+run; every trial and the final run use the same leakage guards (no test movie in any frame, training-split
+movies only in gradient steps, validation only for checkpoint and learning-rate selection).
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -126,6 +132,17 @@ def assert_training_rows_only(movie_ids: Sequence[int] | np.ndarray, split: Spli
         )
 
 
+def assert_no_test_rows(frames: dict[str, pd.DataFrame], split: Split) -> None:
+    """Fail if any frame given to the fine-tune (train, validation, search) contains a test-split movie."""
+    test = set(split.ids("test").tolist())
+    for name, frame in frames.items():
+        leaked = sorted(set(frame["movieId"].astype(int).tolist()) & test)
+        if leaked:
+            raise LeakageError(
+                f"encoder fine-tune: {len(leaked)} test movies in the {name} frame, e.g. {leaked[:5]}"
+            )
+
+
 # ---------------------------------------------------------------------------- training
 
 
@@ -143,6 +160,7 @@ class FinetuneResult:
     history: list[dict[str, float]] = field(default_factory=list)
     n_train: int = 0
     n_val: int = 0
+    amp: str = "off"
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-friendly summary."""
@@ -160,6 +178,28 @@ def pick_device(preferred: str | None = None) -> str:
     return "cpu"
 
 
+def autocast_dtype(amp: str, device: str) -> torch.dtype | None:
+    """Mixed-precision dtype for ``amp`` (``bf16`` | ``fp16`` | ``off``); ``None`` = full precision.
+
+    Only CUDA uses mixed precision; on CPU/MPS the fine-tune runs in float32 so results stay comparable.
+    ``bf16`` falls back to ``fp16`` (with loss scaling) on GPUs without bfloat16 support.
+    """
+    amp = amp.lower()
+    if amp not in ("bf16", "fp16", "off"):
+        raise ValueError(f"amp must be bf16, fp16 or off, got '{amp}'")
+    if amp == "off" or device != "cuda":
+        return None
+    if amp == "bf16" and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    return torch.float16
+
+
+def _autocast(device: str, dtype: torch.dtype | None) -> Any:
+    if dtype is None:
+        return contextlib.nullcontext()
+    return torch.autocast(device_type=device, dtype=dtype)
+
+
 def _to(batch: dict[str, torch.Tensor], device: str) -> dict[str, torch.Tensor]:
     return {k: v.to(device) for k, v in batch.items()}
 
@@ -171,13 +211,15 @@ def _predict(
     batch_size: int,
     max_len: int,
     device: str,
+    amp_dtype: torch.dtype | None = None,
 ) -> np.ndarray:
     model.eval()
     outs = []
     with torch.no_grad():
         for start in range(0, len(texts), batch_size * 2):
             batch = _to(backend.tokenize(texts[start : start + batch_size * 2], max_len), device)
-            outs.append(model(batch).float().cpu().numpy())
+            with _autocast(device, amp_dtype):
+                outs.append(model(batch).float().cpu().numpy())
     return np.concatenate(outs) if outs else np.zeros((0, 0))
 
 
@@ -203,6 +245,7 @@ def finetune(
         raise LeakageError(f"encoder fine-tune: {len(overlap)} movies in both train and validation")
     if set(val["movieId"]) - set(split.ids("val").tolist()):
         raise LeakageError("encoder fine-tune: the early-stopping rows must all be validation movies")
+    assert_no_test_rows({"train": train, "validation": val}, split)  # explicit, also checked above
 
     torch.manual_seed(seed)
     np.random.seed(seed)  # noqa: NPY002
@@ -215,6 +258,7 @@ def finetune(
     cap = float(params.get("time_cap_minutes", 60)) * 60
     eval_every = int(params.get("eval_every_steps", 100))
     patience = int(params.get("patience_evals", 4))
+    amp_dtype = autocast_dtype(str(params.get("amp", "off")), device)
 
     dim = int(params.get("embedding_dim", 384))
     model = PlotRegressor(backend.module, dim, len(targets), int(params.get("head_hidden", 0))).to(device)
@@ -240,9 +284,10 @@ def finetune(
     labels = torch.as_tensor(train[list(targets)].to_numpy(np.float32))
     val_texts, val_labels = val["text"].tolist(), val[list(targets)].to_numpy(np.float64)
     generator = torch.Generator().manual_seed(seed)
+    scaler = torch.amp.GradScaler("cuda") if amp_dtype == torch.float16 and device == "cuda" else None
 
     def evaluate() -> float:
-        pred = _predict(model, backend, val_texts, batch_size, max_len, device)
+        pred = _predict(model, backend, val_texts, batch_size, max_len, device, amp_dtype)
         return float(np.abs(pred - val_labels).mean())
 
     start = time.perf_counter()
@@ -258,11 +303,21 @@ def finetune(
             assert_training_rows_only(ids[idx], split)
             model.train()
             batch = _to(backend.tokenize([texts[j] for j in idx], max_len), device)
-            loss = loss_fn(model(batch), labels[idx].to(device))
+            with _autocast(device, amp_dtype):
+                pred = model(batch)
+            # the loss is computed in float32 even under mixed precision (bf16 has no loss scaling)
+            loss = loss_fn(pred.float(), labels[idx].to(device))
             optimizer.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
+            if scaler is not None:
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimizer.step()
             scheduler.step()
             step += 1
             running.append(float(loss))
@@ -304,8 +359,124 @@ def finetune(
         history=history,
         n_train=len(train),
         n_val=len(val),
+        amp=str(amp_dtype).replace("torch.", "") if amp_dtype is not None else "off",
     )
     return model, result
+
+
+# ---------------------------------------------------------------------------- learning-rate search (v2.1)
+
+
+@dataclass
+class SearchResult:
+    """Outcome of the Optuna learning-rate search (validation MAE of the text-only head)."""
+
+    best_params: dict[str, float]
+    best_val_mae: float
+    trials: list[dict[str, Any]]
+    seconds: float
+    objective: str = "head"
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-friendly summary."""
+        return self.__dict__.copy()
+
+
+def search_learning_rates(
+    backend_factory: Callable[[], EncoderBackend],
+    train: pd.DataFrame,
+    val: pd.DataFrame,
+    targets: Sequence[str],
+    split: Split,
+    params: dict[str, Any],
+    search: dict[str, Any],
+    seed: int = 42,
+    device: str | None = None,
+    log_fn: Callable[[int, dict[str, Any]], None] | None = None,
+    score_fn: Callable[[PlotRegressor, EncoderBackend], float] | None = None,
+) -> SearchResult:
+    """Small Optuna search over the encoder and head learning rates (TPE, median pruning).
+
+    Every trial starts from the **base** encoder weights (``backend_factory`` returns a fresh backend), trains
+    on ``train`` only for ``search.epochs`` epochs and is scored on the validation MAE of its best
+    checkpoint; the median pruner stops trials that are behind at the same step. Test rows are never seen.
+
+    ``search.epochs`` is either a number (fixed per trial) or ``[low, high]`` (an integer searched as well).
+    With ``score_fn`` (``search.objective: downstream``) a trial's value is what ``score_fn`` returns for the
+    fine-tuned model, normally the validation MAE of the champion recipe retrained on the re-encoded plots;
+    pruning still uses the text head's validation MAE at each evaluation. This matters because the encoder is
+    fine-tuned on the same training rows the downstream model learns from: a strongly fine-tuned encoder makes
+    the training-row embeddings far more label-revealing than validation/test embeddings, so the text head's
+    own validation MAE can improve while the downstream model gets worse.
+    """
+    import optuna
+
+    assert_no_test_rows({"train": train, "validation": val}, split)
+    n_trials = int(search.get("n_trials", 20))
+    if not 1 <= n_trials <= 20:
+        raise ValueError(f"encoder search: n_trials must be between 1 and 20, got {n_trials}")
+    enc_low, enc_high = (float(v) for v in search.get("encoder_lr", [1e-5, 1e-4]))
+    head_low, head_high = (float(v) for v in search.get("head_lr", [3e-4, 5e-3]))
+    epochs = search.get("epochs", 3)
+    trial_params = {**params, "time_cap_minutes": float(search.get("trial_cap_minutes", 10))}
+
+    def objective(trial: optuna.Trial) -> float:
+        p = {
+            **trial_params,
+            "learning_rate": trial.suggest_float("learning_rate", enc_low, enc_high, log=True),
+            "head_learning_rate": trial.suggest_float("head_learning_rate", head_low, head_high, log=True),
+            "max_epochs": float(
+                trial.suggest_int("max_epochs", int(epochs[0]), int(epochs[1]))
+                if isinstance(epochs, list | tuple)
+                else epochs
+            ),
+        }
+
+        started = time.perf_counter()
+
+        def report(entry: dict[str, float], step: int) -> None:
+            trial.report(entry["val_mae"], step)
+            if trial.should_prune():
+                raise optuna.TrialPruned()
+
+        backend = backend_factory()
+        model, result = finetune(backend, train, val, targets, split, p, seed, device, log_fn=report)
+        trial.set_user_attr("best_step", result.best_step)
+        trial.set_user_attr("head_val_mae", result.best_val_mae)
+        value = result.best_val_mae if score_fn is None else float(score_fn(model, backend))
+        trial.set_user_attr("seconds", time.perf_counter() - started)
+        return value
+
+    sampler = optuna.samplers.TPESampler(seed=seed, n_startup_trials=int(search.get("startup_trials", 6)))
+    pruner = optuna.pruners.MedianPruner(
+        n_startup_trials=int(search.get("startup_trials", 6)),
+        n_warmup_steps=int(search.get("warmup_steps", 0)),
+    )
+    study = optuna.create_study(direction="minimize", sampler=sampler, pruner=pruner)
+    start = time.perf_counter()
+
+    def callback(study: optuna.Study, trial: optuna.trial.FrozenTrial) -> None:
+        if log_fn:
+            log_fn(trial.number, {"state": trial.state.name, "value": trial.value, **trial.params})
+
+    study.optimize(
+        objective,
+        n_trials=n_trials,
+        timeout=float(search.get("time_cap_minutes", 60)) * 60,
+        callbacks=[callback],
+        gc_after_trial=True,
+    )
+    trials = [
+        {"number": t.number, "state": t.state.name, "value": t.value, **t.params, **t.user_attrs}
+        for t in study.trials
+    ]
+    return SearchResult(
+        best_params={k: float(v) for k, v in study.best_params.items()},
+        best_val_mae=float(study.best_value),
+        trials=trials,
+        seconds=time.perf_counter() - start,
+        objective="head" if score_fn is None else "downstream",
+    )
 
 
 def encode_texts(
@@ -352,42 +523,106 @@ def file_sha256(path: Path) -> str:
 # ---------------------------------------------------------------------------- CLI
 
 
+def downstream_scorer(
+    cfg: Any, prep: Any, catalog: pd.DataFrame, params: dict[str, Any], device: str | None
+) -> Callable[[PlotRegressor, EncoderBackend], float]:
+    """Score a fine-tuned encoder by the champion recipe's validation MAE on its re-encoded plots.
+
+    The labelled plots are re-encoded in dataset order, the feature builder is fitted on training rows and the
+    champion recipe (``ci.params``) is trained on training rows with validation early stopping, exactly as in
+    the ``encoder-v2`` comparison; only validation labels are scored, test labels are never touched.
+    """
+    from vibespace_model.accuracy_v21 import champion_recipe_params, with_embeddings
+    from vibespace_model.evaluate import compute_metrics
+    from vibespace_model.train import fit_model
+
+    texts = text_frame(catalog, None, prep.dataset.movie_ids, cfg.targets)["text"].tolist()
+    max_len = int(params.get("max_seq_length", 256))
+
+    def score(model: PlotRegressor, backend: EncoderBackend) -> float:
+        emb = encode_texts(model, backend, texts, max_length=max_len, device=device)
+        fine = with_embeddings(cfg, prep, emb)
+        mlp, _ = fit_model("mlp", champion_recipe_params(cfg), fine, cfg.random_seed)
+        mae = compute_metrics(prep.Y["val"], mlp.predict(fine.X["val"]), cfg.targets)["overall"]["mae"]
+        return float(mae)
+
+    return score
+
+
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - full run needs data + model weights
-    """Fine-tune on the real split, save the encoder, re-encode the labelled catalog in index order."""
+    """Fine-tune on the real split, save the encoder, re-encode the labelled catalog in index order.
+
+    ``--recipe v1`` reproduces the v1.1 run (``encoder.finetune``); ``--recipe v2`` (v2.1) first runs the
+    Optuna learning-rate search, then the final fine-tune with the best rates (``encoder.finetune_v2``).
+    """
     from vibespace_model import tracking
     from vibespace_model.ci_run import prepare_ci
     from vibespace_model.config import load_config
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", default="configs/model_config.yaml")
-    parser.add_argument("--out", default=None, help="default: artifacts/v1_1/encoder")
+    parser.add_argument("--recipe", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--out", default=None, help="default: artifacts/<v1_1|v21>/encoder")
     parser.add_argument("--device", default=None)
     parser.add_argument("--subsample", type=int, default=None, help="train on a random subset (CPU fallback)")
+    parser.add_argument("--no-search", action="store_true", help="v2: skip the search, use the config rates")
     parser.add_argument("--skip-hash-check", action="store_true")
     args = parser.parse_args(argv)
     logging.basicConfig(level="INFO", format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s")
+    for noisy in ("httpx", "urllib3", "filelock", "huggingface_hub"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     cfg = load_config(args.config)
     prep = prepare_ci(cfg, args.skip_hash_check)
-    params = {**(cfg.encoder.get("finetune") or {}), "embedding_dim": int(cfg.data["embedding_dim"])}
+    section = "finetune_v2" if args.recipe == "v2" else "finetune"
+    v2 = dict(cfg.encoder.get(section) or {})
+    search_cfg = dict(v2.pop("search", {}) or {})
+    params = {**v2, "embedding_dim": int(cfg.data["embedding_dim"])}
     base_name = str(cfg.encoder.get("name", BASE_ENCODER))
-    out = Path(args.out) if args.out else cfg.artifacts_subdir("v1_1") / "encoder"
+    default_out = cfg.artifacts_subdir("v21" if args.recipe == "v2" else "v1_1") / "encoder"
+    out = Path(args.out) if args.out else default_out
     out.mkdir(parents=True, exist_ok=True)
 
     catalog = pd.read_parquet(cfg.paths.processed_dir / cfg.data["catalog_file"])
     labels = pd.read_parquet(cfg.paths.processed_dir / cfg.data["labels_file"])
     train = text_frame(catalog, labels, prep.ids["train"], cfg.targets)
     val = text_frame(catalog, labels, prep.ids["val"], cfg.targets)
+    assert_no_test_rows({"train": train, "validation": val}, prep.split)
     if args.subsample and args.subsample < len(train):
         train = train.sample(args.subsample, random_state=cfg.random_seed).reset_index(drop=True)
 
-    backend = load_backend(base_name)
+    run_name = "v2.1-encoder-finetune" if args.recipe == "v2" else "v1.1-encoder-finetune"
     tracking.setup_tracking(cfg)
-    tags = tracking.session_tags(
-        cfg, prep.dataset.data_version, prep.split.split_hash, "v1.1-encoder-finetune"
-    )
-    with tracking.run("v1.1-encoder-finetune", tags=tags) as active:
+    tags = tracking.session_tags(cfg, prep.dataset.data_version, prep.split.split_hash, run_name)
+    search_result: SearchResult | None = None
+    with tracking.run(run_name, tags=tags) as active:
+        if args.recipe == "v2" and not args.no_search:
+            search_result = search_learning_rates(
+                lambda: load_backend(base_name),
+                train,
+                val,
+                cfg.targets,
+                prep.split,
+                params,
+                search_cfg,
+                cfg.random_seed,
+                args.device,
+                log_fn=lambda n, t: LOGGER.info("search trial %d: %s", n, t),
+                score_fn=(
+                    downstream_scorer(cfg, prep, catalog, params, args.device)
+                    if search_cfg.get("objective", "head") == "downstream"
+                    else None
+                ),
+            )
+            params.update(search_result.best_params)
+            tracking.log_metrics(
+                {"search_best_val_mae": search_result.best_val_mae, "search_seconds": search_result.seconds}
+            )
+            for t in search_result.trials:
+                if t["value"] is not None:
+                    tracking.log_metrics({"search_trial_val_mae": float(t["value"])}, step=int(t["number"]))
         tracking.log_params({**params, "base_encoder": base_name, "n_train": len(train), "n_val": len(val)})
+        backend = load_backend(base_name)
         model, result = finetune(
             backend,
             train,
@@ -412,19 +647,23 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - full run n
         model, backend, texts, max_length=int(params.get("max_seq_length", 256)), device=args.device
     )
     np.save(out / "plot_embeddings_finetuned.npy", vectors)
-    name = f"{base_name}-vibespace-ft"
+    suffix = "vibespace-ft-v2" if args.recipe == "v2" else "vibespace-ft"
+    name = f"{base_name}-{suffix}"
     index.assign(encoder=name).to_parquet(out / "plot_embeddings_finetuned_index.parquet", index=False)
     info = {
         "name": name,
         "base": base_name,
         "finetuned": True,
+        "recipe": args.recipe,
         "params": params,
+        "search": search_result.to_dict() if search_result else None,
         "result": result.to_dict(),
         "mlflow_run_id": run_id,
         "split_hash": prep.split.split_hash,
         "train_movies": len(train),
-        "leakage_guard": "every training batch asserted to contain training-split movies only; validation "
-        "used only for checkpoint selection (no gradients); test never loaded",
+        "leakage_guard": "every training batch asserted to contain training-split movies only; train and "
+        "validation frames asserted to contain no test movies; validation used only for checkpoint selection "
+        "and the learning-rate search (no gradients); test never loaded",
         "embeddings_sha256": file_sha256(out / "plot_embeddings_finetuned.npy"),
     }
     (out / "encoder_info.json").write_text(json.dumps(info, indent=2, default=str), encoding="utf-8")

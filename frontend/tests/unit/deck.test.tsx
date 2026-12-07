@@ -224,7 +224,10 @@ describe("Swipe page", () => {
     expect(api.event).toHaveBeenCalledWith(
       expect.objectContaining({ movie_id: id, action: "like", position: 0 }),
     );
-    expect(screen.getByRole("button", { name: /^Match 4%, open the match meter$/ })).toBeInTheDocument();
+    // the meter comes from the API: it fills once the re-ranked batch for this like arrives
+    expect(
+      await screen.findByRole("button", { name: /^Match 4%, open the match meter$/ }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Shortlist, 1 movie" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("top-card").dataset.movieId).not.toBe(String(id)));
     fireEvent.click(screen.getByRole("button", { name: "Like" }));
@@ -343,7 +346,9 @@ describe("Swipe page on a laptop", () => {
     const liked = screen.getByRole("region", { name: "You liked tonight" });
     expect(liked.querySelectorAll("a.it")).toHaveLength(2);
     expect(liked).toHaveTextContent("Super liked");
-    expect(screen.getByRole("progressbar", { name: "Match meter" })).toHaveAttribute("aria-valuenow", "12");
+    await waitFor(() =>
+      expect(screen.getByRole("progressbar", { name: "Match meter" })).toHaveAttribute("aria-valuenow", "12"),
+    );
     fireEvent.click(reveal);
     expect(await screen.findByText("match")).toBeInTheDocument();
   });
@@ -353,7 +358,13 @@ describe("Swipe page on a laptop", () => {
     const api = fakeApi();
     vi.mocked(api.recommendations).mockResolvedValue({
       cards: [],
-      meter: { percent: 0, ready: false, lead: 0 },
+      meter: {
+        percent: 0,
+        ready: false,
+        lead: 0,
+        reason: "Like a few movies and the meter starts to fill.",
+        components: { fit: 0, consistency: 0, lead: 0 },
+      },
     });
     renderAt(<Swipe />, "/swipe", undefined, api);
     expect(await screen.findByText("That's every movie for this mood")).toBeInTheDocument();

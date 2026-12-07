@@ -5,6 +5,7 @@
 name: frontend-ci
 
 on:
+  # every pull request (into main, v21-integration or a feature branch) that touches the web app or the API
   pull_request:
     paths:
       - "frontend/**"
@@ -13,7 +14,7 @@ on:
       - "Deployment/openapi.json"
       - ".github/workflows/frontend-ci.yml"
   push:
-    branches: [main, phase4-integration]
+    branches: [main, v21-integration]
     paths:
       - "frontend/**"
       - "Deployment/app/**"

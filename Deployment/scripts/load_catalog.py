@@ -40,6 +40,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.recommend import LABELS  # noqa: E402
+from app.signals import load_keyword_list  # noqa: E402
 
 LOGGER = logging.getLogger("vibespace.load_catalog")
 DEPLOYMENT_DIR = Path(__file__).resolve().parents[1]
@@ -63,6 +64,7 @@ class CatalogBuild:
     dna_source: str
     dna_model_version: str | None = None
     tower_version: str | None = None
+    signals_source: str | None = None  # contract D1: "d1:<signals_version>", "keywords:<list version>" or None
 
     @cached_property
     def content_sha256(self) -> str:
@@ -104,6 +106,38 @@ class CatalogBuild:
 
 
 # ---------------------------------------------------------------------------- reading
+def read_signals(processed_dir: Path) -> tuple[pd.DataFrame, str] | None:
+    """Contract D1 complexity keyword signal per movie: ``movie_signals.parquet``, else computed from the TMDB keywords
+    in ``movie_details.parquet`` with ``configs/complexity_keywords.yaml`` (or the built-in list); None without either.
+    """
+    signals = processed_dir / "catalog_full" / "movie_signals.parquet"
+    if signals.is_file():
+        raw = pd.read_parquet(signals)
+        version = str(raw["signals_version"].iloc[0]) if "signals_version" in raw.columns and len(raw) else "d1"
+        out = pd.DataFrame(
+            {
+                "movie_id": raw["movieId"].astype("int64"),
+                "complexity_kw_score": pd.to_numeric(raw["complexity_kw_score"], errors="coerce").clip(0.0, 1.0),
+                "mindbend_flag": raw["mindbend_flag"].astype(bool),
+            }
+        )
+        return out, f"d1:{version}"
+    details = processed_dir / "catalog_full" / "movie_details.parquet"
+    if not details.is_file():
+        return None
+    words = load_keyword_list(processed_dir.parents[1] / "configs" / "complexity_keywords.yaml")
+    raw = pd.read_parquet(details, columns=["movieId", "keywords"])
+    sig = [words.signal(k if k is not None else ()) for k in raw["keywords"]]
+    out = pd.DataFrame(
+        {
+            "movie_id": raw["movieId"].astype("int64"),
+            "complexity_kw_score": [s.score for s in sig],
+            "mindbend_flag": [s.mindbend for s in sig],
+        }
+    )
+    return out, f"keywords:{words.version}"
+
+
 def _genres(value: Any) -> list[str]:
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return []
@@ -353,7 +387,12 @@ def build_catalog(
         model_version = None
     tower = read_tower(tower_dir) if tower_dir is not None else (fetch_tower() if use_registry else None)
     frame = assemble(movie_frame, dna, tower[0] if tower else None, labelled)
-    return CatalogBuild(frame, catalog_source, dna_source, model_version, tower[1] if tower else None)
+    signals = read_signals(processed_dir)
+    if signals is not None:
+        frame = frame.merge(signals[0].drop_duplicates("movie_id"), on="movie_id", how="left")
+    return CatalogBuild(
+        frame, catalog_source, dna_source, model_version, tower[1] if tower else None, signals[1] if signals else None
+    )
 
 
 # ---------------------------------------------------------------------------- writing
@@ -364,6 +403,7 @@ async def load(database_url: str, build: CatalogBuild, *, force: bool = False) -
 
     from app.v2.db.engine import make_engine, make_sessionmaker
     from app.v2.db.models import CatalogVersion, Movie
+    from app.v2.db.repository import SqlRepository
 
     summary = build.summary()
     engine = make_engine(database_url, pool_size=1, max_overflow=0, statement_timeout_ms=600_000)
@@ -376,6 +416,12 @@ async def load(database_url: str, build: CatalogBuild, *, force: bool = False) -
             return {**summary, "status": "already current"}
         version = build.version
         records = [_movie_row(r, version) for r in build.frame.to_dict("records")]
+        async with sm() as s:
+            has_signals = await SqlRepository._has_signal_columns(s)
+        if not has_signals:  # database not migrated to 0003 yet: load everything else
+            for r in records:
+                r.pop("complexity_kw_score", None)
+                r.pop("mindbend_flag", None)
         async with sm() as s, s.begin():
             for start in range(0, len(records), BATCH):
                 chunk = records[start : start + BATCH]
@@ -390,7 +436,7 @@ async def load(database_url: str, build: CatalogBuild, *, force: bool = False) -
                 .values(version=build.version, is_current=True, **fields)
                 .on_conflict_do_update(index_elements=[CatalogVersion.version], set_={"is_current": True, **fields})
             )
-        return {**summary, "status": "loaded"}
+        return {**summary, "signals_source": build.signals_source if has_signals else None, "status": "loaded"}
     finally:
         await engine.dispose()
 
@@ -421,6 +467,14 @@ def _movie_row(r: dict[str, Any], version: str) -> dict[str, Any]:
         "dna": r.get("dna"),
         "dna_source": clean(r.get("dna_source")),
         "tower_vec": r.get("tower_vec"),
+        **(
+            {
+                "complexity_kw_score": clean(r.get("complexity_kw_score")),
+                "mindbend_flag": None if clean(r.get("mindbend_flag")) is None else bool(r.get("mindbend_flag")),
+            }
+            if "complexity_kw_score" in r
+            else {}
+        ),
         "catalog_version": version,
     }
 
@@ -458,7 +512,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         fixture=args.fixture,
     )
     if args.dry_run:
-        print(json.dumps({**build.summary(), "status": "dry run"}, indent=2))
+        print(json.dumps({**build.summary(), "signals_source": build.signals_source, "status": "dry run"}, indent=2))
         return 0
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:

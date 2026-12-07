@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,7 @@ from vibespace_recsys import bias as bias_mod
 from vibespace_recsys import tracking
 from vibespace_recsys.config import RecsysConfig
 from vibespace_recsys.data import Prepared, data_version, load_prepared
+from vibespace_recsys.errors import DataError
 from vibespace_recsys.evaluate import (
     evaluate_baselines,
     per_query_retrieval,
@@ -40,7 +41,13 @@ from vibespace_recsys.features import (
     training_examples,
     user_inputs,
 )
-from vibespace_recsys.serving import CATALOG_COLUMNS, FEATURE_COLUMNS, RankerCatalog, TwoTowerEncoder
+from vibespace_recsys.serving import (
+    CATALOG_COLUMNS,
+    FEATURE_COLUMNS,
+    SIGNAL_COLUMNS,
+    RankerCatalog,
+    TwoTowerEncoder,
+)
 
 LOGGER = logging.getLogger(__name__)
 TWO_TOWER_GATE_METRIC = "val_recall_at_100"
@@ -85,6 +92,7 @@ class Context:
     movie_inputs: np.ndarray
     popularity: np.ndarray
     data_version: dict[str, Any]
+    cache: dict[str, Any] = field(default_factory=dict)
 
     @property
     def movies(self) -> pd.DataFrame:
@@ -99,9 +107,38 @@ class Context:
             for col in ("history_group", "language_group")
         }
 
+    def signals(self) -> tuple[pd.DataFrame, dict[str, Any]]:
+        """Movie signals of the v2.1 features (D1 + movie details), cached; see :mod:`vibespace_recsys.signals`."""
+        if "signals" not in self.cache:
+            from vibespace_recsys.signals import load_signals
+
+            self.cache["signals"] = load_signals(self.cfg.paths.optional, self.movies)
+        return self.cache["signals"]
+
+    def ranker_catalog_frame(self) -> pd.DataFrame:
+        """:data:`CATALOG_COLUMNS` + :data:`SIGNAL_COLUMNS` (the frame saved in the ranker bundle)."""
+        frame = self.movies[list(CATALOG_COLUMNS)].reset_index(drop=True).copy()
+        sig = self.signals()[0]
+        for col in SIGNAL_COLUMNS:
+            frame[col] = sig[col].to_numpy()
+        return frame
+
     def ranker_catalog(self) -> RankerCatalog:
         """Catalog for the ranker features."""
-        return RankerCatalog.from_frame(self.movies[list(CATALOG_COLUMNS)], self.prepared.plot)
+        return RankerCatalog.from_frame(self.ranker_catalog_frame(), self.prepared.plot)
+
+    def session_sampler(self) -> Any:
+        """App-session sampler of the v2.1 ranker (``ranker.app_sessions``), cached."""
+        if "sessions" not in self.cache:
+            from vibespace_recsys.app_sessions import AppSessionSampler, load_mood_mapping
+
+            path = self.cfg.paths.optional.get("mood_mapping_file")
+            if path is None or not path.is_file():
+                raise DataError(f"app-like ranker queries need the app's mood mapping ({path})")
+            self.cache["sessions"] = AppSessionSampler(
+                load_mood_mapping(path), self.cfg.ranker.get("app_sessions") or {}, self.cfg.random_seed
+            )
+        return self.cache["sessions"]
 
 
 def build_context(cfg: RecsysConfig) -> Context:
@@ -130,6 +167,101 @@ def eval_queries(ctx: Context, period: str, users: np.ndarray | None = None) -> 
 
 
 # ---------------------------------------------------------------------------- two-tower
+
+
+def training_frame(ctx: Context, params: dict[str, Any]) -> pd.DataFrame:
+    """Prepared training interactions plus those of ``extra_train_users`` (cached per context).
+
+    ``extra_train_focus: underserved`` draws the extra users only from the groups the fairness gate protects
+    (international users and heavy-history users, as defined in :func:`user_group_labels`).
+    """
+    from vibespace_recsys.data import extra_training_interactions
+
+    p = ctx.prepared
+    n_extra = int(params.get("extra_train_users", 0) or 0)
+    if not n_extra:
+        return p.train
+    focus = str(params.get("extra_train_focus") or "all")
+    if focus not in ("all", "underserved"):
+        raise ValueError(f"extra_train_focus must be 'all' or 'underserved', got '{focus}'")
+    key = f"train_with_extra_{n_extra}_{focus}"
+    if key not in ctx.cache:
+        movie_ids, users = ctx.movies["movieId"].to_numpy(), p.users["userId"].to_numpy()
+        if focus == "all":
+            extra = extra_training_interactions(ctx.cfg, movie_ids, users, n_extra)
+        else:
+            pool = extra_training_interactions(ctx.cfg, movie_ids, users, 10**9)
+            ids = np.unique(pool["userId"].to_numpy())
+            language, history = user_group_labels(ctx, pool, ids)
+            keep = ids[(language == "international") | (history == "heavy")]
+            rng = np.random.default_rng(ctx.cfg.random_seed + 2)
+            keep = rng.choice(keep, size=min(n_extra, len(keep)), replace=False)
+            extra = pool[pool["userId"].isin(keep)]
+        ctx.cache[key] = pd.concat([p.train, extra], ignore_index=True)
+    return ctx.cache[key]
+
+
+def user_group_labels(ctx: Context, train: pd.DataFrame, users: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Language group and history group of ``users`` from their training interactions (thresholds as in
+    ``prepare_data``: non-English like share, terciles of the prepared users' training interactions)."""
+    threshold = float(ctx.cfg.bias.get("non_english_share_threshold", 0.2))
+    lang = ctx.movies.set_index("movieId")["language"].astype(str)
+    likes = train[train["label"] == 1]
+    non_en = (lang.reindex(likes["movieId"]).to_numpy() != "en").astype(float)
+    share = pd.Series(non_en).groupby(likes["userId"].to_numpy()).mean()
+    q1, q2 = ctx.prepared.train.groupby("userId").size().quantile([1 / 3, 2 / 3]).to_numpy()
+    index = pd.Index(users)
+    language = np.where(share.reindex(index).fillna(0.0).to_numpy() >= threshold, "international", "english")
+    hist_n = train.groupby("userId").size().reindex(index).fillna(0).to_numpy()
+    history = np.where(hist_n <= q1, "light", np.where(hist_n <= q2, "medium", "heavy"))
+    return language, history
+
+
+def group_weights(
+    ctx: Context, train: pd.DataFrame, example_users: np.ndarray, alpha: float
+) -> np.ndarray | None:
+    """Per-example loss weights ``prod_g share(group)^-alpha`` (normalised to mean 1) over the two fairness
+    groupings (language group, history group; :func:`user_group_labels`). ``alpha`` 0 = no weights.
+
+    Groups are recomputed from the training interactions so the extra training users get them too.
+    """
+    if not alpha:
+        return None
+    users = np.unique(example_users)
+    language, history = user_group_labels(ctx, train, users)
+    pos = pd.Index(users).get_indexer(example_users)
+    weights = np.ones(len(example_users))
+    for labels in (language, history):
+        per_example = labels[pos]
+        values, counts = np.unique(per_example, return_counts=True)
+        freq = dict(zip(values, counts / counts.sum(), strict=True))
+        weights *= np.array([freq[v] for v in per_example]) ** (-float(alpha))
+    return (weights / weights.mean()).astype(np.float32)
+
+
+def two_tower_training_data(
+    ctx: Context, params: dict[str, Any], rng: np.random.Generator
+) -> tuple[QuerySet, np.ndarray, int]:
+    """Training examples (prepared users + ``extra_train_users`` training-only users) and the
+    (userId, catalog row) pairs of every training-period interaction (hard-negative exclusion).
+
+    The extra users' interactions are loaded once per context (they need the raw ratings file).
+    """
+    train = training_frame(ctx, params)
+    n_extra = int(train["userId"].nunique() - ctx.prepared.train["userId"].nunique())
+    examples = training_examples(
+        train,
+        ctx.rows,
+        ctx.dna,
+        int(params["history_len"]),
+        int(params["min_history"]),
+        int(params["examples_per_user"]),
+        rng,
+    )
+    pairs = np.column_stack(
+        [train["userId"].to_numpy(np.int64), ctx.rows.reindex(train["movieId"]).to_numpy(np.int64)]
+    )
+    return examples, pairs, n_extra
 
 
 def two_tower_gates(
@@ -222,6 +354,27 @@ def two_tower_bias(
     }
 
 
+def serving_input_parity(
+    ctx: Context, encoder: TwoTowerEncoder, queries: QuerySet, inputs: np.ndarray
+) -> float:
+    """Max |serving user input - training user input| for a few users rebuilt through :class:`UserState`.
+
+    Guards the recency weighting (and the plain mean) against drifting apart between training and serving.
+    """
+    from vibespace_recsys.serving import UserState
+
+    movie_ids = ctx.movies["movieId"].to_numpy()
+    worst = 0.0
+    for i in range(min(20, len(queries))):
+        if queries.profile is None:
+            break
+        pos = movie_ids[queries.pos[i][queries.pos[i] >= 0]].tolist()
+        neg = movie_ids[queries.neg[i][queries.neg[i] >= 0]].tolist()
+        state = UserState(liked_ids=pos, skipped_ids=neg, profile_dna=queries.profile[i])
+        worst = max(worst, float(np.abs(encoder.user_input(state) - inputs[i]).max()))
+    return worst
+
+
 def train_two_tower_step(
     ctx: Context, out_dir: Path, reports_dir: Path, use_tuned: bool = True
 ) -> dict[str, Any]:
@@ -239,15 +392,11 @@ def train_two_tower_step(
     rng = np.random.default_rng(cfg.random_seed)
     p = ctx.prepared
     t0 = time.monotonic()
-    examples = training_examples(
-        p.train,
-        ctx.rows,
-        ctx.dna,
-        int(params["history_len"]),
-        int(params["min_history"]),
-        int(params["examples_per_user"]),
-        rng,
+    examples, train_pairs, n_extra = two_tower_training_data(ctx, params, rng)
+    weights = group_weights(
+        ctx, training_frame(ctx, params), examples.user_ids, params.get("group_reweight", 0)
     )
+    half_life = params.get("recency_half_life")
     all_users = p.users["userId"].to_numpy()
     n_eval = min(int(params["eval_users"]), len(all_users))
     es_users = np.sort(rng.choice(all_users, size=n_eval, replace=False))
@@ -264,10 +413,23 @@ def train_two_tower_step(
         "val": evaluate_baselines(val_q, ctx.popularity, ctx.dna, p.plot),
         "test": evaluate_baselines(test_q, ctx.popularity, ctx.dna, p.plot),
     }
-    result = train_two_tower(ctx.movie_inputs, examples, es_queries, ctx.popularity, params, cfg.random_seed)
+    result = train_two_tower(
+        ctx.movie_inputs,
+        examples,
+        es_queries,
+        ctx.popularity,
+        params,
+        cfg.random_seed,
+        train_pairs=train_pairs,
+        example_weights=weights,
+    )
     model = result.model
-    val_metrics, _, val_users = evaluate_model(model, ctx.movie_inputs, val_q, ctx.popularity)
-    test_metrics, _, _ = evaluate_model(model, ctx.movie_inputs, test_q, ctx.popularity)
+    val_metrics, _, val_users = evaluate_model(
+        model, ctx.movie_inputs, val_q, ctx.popularity, recency_half_life=half_life
+    )
+    test_metrics, _, _ = evaluate_model(
+        model, ctx.movie_inputs, test_q, ctx.popularity, recency_half_life=half_life
+    )
     gates = two_tower_gates(cfg, val_metrics, baselines["val"])
 
     model_dir = out_dir / "model"
@@ -280,7 +442,9 @@ def train_two_tower_step(
         params,
         int(params["history_len"]),
     )
-    parity_inputs = user_inputs(ctx.movie_inputs, val_q.subset(np.arange(min(1000, len(val_q)))))
+    parity_inputs = user_inputs(
+        ctx.movie_inputs, val_q.subset(np.arange(min(1000, len(val_q)))), recency_half_life=half_life
+    )
     parity = onnx_parity(model, files["user_tower.onnx"], parity_inputs)
     if parity > 1e-5:
         raise RuntimeError(f"ONNX parity {parity:.2e} > 1e-5")
@@ -288,10 +452,15 @@ def train_two_tower_step(
     encoder = TwoTowerEncoder.load(model_dir)
     serving_vecs = encoder.encode_inputs(parity_inputs[:50])
     serving_diff = float(np.abs(serving_vecs - val_users[:50]).max())
+    serving_diff = max(serving_diff, serving_input_parity(ctx, encoder, val_q, parity_inputs))
 
     items = encoder.movie_vectors
     bias = two_tower_bias(
-        ctx, user_vectors(model, user_inputs(ctx.movie_inputs, val_q)), items, val_q, val_metrics
+        ctx,
+        user_vectors(model, user_inputs(ctx.movie_inputs, val_q, recency_half_life=half_life)),
+        items,
+        val_q,
+        val_metrics,
     )
     all_passed = bool(gates["passed"] and bias["passed"])
     metrics = {
@@ -317,6 +486,11 @@ def train_two_tower_step(
             "seconds": round(result.seconds, 1),
             "device": result.device,
             "early_stopping_users": n_eval,
+            "extra_train_users": n_extra,
+            "hard_negatives": int(params.get("hard_negatives", 0) or 0),
+            "recency_half_life": half_life,
+            "group_reweight": params.get("group_reweight", 0) or 0,
+            "extra_train_focus": params.get("extra_train_focus") or "all",
             "final_temperature": float(model.temperature.detach()),
         },
         "onnx_parity_max_abs_diff": parity,
@@ -334,7 +508,8 @@ def train_two_tower_step(
         {
             "movie_input_layout": ctx.spec.layout(),
             "movie_input_spec": ctx.spec.to_dict(),
-            "user_input": "[mean movie input of last 50 likes | mean movie input of last 50 dislikes | profile DNA (12)]",
+            "user_input": "[mean movie input of last 50 likes | mean movie input of last 50 dislikes | profile DNA (12)]"
+            + (f"; means weighted 0.5 ** (age / {half_life}) towards recent swipes" if half_life else ""),
             "embedding_dim": int(params["embedding_dim"]),
         },
     )
@@ -415,9 +590,16 @@ def load_two_tower_for_ranker(model_dir: Path) -> tuple[TwoTowerEncoder, Any]:
     return encoder, encoder.encode_inputs
 
 
-def ranking_sets(ctx: Context, two_tower_dir: Path) -> dict[str, Any]:
-    """Ranker train / val / test query sets from the two-tower candidates."""
+def ranking_sets(ctx: Context, two_tower_dir: Path, queries: str | None = None) -> dict[str, Any]:
+    """Ranker train / val / test query sets from the two-tower candidates.
+
+    ``queries``: ``history`` (v2: whole history, target = last likes) or ``app`` (v2.1 app-like sessions);
+    default ``ranker.training_queries``."""
     from vibespace_recsys.ranker import build_ranking_data
+
+    queries = queries or str(ctx.cfg.ranker.get("training_queries", "history"))
+    if queries not in ("history", "app"):
+        raise ValueError(f"ranker.training_queries must be 'history' or 'app', got {queries!r}")
 
     encoder, tower = load_two_tower_for_ranker(two_tower_dir)
     if not np.array_equal(encoder.movie_ids, ctx.movies["movieId"].to_numpy()):
@@ -437,6 +619,7 @@ def ranking_sets(ctx: Context, two_tower_dir: Path) -> dict[str, Any]:
         "dna": ctx.dna,
         "history_len": hl,
         "n_candidates": k,
+        "sessions": ctx.session_sampler() if queries == "app" else None,
     }
     train_users = users.loc[users["ranker_split"] == "ranker_train", "userId"].to_numpy()
     val_users = users.loc[users["ranker_split"] == "ranker_val", "userId"].to_numpy()
@@ -446,6 +629,7 @@ def ranking_sets(ctx: Context, two_tower_dir: Path) -> dict[str, Any]:
         "val": build_ranking_data(p.train, p.val, val_users, **common),
         "test": build_ranking_data(history_test, p.test, users["userId"].to_numpy(), **common),
         "catalog": catalog,
+        "queries": queries,
     }
 
 
@@ -524,14 +708,28 @@ def train_ranker_step(
     explain_rows: int | None = None,
 ) -> dict[str, Any]:
     """Build the query sets, train, compare orders, gate, bias-check, explain and save the ranker."""
-    from vibespace_recsys.ranker import compare_orders, explain, predict, save_ranker_dir, train_ranker
+    from vibespace_recsys.ranker import (
+        compare_orders,
+        explain,
+        feature_set,
+        predict,
+        save_ranker_dir,
+        train_ranker,
+    )
 
     cfg = ctx.cfg
     t0 = time.monotonic()
     sets = sets or ranking_sets(ctx, two_tower_dir)
     params = cfg.ranker_params(use_tuned)
+    feature_set_name = str(cfg.ranker.get("feature_set", "legacy"))
+    columns = feature_set(feature_set_name)
     booster = train_ranker(
-        sets["train"], sets["val"], params, cfg.random_seed, int(cfg.ranker["early_stopping_rounds"])
+        sets["train"],
+        sets["val"],
+        params,
+        cfg.random_seed,
+        int(cfg.ranker["early_stopping_rounds"]),
+        feature_columns=columns,
     )
     val_scores, test_scores = predict(booster, sets["val"]), predict(booster, sets["test"])
     val_cmp = compare_orders(sets["val"], val_scores, ctx.popularity)
@@ -555,8 +753,10 @@ def train_ranker_step(
         "params": params,
         "candidates": int(cfg.ranker["candidates"]),
         "two_tower_version": two_tower_card.get("version"),
+        "feature_set": feature_set_name,
+        "training_queries": sets.get("queries", "history"),
     }
-    save_ranker_dir(booster, out_dir / "model", ctx.movies[list(CATALOG_COLUMNS)], ctx.prepared.plot, meta)
+    save_ranker_dir(booster, out_dir / "model", ctx.ranker_catalog_frame(), ctx.prepared.plot, meta)
     metrics = {
         **{f"val_{k}": v for k, v in val_cmp["ranker"].items()},
         **{f"test_{k}": v for k, v in test_cmp["ranker"].items()},
@@ -571,7 +771,7 @@ def train_ranker_step(
             "positive_rows": int((d.labels > 0).sum()),
         }
         for name, d in sets.items()
-        if name != "catalog"
+        if name not in ("catalog", "queries")
     }
     all_passed = bool(gates["passed"] and bias["passed"])
     card = {
@@ -588,7 +788,10 @@ def train_ranker_step(
         "gate_metric": RANKER_GATE_METRIC,
         "query_sets": stats,
         "explainability": explanation,
-        "feature_columns": list(FEATURE_COLUMNS),
+        "feature_columns": list(columns),
+        "feature_set": feature_set_name,
+        "training_queries": sets.get("queries", "history"),
+        "signals": ctx.signals()[1],
         "split_hash": ctx.data_version["split_hash"],
         "data_version": ctx.data_version,
         "two_tower_bundle": two_tower_card.get("bundle_version"),
@@ -600,7 +803,12 @@ def train_ranker_step(
     write_json(out_dir / "model_card.json", card)
     write_json(
         out_dir / "features.json",
-        {"feature_columns": list(FEATURE_COLUMNS), "catalog_columns": list(CATALOG_COLUMNS)},
+        {
+            "feature_columns": list(columns),
+            "all_feature_columns": list(FEATURE_COLUMNS),
+            "catalog_columns": list(CATALOG_COLUMNS),
+            "signal_columns": list(SIGNAL_COLUMNS),
+        },
     )
     write_json(reports_dir / "ranker_metrics.json", card)
     _ranker_markdown(reports_dir / "ranker_report.md", card)

@@ -16,6 +16,7 @@ from vibespace_recsys.serving import (
     DNA_COLUMNS,
     DNA_DIMENSIONS,
     FEATURE_COLUMNS,
+    LEGACY_FEATURE_COLUMNS,
     Ranker,
     RankerCatalog,
     ServingError,
@@ -45,11 +46,42 @@ def toy_catalog() -> RankerCatalog:
     return RankerCatalog.from_frame(frame[list(CATALOG_COLUMNS)], plot)
 
 
+def _backend_frame() -> pd.DataFrame:
+    """The backend's catalog snapshot: movie_id, bare DNA names, trailer_key, D1 columns, no plot."""
+    frame = pd.DataFrame(
+        {
+            "movie_id": [1, 2, 3, 4],
+            "title": ["a", "b", "c", "d"],
+            "genres": [["drama"], ["comedy", "drama"], ["horror"], ["comedy", "romance"]],
+            "language": ["en", "fr", "en", None],
+            "year": [2000, 2010, np.nan, 1990],
+            "runtime": [100, 150, 90, np.nan],
+            "popularity": [np.e - 1, 2.0, None, 4.0],
+            "vote_average": [7.0, 6.0, 5.0, 8.0],
+            "dna_source": ["label", "label", "predicted", "label"],
+            "trailer_key": ["abc", "", None, "xyz"],
+            "complexity_kw_score": [0.9, None, 0.1, 1.4],
+            "mindbend_flag": [True, None, False, "true"],
+        }
+    )
+    for d in DNA_DIMENSIONS:
+        frame[d] = [0.0, 0.5, 1.0, 0.25]
+    return frame
+
+
 def test_feature_columns_contract() -> None:
-    assert len(FEATURE_COLUMNS) == 25
+    assert len(FEATURE_COLUMNS) == 30
+    assert FEATURE_COLUMNS[:25] == LEGACY_FEATURE_COLUMNS  # pre-v2.1 rankers keep working (D3)
+    assert FEATURE_COLUMNS[25:] == (
+        "dna_dist_session",
+        "complexity_kw_score",
+        "mindbend_flag",
+        "has_playable_trailer",
+        "provider_tier",
+    )
     assert FEATURE_COLUMNS[:4] == ("two_tower_score", "two_tower_rank", "dna_dist_profile", "dna_dist_target")
     assert FEATURE_COLUMNS[4:16] == tuple(f"dna_absdiff_{d}" for d in DNA_DIMENSIONS)
-    assert FEATURE_COLUMNS[16:] == (
+    assert FEATURE_COLUMNS[16:25] == (
         "plot_sim_profile",
         "genre_overlap",
         "language_match",
@@ -126,10 +158,12 @@ def test_state_validation() -> None:
 def test_dataframe_catalog_and_missing_columns() -> None:
     cat = toy_catalog()
     frame = pd.DataFrame({"movieId": cat.movie_ids})
-    with pytest.raises(ServingError, match="missing columns"):
+    with pytest.raises(ServingError, match="missing DNA column"):
         RankerCatalog.from_frame(frame, np.zeros((4, 2)))
-    with pytest.raises(ServingError, match="plot_embeddings are required"):
-        build_ranker_features(UserState(), [1], frame)
+    with pytest.raises(ServingError, match="movieId"):
+        RankerCatalog.from_frame(pd.DataFrame({"x": [1]}))
+    with pytest.raises(ServingError, match="one row per catalog row"):
+        RankerCatalog.from_frame(_backend_frame(), np.zeros((1, 2)))
 
 
 def test_positives_and_seen() -> None:
@@ -188,3 +222,74 @@ def test_trained_bundles_serve(trained: dict[str, Any]) -> None:
     assert len(all_ids) == len(enc.movie_ids)
     none, _ = enc.top_k(u, k=5, exclude=enc.movie_ids.tolist())
     assert none.size == 0
+
+
+def test_backend_catalog_frame_and_signal_defaults() -> None:
+    """D3: the backend snapshot (movie_id, bare DNA names, trailer_key, D1 columns) builds the features."""
+    state = UserState(liked_ids=[1, 2], skipped_ids=[3], session_dna=np.full(12, 0.5))
+    f = build_ranker_features(
+        state, [4, 3, 2, 99], _backend_frame(), two_tower_scores=[1, 2, 3, 4], now_year=2020
+    )
+    assert list(f.columns) == list(FEATURE_COLUMNS)
+    assert f["complexity_kw_score"].tolist()[:3] == [1.0, 0.1, pytest.approx(np.nan, nan_ok=True)]
+    assert f["mindbend_flag"].tolist()[:3] == [1.0, 0.0, 0.0]  # missing flag -> False
+    assert f["has_playable_trailer"].tolist()[:3] == [1.0, 0.0, 0.0]  # from trailer_key
+    assert np.isnan(f["provider_tier"].to_numpy()[:3]).all()  # unknown tier -> NaN
+    assert f["has_dna_labels"].tolist()[:3] == [1.0, 0.0, 1.0]  # from dna_source
+    assert f.loc[2, "log_popularity"] == pytest.approx(np.log1p(2.0))
+    assert np.isnan(f["plot_sim_profile"].to_numpy()[:3]).all()  # no plot embeddings: unknown, not 0
+    assert f.loc[0, "dna_dist_session"] == pytest.approx(0.25)  # |0.25 - 0.5| on every dimension
+    assert f.iloc[3, 2:].drop(["user_history_len"]).isna().all()  # unknown candidate: NaN movie features
+
+
+def test_plot_source_and_signal_columns() -> None:
+    bundle = toy_catalog()
+    frame = _backend_frame()
+    frame["has_playable_trailer"] = [False, True, None, 1]
+    frame["provider_tier"] = ["major_subscription", "library", "unknown-tier", 2]
+    cat = RankerCatalog.from_frame(frame, plot_source=bundle)
+    assert cat.has_plot.all() and np.allclose(cat.plot, bundle.plot)
+    f = build_ranker_features(UserState(liked_ids=[1, 2]), [1, 2, 3, 4], cat, now_year=2020)
+    ref = build_ranker_features(UserState(liked_ids=[1, 2]), [1, 2, 3, 4], bundle, now_year=2020)
+    assert np.allclose(f["plot_sim_profile"], ref["plot_sim_profile"])
+    assert f["provider_tier"].tolist()[:2] == [3.0, 1.0] and np.isnan(f.loc[2, "provider_tier"])
+    assert f.loc[3, "provider_tier"] == 2.0
+    assert f["has_playable_trailer"].tolist()[:2] == [0.0, 1.0] and np.isnan(f.loc[2, "has_playable_trailer"])
+    partial = RankerCatalog.from_frame(frame.assign(movie_id=[1, 2, 3, 77]), plot_source=bundle)
+    assert partial.has_plot.tolist() == [True, True, True, False]
+
+
+def test_trailer_embeddable_and_session_default() -> None:
+    frame = _backend_frame()
+    frame["trailer_embeddable"] = [False, None, None, True]
+    cat = RankerCatalog.from_frame(frame)
+    assert cat.signals["has_playable_trailer"].tolist() == [0.0, 0.0, 0.0, 1.0]
+    f = build_ranker_features(UserState(liked_ids=[1]), [2], cat, now_year=2020)
+    assert f.loc[0, "dna_dist_session"] == pytest.approx(f.loc[0, "dna_dist_target"])  # no session -> target
+
+
+def test_legacy_ranker_scores_full_feature_frame(tmp_path: Path) -> None:
+    """A ranker trained before v2.1 (25 columns) still loads and scores build_ranker_features output."""
+    import lightgbm as lgb
+
+    rng = np.random.default_rng(0)
+    x = rng.random((60, len(LEGACY_FEATURE_COLUMNS)))
+    data = lgb.Dataset(
+        x, label=rng.integers(0, 2, 60), group=[20, 20, 20], feature_name=list(LEGACY_FEATURE_COLUMNS)
+    )
+    booster = lgb.train({"objective": "lambdarank", "verbosity": -1, "min_data_in_leaf": 2}, data, 3)
+    booster.save_model(str(tmp_path / "ranker.txt"))
+    ranker = Ranker.load(tmp_path)
+    assert ranker.feature_columns == LEGACY_FEATURE_COLUMNS
+    f = build_ranker_features(UserState(liked_ids=[1]), [1, 2, 3], toy_catalog(), now_year=2020)
+    assert np.allclose(ranker.score(f), booster.predict(f[list(LEGACY_FEATURE_COLUMNS)].to_numpy()))
+    assert np.allclose(ranker.score(f[list(LEGACY_FEATURE_COLUMNS)]), ranker.score(f))
+    with pytest.raises(ServingError, match="exactly FEATURE_COLUMNS"):
+        ranker.score(f.iloc[:, :5])
+    bad = lgb.train(
+        {"objective": "lambdarank", "verbosity": -1, "min_data_in_leaf": 2},
+        lgb.Dataset(x[:, :3], label=rng.integers(0, 2, 60), group=[20, 20, 20]),
+        2,
+    )
+    with pytest.raises(ServingError, match="pre-v2.1"):
+        Ranker(bad, {})

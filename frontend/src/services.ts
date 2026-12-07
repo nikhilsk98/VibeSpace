@@ -4,9 +4,14 @@
  */
 import { createApiClient, type ApiClient } from "@/api/client";
 import { noAuth, type AuthService } from "@/lib/auth";
+import { useSession } from "@/store/session";
 
 let auth: AuthService = noAuth;
-let api: ApiClient = createApiClient("", () => auth.getIdToken());
+let api: ApiClient = createApiClient(
+  "",
+  () => auth.getIdToken(),
+  () => useSession.getState().sessionId,
+);
 
 export function getApi(): ApiClient {
   return api;

@@ -51,10 +51,17 @@ node scripts/screens.mjs --base http://127.0.0.1:8787 --out /tmp/screens    # ph
 | `src/components/` | layout (tabs / top nav), sheets, the card, the deck, the trailer player, rings, icons                                                                                  |
 | `src/store/`      | `session` (tonight, persisted), `settings` (theme, trailers, services, persisted), `auth`, `ui`                                                                        |
 | `src/api/`        | typed client and generated types                                                                                                                                       |
-| `src/lib/`        | moods, formatting, cookieless YouTube player, sign-in (Firebase is lazy-loaded in its own chunk)                                                                       |
+| `src/lib/`        | moods, formatting, cookieless YouTube player, sign-in (Firebase is lazy-loaded in its own chunk), the match meter (`meter.ts`), never-suggest-again filters (`exclude.ts`) |
 | `tests/unit/`     | Vitest + Testing Library                                                                                                                                               |
 | `tests/e2e/`      | Playwright, phone 390×844 and laptop 1440×900: guest and signed-in flows, 30-card trailer run, and a sweep of every screen (console, network, layout, axe WCAG 2.1 AA) |
 
-CI: `.github/workflows/frontend-ci.yml` (lint, types, contract types, unit tests with coverage, build with the size
-budget, Playwright on the local stack). Deployment: the serving image builds this app (`Deployment/Dockerfile`,
+CI: `.github/workflows/frontend-ci.yml` runs on every pull request touching the app or the API (lint, types, contract
+types, 129 unit tests with coverage, build with the size budget, 34 Playwright tests on the local stack, including the
+seen-it regression `tests/e2e/seen.spec.ts`).
+
+v2.1 API fields (feature-detected, so the app works with v2.0 and v2.1 APIs):
+
+- The match meter uses the API's `meter: { percent, ready, reason, components }`. The reason sentence shows in the meter sheet and the match is revealed when the API says `ready`. With an older `{ percent, ready, lead }` meter the app falls back to likes ×4 + super likes ×8, ready at 75%.
+- Every suggestion request sends `liked`, `superliked`, `passed` and `seen` (with rating), plus the `X-Session-ID` header. Swiped and seen movies never return to the deck, and seen or passed movies never become the match, a runner-up or a Tonight entry, even if the API sends them.
+- "How VibeSpace works" ends with an About line listing `model_versions` from `/api/health`. An older API reports the mood mapping, the ranker and the catalog version instead. Deployment: the serving image builds this app (`Deployment/Dockerfile`,
 stage `frontend`) and `deploy.yml` rolls it out with the API.
