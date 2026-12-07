@@ -12,8 +12,8 @@ platform in [`infra/terraform/`](../infra/terraform/README.md))
 
 | Item | Value |
 |---|---|
-| Model served | `v20261123-005112-62822a4` (MLP, validation MAE 0.1542, test MAE 0.1563) |
-| Catalog | 13,666 movies with predicted DNA (built into the image) |
+| Model served | `v20261205-175732-d85759e` (MLP, validation MAE 0.155, test MAE 0.156, test Spearman 0.709); two-tower `v20261205-072351-da68598`, ranker `v20261205-181122-d85759e` |
+| Catalog | 61,404 movies in Cloud SQL `movies` (60,716 on the deck, 28,776 with a playable trailer); Model 1 trained on 13,666 |
 | Image | `us-east1-docker.pkg.dev/vibespace-mlops/vibespace-images/vibespace-api:<version>-<commit>`, 0.65 GB compressed / 1.9 GB unpacked |
 | Startup | 4.0 s locally (model load 1.2 s); 19 s on a Cloud Run cold start (1 vCPU, CPU boost) |
 | Latency | `/predict` p50 21 ms / p95 28 ms in the container; about 150 ms end to end from a laptop |
@@ -579,6 +579,7 @@ logs them, NDCG, the per-version panels, session length and room completions sta
 | [`deploy.yml`](../.github/workflows/deploy.yml) | `model-train` finished successfully on `main` (deploys only if the champion changed); push to `main` touching `Deployment/**` except docs; manual run with `force` and `dry_run` | Job **lint and tests** (ruff, offline tests), then WIF login and `deploy.sh --builder docker`: no-traffic revision, smoke test, canary 10% → 50% → 100% with automatic rollback. Writes a job summary, opens the issue "New model deployed: <version>", "Deployment rolled back: <reason>" or "Canary rolled back: <reason>", sends an optional Slack message and uploads `last_deploy.json`, the smoke and canary results |
 | [`monitor.yml`](../.github/workflows/monitor.yml) | daily cron `17 7 * * *`; manual run (`since`, `simulation`, `trigger_retraining`) | Copies the model and reference out of the serving image, runs the decay check (DVC data) and the drift monitor (Cloud Logging, Evidently), writes a job summary and uploads the report artifact. On drift or decay it opens "Retraining triggered: <reasons>" and starts `model-train.yml`. Job **recsys**: like-rate, online NDCG@10 and ranker-feature drift from the swipe logs; on a quality drop or drift it opens "Recsys retraining triggered: <reasons>" and starts `recsys-train.yml` (when that workflow exists) |
 | [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml) | manual run (`dry_run`, `skip_catalog`); pull requests into `phase4-integration` from `phase4/*` (dry run) | Job **lint and tests** (ruff, mypy, OpenAPI drift check, unit, contract and integration tests against the docker-compose services), then WIF login and `deploy_staging.sh --builder docker`: image, migrations, catalog, new `vibespace-api-staging` revision, v1 + v2 smoke test, job summary. Never touches production |
+| [`deployment-ci.yml`](../.github/workflows/deployment-ci.yml) | pull requests into `main` or `v21-integration` touching `Deployment/**`, `Model-Pipeline/**` or `infra/**` | Job **lint, types and tests** (ruff, ruff format, mypy, OpenAPI drift check, unit, contract and integration tests against Postgres + pgvector, Redis and the Auth emulator). Deploys nothing; `deploy.yml` is the only workflow that deploys to production |
 | [`model-train.yml`](../.github/workflows/model-train.yml) | Model-Pipeline (unchanged) | Train, validate, bias check, promote; a new champion triggers `deploy.yml` |
 
 Both new workflows have narrow permissions (`deploy.yml`: `contents: read`, `id-token: write`,

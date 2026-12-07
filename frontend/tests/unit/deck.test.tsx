@@ -192,7 +192,10 @@ describe("Swipe page", () => {
     expect(api.event).toHaveBeenCalledWith(
       expect.objectContaining({ movie_id: id, action: "like", position: 0 }),
     );
-    expect(screen.getByRole("button", { name: /^Match 4%, open the match meter$/ })).toBeInTheDocument();
+    // the meter comes from the API: it fills once the re-ranked batch for this like arrives
+    expect(
+      await screen.findByRole("button", { name: /^Match 4%, open the match meter$/ }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Shortlist, 1 movies" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("top-card").dataset.movieId).not.toBe(String(id)));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
@@ -307,7 +310,9 @@ describe("Swipe page on a laptop", () => {
     const liked = screen.getByRole("region", { name: "You liked tonight" });
     expect(liked.querySelectorAll("a.it")).toHaveLength(2);
     expect(liked).toHaveTextContent("Super liked");
-    expect(screen.getByRole("progressbar", { name: "Match meter" })).toHaveAttribute("aria-valuenow", "12");
+    await waitFor(() =>
+      expect(screen.getByRole("progressbar", { name: "Match meter" })).toHaveAttribute("aria-valuenow", "12"),
+    );
     fireEvent.click(reveal);
     expect(await screen.findByText("match")).toBeInTheDocument();
   });

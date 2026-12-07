@@ -1,12 +1,13 @@
 /** What a swipe does: record it, log the event, sync it when signed in, refill / re-rank the deck, auto-reveal. */
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Card } from "@/api/types";
+import { meterView } from "@/lib/meter";
 import { queueSwipe, unqueueSwipe } from "@/lib/swipeSync";
 import { getApi } from "@/services";
 import { useAuth } from "@/store/auth";
 import { popTop, pushTop, refill, useDeck } from "@/store/deck";
-import { METER_READY, meterPercent, useSession, type Action } from "@/store/session";
+import { useSession, type Action } from "@/store/session";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 
@@ -24,6 +25,25 @@ export function useSwipeController() {
     useSession.getState().expireIfIdle();
     void refill();
   }, [moods, feeling, seed, sessionId, services]);
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // reveal the match once (per evening) when the meter says it's ready and something was liked
+  const revealIfReady = useCallback((): boolean => {
+    const s = useSession.getState();
+    if (!mounted.current || s.autoRevealed) return false;
+    if (!s.swipes.some((x) => x.action === "like" || x.action === "superlike")) return false;
+    if (!meterView(s.swipes, useDeck.getState().meter).ready) return false;
+    s.setAutoRevealed(true);
+    navigate("/match");
+    return true;
+  }, [navigate]);
 
   const onSwipe = useCallback(
     (card: Card, action: Action) => {
@@ -50,19 +70,14 @@ export function useSwipeController() {
         else queueSwipe({ movie_id: card.id, action }, s.moods, s.feeling);
       }
       if (action === "seen") useUi.getState().openSeen(card);
-      if (action === "like" || action === "superlike") {
-        const after = useSession.getState();
-        if (meterPercent(after.swipes) >= METER_READY && !after.autoRevealed) {
-          after.setAutoRevealed(true);
-          navigate("/match");
-          return;
-        }
-        void refill({ rerank: true, keep: 1 });
-      } else {
-        void refill();
-      }
+      const liked = action === "like" || action === "superlike";
+      // an older API: the local likes count decides at once; a newer one: its meter decides after the refill
+      if (liked && !useDeck.getState().meter && revealIfReady()) return;
+      void refill(liked ? { rerank: true, keep: 1 } : {}).then(() => {
+        if (useDeck.getState().meter) revealIfReady();
+      });
     },
-    [navigate, signedIn],
+    [revealIfReady, signedIn],
   );
 
   const onUndo = useCallback(() => {

@@ -2455,6 +2455,15 @@ a {
   margin-top: 4px;
   font-size: 19px;
 }
+.meter-sheet .meter-reason {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--main);
+}
+.credit.about {
+  margin-top: -4px;
+}
 .why6 {
   margin: 0;
   text-align: center;

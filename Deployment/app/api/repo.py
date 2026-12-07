@@ -310,8 +310,10 @@ class SqlAppRepository:
         self, user_id: uuid.UUID, movie_id: int, moods: list[str], feeling: str | None, match_percent: int
     ) -> MatchRecord:
         """Record an accepted match; revealing tonight's match again updates it (one row per movie a night)."""
-        now = datetime.now().astimezone()
         async with self._sm() as s, s.begin():
+            # every match timestamp comes from the database's clock: mixing it with the app's clock (an updated row
+            # stamped by the app, a new row by the column default) can put the newer match second
+            now: datetime = (await s.execute(select(func.now()))).scalar_one()
             same = (
                 select(Match)
                 .where(
@@ -335,6 +337,7 @@ class SqlAppRepository:
                 moods=moods,
                 feeling=feeling,
                 match_percent=match_percent,
+                created_at=now,
             )
             s.add(row)
             await s.flush()

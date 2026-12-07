@@ -27,9 +27,12 @@ import type {
   SimilarResponse,
   SwipeBatch,
   SwipeBatchResult,
+  ApiHealth,
 } from "./types";
 
 export type TokenProvider = () => Promise<string | null>;
+/** Tonight's guest session id, sent as `X-Session-ID` so the API can tie a guest's requests together. */
+export type SessionIdProvider = () => string | null;
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /** An API error with the server's code and message. */
@@ -64,6 +67,7 @@ function errorOf(status: number, body: unknown): ApiError {
 }
 
 export interface ApiClient {
+  health(): Promise<ApiHealth>;
   config(): Promise<ClientConfig>;
   moods(): Promise<MoodsResponse>;
   services(): Promise<ServicesResponse>;
@@ -88,17 +92,23 @@ export interface ApiClient {
   seen(movieId: number, rating: SeenRating | null): Promise<void>;
 }
 
-export function createApiClient(baseUrl = "", getToken: TokenProvider = async () => null): ApiClient {
+export function createApiClient(
+  baseUrl = "",
+  getToken: TokenProvider = async () => null,
+  getSessionId: SessionIdProvider = () => null,
+): ApiClient {
   const base = baseUrl.replace(/\/+$/, "");
 
   async function call<T>(
     method: Method,
     path: string,
     body?: unknown,
-    opts: { auth?: boolean } = {},
+    opts: { auth?: boolean; degraded?: boolean } = {},
   ): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json", "X-Request-ID": requestId() };
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    const sessionId = getSessionId();
+    if (sessionId && /^[\w-]{1,64}$/.test(sessionId)) headers["X-Session-ID"] = sessionId;
     const token = await getToken().catch(() => null);
     if (token) headers.Authorization = `Bearer ${token}`;
     else if (opts.auth) throw new ApiError(401, "unauthenticated", "Sign in to do this");
@@ -123,12 +133,14 @@ export function createApiClient(baseUrl = "", getToken: TokenProvider = async ()
         parsed = null;
       }
     }
-    if (!res.ok) throw errorOf(res.status, parsed);
+    // a degraded /api/health answers 503 with the same body
+    if (!res.ok && !(opts.degraded && res.status === 503 && parsed)) throw errorOf(res.status, parsed);
     return parsed as T;
   }
 
   const id = (v: string | number) => encodeURIComponent(String(v));
   return {
+    health: () => call("GET", "/api/health", undefined, { degraded: true }),
     config: () => call("GET", "/api/config"),
     moods: () => call("GET", "/api/moods"),
     services: () => call("GET", "/api/providers"),

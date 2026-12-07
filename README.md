@@ -42,14 +42,15 @@ The platform supports both **solo discovery** and **group movie rooms**, where m
 
 ---
 
-# VibeSpace v2: What Is Built
+# VibeSpace v2.1: What Is Built
 
-The rest of this README is the product and system design. This section is the map of what runs today.
+The rest of this README is the product and system design. This section is the map of what runs today (v2.0 in
+production) and what v2.1 adds (in progress on `v21-integration`).
 
 ```mermaid
 flowchart LR
     subgraph Data["Data (Data-Pipeline/)"]
-        SRC["TMDB, MovieLens,<br/>Tag Genome"] --> DAG["Airflow DAG:<br/>ingest, validate, clean,<br/>embed (all-MiniLM-L6-v2)"]
+        SRC["TMDB, MovieLens,<br/>Tag Genome, JustWatch,<br/>OMDb, YouTube"] --> DAG["Airflow DAG:<br/>ingest, validate, clean,<br/>embed (all-MiniLM-L6-v2),<br/>v2.1: keyword signals,<br/>provider tiers"]
         DAG --> DVC[("DVC remote<br/>gs://vibespace-dvc-nsk")]
     end
     subgraph Models["Models (Model-Pipeline/, Recsys-Pipeline/)"]
@@ -68,7 +69,7 @@ flowchart LR
         API --- DB[("PostgreSQL + pgvector<br/>catalog (load_catalog.py)")]
     end
     subgraph Frontend["Frontend (frontend/)"]
-        WEB["React app, served by the API<br/>mood check, swipe deck, match,<br/>details + trailers, matches, profile"] -->|"/api, Bearer Firebase ID token<br/>when signed in"| API
+        WEB["React app, served by the API<br/>mood check, swipe deck, match,<br/>details + trailers, matches, profile"] -->|"/api: session state + X-Session-ID,<br/>Bearer Firebase ID token<br/>when signed in"| API
     end
     subgraph Monitoring["Monitoring loop"]
         API -->|"request + swipe logs"| LOG["Cloud Logging"]
@@ -84,18 +85,33 @@ flowchart LR
 |---|---|---|
 | Data pipeline (Airflow, DVC, validation, embeddings) | [`Data-Pipeline/`](Data-Pipeline/README.md) | built |
 | Model 1, Movie DNA (training, gates, registry, champion) | [`Model-Pipeline/`](Model-Pipeline/README.md) | built |
-| Models 2 and 3, two-tower retrieval + LightGBM ranker (contract C3) | `Recsys-Pipeline/` | Phase 4 Part 3 |
-| Backend v2: auth, sessions, swipes, rooms, Cloud SQL (contract C4) | `Deployment/` | Phase 4 Part 4 |
+| Models 2 and 3, two-tower retrieval + LightGBM ranker (contract C3) | [`Recsys-Pipeline/`](Recsys-Pipeline/README.md) | built (v2.0) |
+| Backend v2: auth, sessions, swipes, rooms, Cloud SQL (contract C4) | [`Deployment/`](Deployment/README.md) | built (v2.0) |
 | Serving v1, CI/CD with canary rollout and rollback, monitoring | [`Deployment/`](Deployment/README.md) | built |
-| React frontend (mood check, swipe deck with trailers, match, details, matches, profile) and its `/api` layer | [`frontend/`](frontend/README.md), `Deployment/app/api/` | Phase 4 Part 5b |
+| React frontend (mood check, swipe deck with trailers, match, details, matches, profile) and its `/api` layer | [`frontend/`](frontend/README.md), `Deployment/app/api/` | built (v2.0) |
 | Recommender monitoring: swipe metrics, like-rate alert, delayed-label quality | `Deployment/monitoring/recsys_quality.py`, `monitor.yml` | built |
+| v2.1 A: keyword complexity signal, provider tiers, trailer coverage, IMDb daily fill | `Data-Pipeline/` (`v21/data-signals`) | in progress |
+| v2.1 B: encoder fine-tune, two-tower and ranker improvements, Model 1 calibration | `Model-Pipeline/`, `Recsys-Pipeline/` (`v21/model-accuracy`) | in progress |
+| v2.1 C: seen-it exclusion everywhere, smarter match meter, deduplicated vibe tags, `model_versions` | `Deployment/` (`v21/backend-fixes`) | in progress |
+| v2.1 D: frontend for the new fields, PR checks into `main`, docs, release | `frontend/`, `.github/`, `docs/` (`v21/frontend-release`) | in progress |
 
 Quick start for each part: [`Data-Pipeline/README.md`](Data-Pipeline/README.md),
 [`Model-Pipeline/README.md`](Model-Pipeline/README.md), [`Deployment/README.md`](Deployment/README.md),
 [`frontend/README.md`](frontend/README.md). The demo walk-through is [`docs/demo_script_v2.md`](docs/demo_script_v2.md);
-the handoff notes are [`docs/context.md`](docs/context.md).
+the handoff notes are [`docs/context.md`](docs/context.md); the numbers for the slides are
+[`docs/presentation_numbers.md`](docs/presentation_numbers.md).
 
-Live: API <https://vibespace-api-jx7ktsdmqa-ue.a.run.app> (Cloud Run, `us-east1`).
+**Live:** <https://vibespace-api-jx7ktsdmqa-ue.a.run.app>. The web app is at `/` and the API at `/api` and `/v2` on the
+same origin (Cloud Run `vibespace-api`, `us-east1`; 61,404 movies, 28,776 with a playable trailer).
+
+**End to end, one evening:**
+
+1. **Guest or signed in.** A guest starts at once. The browser keeps tonight's session (a session id, moods, swipes and seen answers) and sends it with every request, along with the `X-Session-ID` header. Signing in (Firebase: email link or Google) keeps the night and saves it to the account.
+2. **Mood.** Pick 1–3 moods for how you want to feel, and optionally how you feel right now. The mood mapping (v1) turns them into a target Movie DNA, 12 feelings scored by Model 1.
+3. **Swipe with trailers.** `/api/recommendations` builds candidates from the two-tower model and DNA nearest neighbours. It drops anything swiped or seen, filters by your services, then ranks with LightGBM and diversifies (MMR). Each card plays a muted, cookieless trailer. After each like or super like, the cards behind the top one are re-ranked.
+4. **Match.** The match meter fills as you swipe. In v2.1 it is the API's `meter` object, with its reason sentence. When it is ready the match is revealed: the best movie for tonight, why it fits, where to watch it, and runners-up.
+5. **Details, Matches, Profile.** Details shows the trailer, ratings, cast, providers and "more like this". Matches has Tonight (the match, runners-up, likes, movies to rate) and, when signed in, Saved and History. Profile holds the services, theme, trailers and "How VibeSpace works", including the model versions.
+6. **Feedback loop.** Swipes are logged to Cloud Logging. `monitor.yml` checks drift, decay, like-rate and online NDCG every day and starts retraining (`model-train.yml`, `recsys-train.yml`) when a threshold is crossed. A new champion is deployed by `deploy.yml` through the canary: 10% → 50% → 100%, with automatic rollback.
 
 ---
 
