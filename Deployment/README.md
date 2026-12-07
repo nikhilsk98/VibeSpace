@@ -539,7 +539,7 @@ are in `assets/recsys_manifest.json`, in the startup log line and in `GET /model
 | Variable | Default | Meaning |
 |---|---|---|
 | `RETRIEVER` | `dna` (`two_tower` set by `deploy.sh`) | `two_tower` or `dna` (automatic fallback to `dna`); also read by API v2 |
-| `RANKER` | `score` (`lightgbm` set by `deploy.sh`) | `lightgbm` or `score` (automatic fallback to `score`); also read by API v2 |
+| `RANKER` | `score` (also what `deploy.sh` sets in v2.1) | `lightgbm` or `score` (automatic fallback to `score`); also read by API v2. v2.1 keeps LightGBM off: the C3 ranker orders the deck by viewing history and ignores tonight's mood, so the match meter does not fill. Request-time plugin failures are listed in `/model-info` `runtime_fallbacks` |
 | `VIBESPACE_LOG_SALT` | `vibespace` | salt of the hashed user id in swipe events |
 | `VIBESPACE_FAULT_RATE`, `VIBESPACE_FAULT_AFTER_REQUESTS` | off | canary drills only (see above) |
 | `CANARY_STEPS`, `CANARY_WATCH_SECONDS`, `CANARY_PROBE_INTERVAL_SECONDS` | `configs/canary.yaml` | canary overrides for `deploy.sh` |

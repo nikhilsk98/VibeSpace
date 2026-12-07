@@ -16,7 +16,8 @@ from app.main import Services, create_app
 from app.recsys_wiring import package_importable, read_manifest, resolve
 from scripts import pull_recsys
 
-PROD = {"RETRIEVER": "two_tower", "RANKER": "lightgbm"}  # what deploy/deploy.sh sets in production
+PROD = {"RETRIEVER": "two_tower", "RANKER": "lightgbm"}  # the full C3 wiring (RANKER=lightgbm on the service)
+DEPLOYED = {"RETRIEVER": "two_tower", "RANKER": "score"}  # what deploy.sh / deploy_staging.sh set (v2.1, bug D07)
 
 
 def _sha(path: Path) -> str:
@@ -249,16 +250,18 @@ def test_model_info_reports_recsys(services: Services, tmp_path: Path) -> None:
         body = client.get("/model-info").json()
     assert body["recsys"]["retriever"] == "dna" and body["recsys"]["ranker"] == "score"
     assert body["recsys"]["versions"]["two_tower"] is None
+    assert body["runtime_fallbacks"] == {}
 
 
 def test_staging_deploy_serves_the_production_recsys_plugins() -> None:
     """Staging pulls the C2/C3 champions and asks for the same RETRIEVER/RANKER as production, so a missing
-    champion shows up on staging (as a /model-info fallback) before a production release."""
+    champion shows up on staging (as a /model-info fallback) before a production release. Both ask for the score
+    ranker: the C3 LightGBM ranker ignores tonight's mood (bug D07)."""
     deploy_dir = Path(__file__).resolve().parents[1] / "deploy"
     staging = (deploy_dir / "deploy_staging.sh").read_text()
     production = (deploy_dir / "deploy.sh").read_text()
     pull = 'run "${PYTHON}" "${SERVING_DIR}/scripts/pull_recsys.py"'
     assert pull in staging and pull in production
-    for name, value in PROD.items():
+    for name, value in DEPLOYED.items():
         assert f"{name}=${{{name}:-{value}}}" in staging
         assert f"{name}=${{{name}:-{value}}}" in production

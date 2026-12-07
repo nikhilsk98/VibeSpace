@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,6 +33,33 @@ from app.v2.recommend.interfaces import Query, Ranker, Retriever
 from app.v2.recommend.rankers import ScoreRanker, match_scores, normalise
 
 LOGGER = logging.getLogger("vibespace.v2.recommend")
+
+# plugin failures at request time, per process (a retriever or the ranker raised and the fallback served instead);
+# /model-info reports them because the startup wiring only knows which plugins loaded, not whether they work
+_FAILURES: Counter[str] = Counter()
+_LAST_ERROR: dict[str, str] = {}
+_FAILURES_LOCK = threading.Lock()
+
+
+def _record_failure(plugin: str, exc: Exception) -> None:
+    with _FAILURES_LOCK:
+        _FAILURES[plugin] += 1
+        _LAST_ERROR[plugin] = f"{type(exc).__name__}: {exc}"[:300]
+
+
+def runtime_fallbacks() -> dict[str, dict[str, Any]]:
+    """``{"ranker:lightgbm": {"count": n, "last_error": "..."}}`` since this process started (empty when none)."""
+    with _FAILURES_LOCK:
+        return {k: {"count": n, "last_error": _LAST_ERROR.get(k, "")} for k, n in sorted(_FAILURES.items())}
+
+
+def reset_runtime_fallbacks() -> None:
+    """Forget the recorded failures (tests)."""
+    with _FAILURES_LOCK:
+        _FAILURES.clear()
+        _LAST_ERROR.clear()
+
+
 TRACER = trace.get_tracer("vibespace.v2.recommend")
 
 
@@ -135,6 +164,7 @@ class RecommendationPipeline:
                 return await retriever.retrieve(query, k)
         except Exception as exc:  # noqa: BLE001 - one failing plugin must not fail the request
             LOGGER.warning("retriever %s failed: %s: %s", retriever.name, type(exc).__name__, exc)
+            _record_failure(f"retriever:{retriever.name}", exc)
             fallbacks.append(f"retriever:{retriever.name}")
             return []
 
@@ -180,6 +210,7 @@ class RecommendationPipeline:
                 raw = self.ranker.score(query, rows, catalog) if rows.size else np.zeros(0)
             except Exception as exc:  # noqa: BLE001 - fall back to the score ranker
                 LOGGER.warning("ranker %s failed: %s: %s", self.ranker.name, type(exc).__name__, exc)
+                _record_failure(f"ranker:{self.ranker.name}", exc)
                 fallbacks.append(f"ranker:{self.ranker.name}")
                 ranker_name = self.fallback_ranker.name
                 raw = self.fallback_ranker.score(query, rows, catalog)

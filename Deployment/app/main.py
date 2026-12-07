@@ -56,6 +56,7 @@ from app.v2.api import build_router
 from app.v2.config import V2Settings, load_v2_settings
 from app.v2.errors import CODES, ApiError, error_response, is_v2
 from app.v2.ratelimit import make_limiter
+from app.v2.recommend.pipeline import runtime_fallbacks
 from app.v2.service import V2Services
 from app.v2.tracing import instrument_engine, setup_tracing
 from app.versions import model_versions
@@ -525,6 +526,8 @@ def create_app(
             "startup_seconds": current.startup_seconds,
             "loaded_at": current.loaded_at,
             "recsys": current.wiring.to_dict() if current.wiring else None,
+            # plugins that loaded but failed on requests (their fallback served instead), since this instance started
+            "runtime_fallbacks": runtime_fallbacks(),
             "model_versions": served_versions(current.model_version),
         }
 
