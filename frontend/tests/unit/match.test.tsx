@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AvailabilityLine } from "@/components/AvailabilityLine";
 import { LAPTOP, REDUCED_MOTION } from "@/hooks/useMedia";
+import { shownPercent } from "@/lib/percent";
 import { shareLink, shareToast } from "@/lib/share";
 import Match from "@/pages/Match";
 import { useAuth } from "@/store/auth";
@@ -65,7 +66,7 @@ describe("Match", () => {
     s.swipe(card(3), "seen", 2);
     const before = s.sessionId;
     page();
-    await screen.findByRole("img", { name: `${card(1).match_percent}% match` });
+    await screen.findByRole("img", { name: "92% match" });
     expect(screen.getByRole("heading", { name: "Will you watch it tonight?" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Yes, let's watch it" }));
     expect(screen.getByRole("status")).toHaveTextContent("Enjoy Movie 1! It's saved in Matches.");
@@ -87,7 +88,7 @@ describe("Match", () => {
   it("not this one: the other two top picks, one can be picked instead; or a different mood", async () => {
     useSession.getState().swipe(card(1), "like", 0);
     page();
-    await screen.findByRole("img", { name: `${card(1).match_percent}% match` });
+    await screen.findByRole("img", { name: "92% match" });
     fireEvent.click(screen.getByRole("button", { name: "Show me other picks" }));
     const picks = screen.getByRole("region", { name: "Tonight's other top picks" });
     expect(
@@ -104,6 +105,34 @@ describe("Match", () => {
     fireEvent.click(screen.getByRole("button", { name: "Different mood pick again" }));
     expect(await screen.findByText("mood")).toBeInTheDocument();
     expect(useSession.getState().moods).toEqual(["hyped", "inspired"]);
+  });
+
+  it("shows the live % recomputed at reveal, not the lower % the card was dealt with, on every screen after", async () => {
+    // dealt at 40% before any likes; the session's likes pulled it to 92% by the reveal (the "why" explains that)
+    const s = useSession.getState();
+    s.swipe(card(1, { match_percent: 40 }), "like", 0);
+    s.swipe(card(21, { match_percent: 35 }), "like", 1);
+    useAuth.setState({ user: { uid: "u1" } as never });
+    const api = fakeApi();
+    vi.mocked(api.match).mockResolvedValue({
+      ...matchResult(),
+      runners_up: [card(21, { match_percent: 71 }), card(22), card(23)],
+    });
+    page(api);
+    expect(await screen.findByRole("img", { name: "92% match" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "40% match" })).toBeNull();
+    await waitFor(() =>
+      expect(api.addMatch).toHaveBeenCalledWith(expect.objectContaining({ match_percent: 92 })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show me other picks" }));
+    const picks = screen.getByRole("region", { name: "Tonight's other top picks" });
+    expect(within(picks).getAllByRole("listitem")[0]).toHaveTextContent("71%");
+    // from now on the match's number everywhere is the revealed one, also after a new round drops the swipes
+    expect(shownPercent(1, 0)).toBe(92);
+    expect(shownPercent(21, 0)).toBe(71);
+    useSession.getState().newRound();
+    expect(useSession.getState().match?.result.match_percent).toBe(92);
+    expect(shownPercent(1, 0)).toBe(92);
   });
 
   it("done for tonight ends the round and goes home", async () => {

@@ -72,8 +72,8 @@ describe("syncAfterSignIn", () => {
       moods: ["hyped"],
       feeling: "bored",
       seen: [{ id: 2, rating: null }],
-      // the % the match was shown with on its card tonight, not the re-scored 91
-      match: { movie_id: 1, moods: ["hyped"], match_percent: card(1).match_percent, feeling: "bored" },
+      // the live % the match was revealed with (the match screen's number), not the lower % its card was dealt with
+      match: { movie_id: 1, moods: ["hyped"], match_percent: 91, feeling: "bored" },
       guest_sync: true,
     });
     expect(api.updateMe).toHaveBeenCalledWith({ services: [8] });

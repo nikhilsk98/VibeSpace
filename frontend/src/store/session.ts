@@ -167,20 +167,8 @@ export const useSession = create<SessionStore>()(
         }),
       newRound: () =>
         set((s) => {
-          // tonight's match keeps the % it was shown with (the swipes that held them are about to go)
-          const pct = (id: number, live: number) =>
-            s.swipes.find((r) => r.id === id)?.card.match_percent ?? live;
-          const match = s.match && {
-            ...s.match,
-            result: {
-              ...s.match.result,
-              match_percent: pct(s.match.result.movie.id, s.match.result.match_percent),
-              runners_up: s.match.result.runners_up.map((c) => ({
-                ...c,
-                match_percent: pct(c.id, c.match_percent),
-              })),
-            },
-          };
+          // tonight's match keeps the live % it was revealed with (the result already holds it)
+          const match = s.match;
           const played = s.swipes.filter((r) => r.action !== "seen").map((r) => r.id);
           return {
             sessionId: newSessionId(),

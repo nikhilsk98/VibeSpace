@@ -71,9 +71,10 @@ describe("Matches", () => {
     const likedRows = within(lists[1] as HTMLElement).getAllByRole("listitem");
     expect(likedRows.map((li) => li.textContent)).toEqual([expect.stringContaining("Movie 1")]);
     expect(lists[1]).toHaveTextContent("2001 · Netflix ✓");
-    // one score per movie for the night: the % its card showed when swiped (40), not the re-scored 63
+    // tonight's match and runners-up show the live % they were revealed with (63), as the match screen did, not
+    // the 40% the card was dealt with; other likes keep the % their card showed
     const pct = (li: Element) => li.querySelector("em")?.textContent;
-    expect(pct(runners[0] as Element)).toBe("40%");
+    expect(pct(runners[0] as Element)).toBe("63%");
     expect(pct(likedRows[0] as Element)).toBe(`${card(1).match_percent}%`);
     fireEvent.click(screen.getByRole("button", { name: "Rate" }));
     fireEvent.click(screen.getByRole("button", { name: "Loved it" }));

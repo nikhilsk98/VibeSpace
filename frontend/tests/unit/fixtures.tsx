@@ -93,7 +93,8 @@ export function details(id: number, over: Partial<MovieDetails> = {}): MovieDeta
 
 export function matchResult(id = 1): MatchResponse {
   return {
-    movie: card(id),
+    // as the API does: the match % is the movie's live % (both computed from the session at reveal)
+    movie: card(id, { match_percent: 92 }),
     match_percent: 92,
     why: {
       text: "Hopeful, high-energy and full of heart.",

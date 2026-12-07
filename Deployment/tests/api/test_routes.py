@@ -216,6 +216,61 @@ def test_match_picks_a_liked_movie_and_super_likes_win(client: TestClient) -> No
     assert body["availability_text"].startswith(("On ", "Rent it on", "Not streaming"))
 
 
+def _scores_at(svc: Any, monkeypatch: pytest.MonkeyPatch, fractions: dict[int, float]) -> None:
+    """Fix the live match score of some movies at a fraction of the calibration span (percent = 100 * x ** gamma)."""
+    cal = svc.settings.calibration
+    real = svc.match_score
+
+    def score(ctx: Any, movie_id: int) -> float:
+        if movie_id in fractions:
+            return cal.lo + fractions[movie_id] * (cal.hi - cal.lo)
+        return real(ctx, movie_id)
+
+    monkeypatch.setattr(svc, "match_score", score)
+
+
+def test_match_is_never_below_60_percent_live_when_a_candidate_reaches_it(
+    client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A super like under 60% used to beat a 62% like on the super like bonus; the floor keeps the 62% one."""
+    ids = [c["id"] for c in deck(client, count=10)["cards"]]
+    loved, liked, low = ids[0], ids[1], ids[2]
+    _scores_at(svc, monkeypatch, {loved: 0.35, liked: 0.45, low: 0.10})  # 53%, 62%, 25%
+    cal = svc.settings.calibration
+    span = cal.hi - cal.lo
+    assert cal.percent(cal.lo + 0.35 * span) < 60 <= cal.percent(cal.lo + 0.45 * span)
+    assert 0.35 * span + svc.settings.superlike_bonus > 0.45 * span  # without the floor the super like wins
+    body = client.post("/api/match", json=session(liked=[liked, low], superliked=[loved])).json()
+    assert body["movie"]["id"] == liked
+    assert body["match_percent"] == body["movie"]["match_percent"] == cal.percent(cal.lo + 0.45 * span) >= 60
+    # the runners-up carry their live % too
+    runners = {c["id"]: c["match_percent"] for c in body["runners_up"]}
+    assert runners[loved] == cal.percent(cal.lo + 0.35 * span) and runners[low] == cal.percent(cal.lo + 0.10 * span)
+
+
+def test_match_below_the_floor_still_lets_super_likes_win_close_calls(
+    client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No candidate reaches 60%: the floor changes nothing and the super like bonus still decides."""
+    ids = [c["id"] for c in deck(client, count=10)["cards"]]
+    loved, liked = ids[0], ids[1]
+    _scores_at(svc, monkeypatch, {loved: 0.20, liked: 0.30})  # 38%, 49%
+    body = client.post("/api/match", json=session(liked=[liked], superliked=[loved])).json()
+    assert body["movie"]["id"] == loved and body["match_percent"] < 60
+
+
+def test_match_percent_is_the_live_one_the_details_page_shows(client: TestClient) -> None:
+    """The match's % is recomputed from the session at reveal: the same number the movie's details give now."""
+    ids = [c["id"] for c in deck(client, count=12)["cards"]]
+    body = session(liked=ids[:8])
+    match = client.post("/api/match", json=body).json()
+    details = client.post(f"/api/movies/{match['movie']['id']}", json=body).json()
+    assert match["match_percent"] == details["ratings"]["match_percent"] == details["match_percent"]
+    for runner in match["runners_up"]:
+        again = client.post(f"/api/movies/{runner['id']}", json=body).json()
+        assert runner["match_percent"] == again["match_percent"]
+
+
 def test_why_theme_word_comes_from_the_titles_it_names(
     client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

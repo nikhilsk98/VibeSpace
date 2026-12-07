@@ -64,6 +64,7 @@ class ApiSettings:
     superlike_bonus: float = 0.03
     calibration: MatchCalibration = field(default_factory=MatchCalibration)
     runners_up: int = 3
+    match_min_percent: int = 60  # the match is never below this live % when a candidate reaches it
     keyword_boost: KeywordBoost = field(default_factory=KeywordBoost)
     meter: MeterSettings = field(default_factory=MeterSettings)
     match_pool: str = "liked"  # liked | fresh: where the match winner comes from (app/exclusion.py)
@@ -136,6 +137,7 @@ def load_api_settings(env: dict[str, str] | None = None, config_file: Path | Non
             float(match.get("lo", 0.70)), float(match.get("hi", 0.97)), float(match.get("gamma", 0.6))
         ),
         runners_up=int(match.get("runners_up", 3)),
+        match_min_percent=int(match.get("min_percent", 60)),
         match_pool=str(match.get("pool", "liked")),
         meter=MeterSettings(**meter_fields),
         keyword_boost=KeywordBoost(
