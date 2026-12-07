@@ -1,43 +1,43 @@
-# Deployment video: recording plan, v2 (6 to 8 minutes)
+# Deployment video: shot list for v2.1 (7 to 9 minutes)
 
-The video shows the v2 product first, then the MLOps evidence behind it: a guest evening from mood to match on
-the live app, then the GitHub Actions runs, the drift → retraining → deployed issues and the canary. The fresh
-environment part uses **Google Cloud Shell**, a new VM with only `gcloud`, git and Python, to show that the
-deployment is scripted end to end. Record after the team push (see [`after_push.md`](after_push.md)), so the
-GitHub pages show the real workflows.
+The video is recorded in **Google Cloud Shell**, a fresh VM with only `gcloud`, git and Python. It shows that
+VibeSpace v2.1 is deployed by scripts end to end. Then it shows the live app, and the monitoring and retraining
+loop behind it. Evidence links: [`retraining_evidence.md`](retraining_evidence.md),
+[`requirements_checklist.md`](requirements_checklist.md).
 
-**Before recording**
-- Open the tabs listed in the last column below: the live app in a private window (a fresh guest, no saved
-  session), at phone size (DevTools device toolbar, 390×844) for the app part and full width for the rest.
-- Sound on for trailers: Profile → Trailers → sound (the deck always starts muted).
-- In Cloud Shell, run `gcloud config set project vibespace-mlops` and `cd ~ && rm -rf VibeSpace`.
-- Make the font large (Cloud Shell: gear icon, then Terminal preferences, then Text size Large). Record 1080p
-  with a headset microphone.
-- The image build takes about 4 minutes. Keep recording, but cut or speed up that part (2 to 4x) in the edit
-  and say so on screen.
+## Before you record
+
+- [ ] Warm the service, so that no cold start (about 50 s) shows on camera: `bash Deployment/deploy/demo_mode.sh on`.
+      Afterwards run `bash Deployment/deploy/demo_mode.sh off` (one warm instance costs about $0.10–0.20 an hour).
+- [ ] Sign-in tested once in the browser you record with (Google sign-in on the live URL).
+- [ ] The live app in a private window (a fresh guest), at phone size (DevTools device toolbar, 390×844); the rest
+      at full width. Browser zoom 110–125% so the terminal and the pages are readable.
+- [ ] Trailer sound on: Profile → Trailers → sound (the deck always starts muted).
+- [ ] Notifications off (macOS Focus, Slack, mail). Close unrelated tabs.
+- [ ] Tabs ready:
+      - GitHub Actions `deploy.yml` [run 47803358406](https://github.com/nikhilsk98/VibeSpace/actions/runs/47803358406) (the v2.1 canary)
+      - the [monitor run](https://github.com/nikhilsk98/VibeSpace/actions/runs/47813810954), issues
+        [#73](https://github.com/nikhilsk98/VibeSpace/issues/73), [#72](https://github.com/nikhilsk98/VibeSpace/issues/72),
+        [#71](https://github.com/nikhilsk98/VibeSpace/issues/71), [#74](https://github.com/nikhilsk98/VibeSpace/issues/74), and the redeploy [run 47816862450](https://github.com/nikhilsk98/VibeSpace/actions/runs/47816862450)
+      - Cloud Run `vibespace-api` (Revisions tab)
+      - Cloud Monitoring dashboard `1b736411-e25b-4ce3-a405-67627850a2c3`
+- [ ] Cloud Shell: an empty home folder (`cd ~ && rm -rf VibeSpace`), font size 16.
 
 ## Shot list
 
-| Time | Shot | Commands / actions | What to say | Tab |
-|---|---|---|---|---|
-| 0:00 to 0:20 | Title | The live app's landing page | "VibeSpace finds one movie for how you want to feel tonight. A Movie DNA model scores every film on 12 feelings, a two-tower model and a ranker learn from your swipes, and everything is released through a monitored canary. No LLMs anywhere." | App |
-| 0:20 to 0:50 | Guest and mood | **Find my movie** → pick **Cozy** and **Laughing** → optionally "right now: stressed" → **Start swiping** | "No account needed: a guest starts at once. The moods become a target Movie DNA through mapping v1." | App |
-| 0:50 to 2:00 | Swipe with trailers | Let the top card's muted trailer play; tap the trailer pill to unmute. Swipe right (like), left (pass), up (super like) and down (**Seen it** → "Loved it"). Open the meter pill and read the reason sentence | "Each card plays its trailer inline and cookieless. Every swipe re-ranks the cards behind the top one. A movie I've already seen never comes back, on the deck or as the match. The meter shows how sure we are, and why." | App |
-| 2:00 to 2:40 | Match | Keep liking until the match reveals itself (or **Reveal my match now**): the reveal, match percent, "why it fits", where to watch, runners-up | "When the meter is ready, the match is revealed: the movie that fits the mood best, why, and where I can stream it." | App |
-| 2:40 to 3:10 | Details | Open the match → trailer, IMDb/TMDB ratings, cast, providers, "More like this" | "Details has everything to decide: trailer, ratings, cast, providers and similar movies." | App |
-| 3:10 to 3:40 | Matches and Profile | **Matches** → Tonight (pinned match, runners-up, likes); **Profile** → services, theme, **How VibeSpace works** with the About line of model versions | "Tonight keeps the evening together. Profile shows which models are serving right now." | App |
-| 3:40 to 4:30 | Fresh environment and deploy | Cloud Shell: `git clone https://github.com/nikhilsk98/VibeSpace.git && cd VibeSpace`, `bash Deployment/deploy/gcp_setup_deploy.sh`, then `bash Deployment/deploy/deploy.sh --dry-run` (or the full deploy, sped up) | "From a brand-new Cloud Shell, two scripts set up least-privilege access and deploy. deploy.sh pulls every champion from the registry (Movie DNA, catalog DNA, two-tower, ranker), checks their hashes and builds one image with the API and the web app." | Cloud Shell |
-| 4:30 to 5:20 | Actions runs | GitHub → Actions: **frontend-ci** and **deployment-ci** on a pull request (lint, types, tests, Playwright), then **deploy** on `main` with its job summary | "Every pull request into main runs lint, type checks, unit, contract and integration tests and Playwright on phone and laptop. Only deploy.yml deploys, and only from main." | GitHub |
-| 5:20 to 6:20 | Drift → retraining → deployed | Actions → **monitor**: a run with drift detected; Issues: "Retraining triggered: …"; Actions → **model-train** / **recsys-train**: the dispatched run with gates passing; Issues: "New model deployed" | "Every day monitor.yml checks input drift, model decay, like-rate and online NDCG from real swipes. Crossing a threshold opens an issue and starts retraining. A new champion has to pass the validation and bias gates, and then deploy.yml ships it." | GitHub |
-| 6:20 to 7:20 | The canary | The deploy run's canary log: 10% → 50% → 100%, each step judged on probes and Cloud Monitoring (5xx share, p95 against the stable revision); then Cloud Run → Revisions: the traffic split; Monitoring → dashboard **VibeSpace API** and the alert policies | "The new revision starts with no traffic and must pass a smoke test. It then gets 10%, 50% and 100% of traffic, ten minutes each, compared with the stable revision on Cloud Monitoring. A breach rolls back automatically and opens an issue." | GitHub, Cloud Run, Monitoring |
-| 7:20 to 7:50 | Wrap-up | `docs/presentation_numbers.md` | "61 thousand movies, 29 thousand with trailers, three models behind gates, and every release through the canary. All of it is scripted, tested and documented in the repository." | GitHub |
+| Time | Shot | Commands / clicks | What to say |
+|---|---|---|---|
+| 0:00–0:30 | Title: the live app | open https://vibespace-api-jx7ktsdmqa-ue.a.run.app | "VibeSpace picks tonight's movie from your mood. This is v2.1, live on Google Cloud Run. Everything you'll see is deployed by scripts from this repo." |
+| 0:30–1:15 | Fresh environment | Cloud Shell: `git clone https://github.com/nikhilsk98/VibeSpace.git && cd VibeSpace && git checkout v2.1` then `gcloud config set project vibespace-mlops` then `python3 -m venv Deployment/.venv && Deployment/.venv/bin/pip install -q pyyaml` | "A fresh Cloud Shell has only gcloud, git and Python. I clone the release tag, point gcloud at the project, and install the one Python package the canary needs." |
+| 1:15–2:30 | One-command deploy | `bash Deployment/deploy/deploy.sh --dry-run` (scroll through the 8 steps) | "deploy.sh is the one command. It pulls the current champions from the model registry with checksums: the Movie DNA, the catalog DNA, the two-tower retriever and the ranker. It pulls the processed data with DVC, builds the image, migrates the database and loads the catalog. Then it deploys a revision with no traffic, smoke-tests it, and runs a canary: 10, 50, then 100 percent, with automatic rollback. The dry run prints the plan; the real run takes about 30 minutes, so here is the real one from CI." |
+| 2:30–3:15 | The real canary | Actions tab: deploy run 47803358406 → job summary (canary table); Cloud Run Revisions tab: `vibespace-api-00027-dej` (v2.1) and then `vibespace-api-00031-rix` (the retrained model) at 100% | "Merging v2.1 into main deployed it: smoke test passed, the canary watched errors and latency in Cloud Monitoring at 10 and 50 percent, then promoted. Cloud Run shows the new revision at 100 percent, and the old one kept for rollback." |
+| 3:15–4:00 | Verify with curl | `URL=https://vibespace-api-jx7ktsdmqa-ue.a.run.app` then `curl -s $URL/api/health`, `curl -s $URL/model-info`, `curl -s -X POST $URL/api/recommendations -H 'Content-Type: application/json' -d '{"moods":["cozy","laughing","thoughtful"],"count":5}' \| python3 -m json.tool \| head -40` | "Health is ok. /model-info lists the exact model versions being served. And a recommendation request with three moods returns cards with a match percent." |
+| 4:00–5:30 | The live UI | phone size: Find my movie → pick Cozy, Laughing → swipe (a muted trailer plays) → like about 8 → meter → Reveal → match screen; then laptop size briefly | "As a guest I pick my moods and swipe trailers. The meter fills as my likes agree. The match shows the live match percent and why it fits, and where to watch it." |
+| 5:30–6:15 | Monitoring | Cloud Monitoring dashboard (requests, latency, 5xx); Alerting (3 policies, uptime check) | "Every request is a structured log line. The dashboard and three alert policies watch errors, latency and uptime, and email the team." |
+| 6:15–7:45 | Retraining loop | show [`retraining_evidence.md`](retraining_evidence.md) top to bottom; click through: monitor run (job summary, PSI table) → issue #73 "Retraining triggered" → the model-train run (validate, bias, promote or keep) → the redeploy run → issue #74 "New model deployed"; then #72 (recsys bias gate) | "I sent 200 normal and 200 skewed requests, labelled as simulation. The daily monitor found drift: PSI far above 0.2 on language, runtime and genres. It opened this issue and started retraining. The new model has to pass validation (38% better than the baseline) and a bias gate (22 slices within 1.25 times the overall error). It is promoted only if it is not worse than the champion; otherwise the champion stays, like the recommender in issue 72. This one was promoted and went out through the same canary." |
+| 7:45–8:30 | Notifications and wrap-up | GitHub issues list (Retraining triggered, Recsys training, New model deployed); the email from the alert channel | "Each step notifies the team with an issue: retraining triggered, training result, new model deployed or rolled back. The replication guide and the checklist are in the repo. Thanks for watching." |
 
-## Notes
+## After recording
 
-- Use a private window for the app part, so the guest starts fresh and the tutorial and the mood check appear.
-- If the meter is not ready after a few likes, use **Reveal my match now** from the meter sheet; that is part
-  of the product too.
-- `deploy.sh --dry-run` prints the full plan without changing anything; use it if the full deploy would make
-  the video too long, and point to a real **deploy** run on GitHub instead.
-- Do not show the Cloud Shell credentials, `gcloud auth print-access-token` output, Secret Manager values or
-  the alert channel addresses.
+- `bash Deployment/deploy/demo_mode.sh off`, then `bash Deployment/deploy/demo_mode.sh status` shows min instances 0.
+- Upload the video and put its link in [`SUBMISSION.md`](SUBMISSION.md).

@@ -1,102 +1,85 @@
-# Model Deployment Submission Guidelines: requirements checklist
+# Model Deployment Submission Guidelines: requirements checklist (v2.1)
 
-Each item of the course guidelines is mapped to the files that implement it, the tests that cover it and
-the evidence that it works. Paths are relative to `Deployment/` unless they start with `.github/`. All
-evidence was recorded on 2026-12-02 against the live service <https://vibespace-api-jx7ktsdmqa-ue.a.run.app>.
+This checklist maps every item of the course guidelines to the files that implement it, the tests that cover it,
+and the evidence that it works. Paths are relative to `Deployment/` unless they start with `.github/`, `infra/` or
+a top-level folder.
 
-Status: **all applicable items done.** Section 4 (edge deployment) and evaluation criterion 3 (edge
-optimisation) do not apply to a cloud deployment.
+- **Live service:** <https://vibespace-api-jx7ktsdmqa-ue.a.run.app>
+- **Release:** tag [`v2.1`](https://github.com/nikhilsk98/VibeSpace/releases/tag/v2.1) (`e7f2cd7`)
+- **Recorded:** 2026-12-07
+
+Status: **all applicable items are done.** Section 4 (edge deployment) and criterion 8.3 (edge optimisation) are not
+applicable: this is a cloud deployment.
 
 ## 2. Cloud vs. edge
 
 | Requirement | Implementation | Evidence |
 |---|---|---|
-| Cloud or edge, provider and service | **Cloud**: Google Cloud Platform, **Cloud Run** (serverless containers), service `vibespace-api`, `us-east1`; the reasons are in [README, Why Cloud Run](../README.md#why-cloud-run) | live URL; `gcloud run services describe vibespace-api --region us-east1` |
+| Cloud or edge; provider and service | **Cloud**: Google Cloud **Cloud Run** service `vibespace-api` in `us-east1`, project `vibespace-mlops`. Postgres on Cloud SQL, Redis, Secret Manager, Firebase Auth. Reasons: [README, Why Cloud Run](../README.md#why-cloud-run) | live URL; `gcloud run services describe vibespace-api --region us-east1` |
 
 ## 3. Cloud deployment
 
 | Requirement | Implementation | Tests | Evidence |
 |---|---|---|---|
-| 3.1 Deployment service and configuration | Cloud Run: 1 vCPU, 2 GiB, concurrency 10 (40 since Part 5b), min 0 / max 2, CPU boost, runtime SA without roles (`deploy/deploy.sh` step 6); FastAPI app `app/`; image `Dockerfile` | `tests/test_api.py` (all endpoints), `tests/test_model.py` | first revision `vibespace-api-00001-xux`, now `vibespace-api-00006-dog` (fresh-environment deploy) serving 100%; cold start 19.05 s |
-| 3.2 Automation: pull the latest model from the registry | `scripts/pull_champion.py` (champion from Artifact Registry + GCS, sha256 checked); `deploy/deploy.sh` step 2 | `tests/test_pull_champion.py` | deploy log: `model version to deploy: v20261123-005112-62822a4`, sha256 `2e169571…` |
-| 3.2 Automation: deploy or update the service | `deploy/deploy.sh` (Cloud Build or buildx, `--no-traffic --tag`, smoke test, traffic switch), `deploy/cloudbuild.yaml`, `deploy/stage_context.sh` | `tests/test_deploy_helpers.py`; shellcheck clean | first deploy: Cloud Build `ab8eb71e…` SUCCESS in 3m18s, "DEPLOYED … now serves 100% of the traffic" |
-| 3.2 Automation: monitor and log the deployment status | `deploy/last_deploy.json` (status, revision, smoke checks, latency), job summary, issues "New model deployed" / "Deployment rolled back" (`monitoring/notify.py`) | `tests/test_deploy_helpers.py`, `tests/test_notify.py` | `last_deploy.json` of the real deploy; rollback test record `rolled_back` |
-| 3.3 Connection to the repository | `.github/workflows/deploy.yml`: `workflow_run` after `model-train` on main (only if the champion changed), push to `main` touching `Deployment/**`, manual dispatch; keyless WIF | actionlint clean; `act workflow_dispatch -W .github/workflows/deploy.yml` passes (test job: 158 tests; deploy job: dry-run path) | see [`after_push.md`](after_push.md) step 3 for the first real run |
-| 3.4 Replication: environment setup | `deploy/gcp_setup_deploy.sh` (APIs, service accounts, least-privilege IAM, staging bucket; idempotent); `requirements*.txt` | run twice: second run changed nothing | [README, Replicate from scratch](../README.md#replicate-from-scratch-cloud-shell) |
-| 3.4 Replication: running the scripts | `deploy/deploy.sh`, `deploy/setup_monitoring.sh` | `--dry-run` of both | fresh `google/cloud-sdk` container: clone, `deploy.sh` and smoke test passed (see the end of this file) |
-| 3.4 Replication: verifying the deployment | `deploy/smoke_test.sh` (health, version, 12 DNA scores in [0, 1], recommend, moods, web page); curl examples in the README | `tests/test_deploy_helpers.py` | smoke test passed on the tagged candidate URL; curl outputs in the README |
+| 3.1 Deployment service and configuration | Cloud Run with 1 vCPU, 2 GiB, concurrency 40, min 0 / max 2 instances and CPU boost. Runtime SA `vibespace-run`, Cloud SQL connector, four Secret Manager secrets, `RETRIEVER=two_tower`, `RANKER=score` (`deploy/deploy.sh` step 6). App: FastAPI `app/` (v1, `/v2`, `/api`), web UI `../frontend/` served by the API. Image: `Dockerfile`. Platform as code: `../infra/terraform/` | `tests/` (524 passed, 97% coverage) | v2.1 went out as `vibespace-api-00027-dej` ([deploy run 47803358406](https://github.com/nikhilsk98/VibeSpace/actions/runs/47803358406)); after the retraining loop `vibespace-api-00031-rix` serves 100% ([deploy run 47816862450](https://github.com/nikhilsk98/VibeSpace/actions/runs/47816862450)) |
+| 3.2 Automation: pull the latest model from the registry | `scripts/pull_champion.py` (Movie DNA champion, sha256 checked) and `scripts/pull_recsys.py` (catalog DNA, two-tower and ranker champions) from Artifact Registry + GCS. `deploy/deploy.sh` step 2 | `tests/test_pull_champion.py`, `tests/test_recsys_wiring.py` | `/model-info`: movie_dna `v20261207-115523-e7f2cd7` (retrained and promoted on 2026-12-07), two_tower `v20261205-072351-da68598`, ranker `v20261205-181122-d85759e` |
+| 3.2 Automation: deploy or update the service | `deploy/deploy.sh`: build (Cloud Build or buildx), migrations and catalog (`deploy/db_prepare.sh`), deploy with `--no-traffic --tag candidate`, smoke test, then the canary `deploy/canary.py` (`configs/canary.yaml`: 10% → 50% → 100%, judged on Cloud Monitoring + probes, automatic rollback) | `tests/test_deploy_helpers.py`, `tests/test_canary.py` | the v2.1 canary was promoted with no breach; issue [#71](https://github.com/nikhilsk98/VibeSpace/issues/71) |
+| 3.2 Automation: monitor and log the deployment status | `deploy/last_deploy.json` (status, revision, smoke checks), `build/canary_result.json`, job summary, issues "New model deployed" / "Deployment rolled back" / "Canary rolled back" (`monitoring/notify.py`) | `tests/test_notify.py` | [#71](https://github.com/nikhilsk98/VibeSpace/issues/71), [#47](https://github.com/nikhilsk98/VibeSpace/issues/47) |
+| 3.3 Connection to the repository | `.github/workflows/deploy.yml`: runs on a push to `main` touching `Deployment/**`, on `workflow_run` after `model-train` / `recsys-train` (only if a champion changed), and by manual dispatch, with keyless Workload Identity Federation. PRs into `main` run `deployment-ci.yml`, `frontend-ci.yml`, `model-ci.yml`, `recsys-ci.yml` and `data-ci.yml`. Staging: `deploy-staging.yml` | actionlint clean | the v2.1 merge ([#70](https://github.com/nikhilsk98/VibeSpace/pull/70)) deployed production by itself |
+| 3.4 Replication: environment setup | `deploy/gcp_setup_deploy.sh` (APIs, service accounts, least-privilege IAM, build bucket; idempotent), `../infra/terraform/`, pinned `requirements*.txt` | second run changes nothing | [README, Replicate from scratch](../README.md#replicate-from-scratch-cloud-shell) |
+| 3.4 Replication: running the scripts | `deploy/deploy.sh` (one command; `--dry-run` plans every step), `deploy/setup_monitoring.sh` | `--dry-run` of both | clean `google/cloud-sdk:slim` container: [`fresh_environment_run.md`](fresh_environment_run.md) |
+| 3.4 Replication: verifying the deployment | `deploy/smoke_test.sh` (health, version, predictions, recommend, moods, web page) and the API v2 smoke test; curl checks in the README (`/api/health`, `/model-info`, `/api/recommendations` with 3 moods, the UI) | `tests/test_deploy_helpers.py` | smoke 8/8 on the candidate; production Playwright 30 passed, 8 skipped |
+
+## 4. Edge deployment
+
+Not applicable: cloud deployment.
 
 ## 5. Monitoring and retraining
 
 | Requirement | Implementation | Tests | Evidence |
 |---|---|---|---|
-| 5.1 Monitoring for decay and data shift | Decay: `monitoring/decay.py` compares `dvc.lock` with the champion's data version, then computes the MAE on newly labelled movies against 1.10 x the validation MAE. Service health: Cloud Monitoring dashboard and alerts (`deploy/setup_monitoring.sh`, `deploy/monitoring/*.json`) | `tests/test_decay.py`, `tests/test_monitoring_api.py` | decay on current data: "no new labelled data"; dashboard `1b736411-e25b-4ce3-a405-67627850a2c3` |
-| 5.2 Detecting data shift | `monitoring/monitor.py` + `monitoring/drift.py`: Evidently `DataDriftPreset` on 9 input features, PSI on 5 key features, predicted-DNA mean shift; reference = champion's train + validation rows (`scripts/build_reference.py`); live features from structured request logs (`app/logging_utils.py`, `monitoring/features.py`) | `tests/test_monitor.py`, `tests/test_build_scripts.py` | normal traffic: **ok** (max PSI 0.05, drifted share 0.11); skewed traffic: **drift** (PSI up to 8.95, drifted share 0.67, DNA shift 0.40) |
-| 5.3 Thresholds for retraining | `configs/monitoring.yaml`: drifted share >= 0.30, PSI > 0.20, DNA mean shift > 0.10, decay MAE > 1.10 x validation MAE, at least 200 requests, at least 50 new movies | `tests/test_monitor.py::test_decide_rules` | exit codes 0 / 2 / 3 / 4 |
-| 5.4 Automated retraining pipeline | `.github/workflows/monitor.yml` (daily cron + manual): on drift or decay, `gh workflow run model-train.yml` runs Model-Pipeline (pull DVC data, train, validate, bias check, promote only if better). A new champion triggers `deploy.yml` with smoke test and rollback; otherwise the existing model stays | actionlint; act run prints `gh workflow run model-train.yml --ref main` | Model-Pipeline `ci-run --dry-run` on real data: promoted to the dry-run registry (exit 0); `deploy.sh --dry-run` plan printed |
-| 5.5 Notifications | GitHub issues "Retraining triggered" / "Drift/decay detected" / "New model deployed" / "Deployment rolled back" (`monitoring/notify.py`); Cloud Monitoring email to the team alert channel (`setup_monitoring.sh --email` / `--channel`); optional Slack | `tests/test_notify.py` | act run shows the issue title "Retraining triggered: PSI language_group 1.621 > 0.2; …" |
+| 5.1 Monitoring for model decay and data shift | Decay: `monitoring/decay.py` (new labelled movies, MAE against 1.10 × validation MAE). Recommender quality from delayed labels (swipes). Service health: Cloud Monitoring dashboard `1b736411-e25b-4ce3-a405-67627850a2c3`, 3 alert policies (5xx rate, p95 latency, uptime), uptime check `vibespace-api-health-sbM2_xbwjaY` (`deploy/setup_monitoring.sh`, `deploy/monitoring/*.json`) | `tests/test_decay.py`, `tests/test_monitoring_api.py` | [`retraining_evidence.md`](retraining_evidence.md) |
+| 5.2 Detecting data shift | `monitoring/monitor.py` + `monitoring/drift.py`: Evidently `DataDriftPreset` on 9 input features, PSI on 5 key features, predicted-DNA mean shift. Reference: the champion's training and validation rows (`scripts/build_reference.py`). Live features come from structured request logs (`app/logging_utils.py`, `monitoring/features.py`) | `tests/test_monitor.py` | skewed SIMULATION traffic → **drift**: PSI language_group 8.948, runtime 5.186, genre_mix 0.340 ([monitor run 47813810954](https://github.com/nikhilsk98/VibeSpace/actions/runs/47813810954)) |
+| 5.3 Thresholds for retraining | `configs/monitoring.yaml`: drifted share ≥ 0.30, PSI > 0.20, DNA mean shift > 0.10, decay MAE > 1.10 × validation, at least 200 requests | `tests/test_monitor.py` | exit codes 0 / 2 / 3 / 4 |
+| 5.4 Automated retraining pipeline | `.github/workflows/monitor.yml` (daily cron + manual): drift or decay → `gh workflow run model-train.yml` (train, validate, bias gate, promote only if better); recommender drift → `recsys-train.yml` (two-tower and ranker, quality + bias gates). A new champion triggers `deploy.yml` (canary, rollback); otherwise the existing model stays | actionlint; `act` run of `monitor.yml` | live loop: issue [#73](https://github.com/nikhilsk98/VibeSpace/issues/73) → model-train [run 47814420839](https://github.com/nikhilsk98/VibeSpace/actions/runs/47814420839) (gates passed, promoted) → canary [run 47816862450](https://github.com/nikhilsk98/VibeSpace/actions/runs/47816862450) → [#74](https://github.com/nikhilsk98/VibeSpace/issues/74); kept-champion case: [#72](https://github.com/nikhilsk98/VibeSpace/issues/72); earlier [#42](https://github.com/nikhilsk98/VibeSpace/issues/42) → [#46](https://github.com/nikhilsk98/VibeSpace/issues/46) → [#47](https://github.com/nikhilsk98/VibeSpace/issues/47); full chain in [`retraining_evidence.md`](retraining_evidence.md) |
+| 5.5 Notifications | GitHub issues "Retraining triggered", "Drift/decay detected", "Recsys training: …", "New model deployed", "Deployment rolled back" (`monitoring/notify.py`). Cloud Monitoring email to the team alert channel (`setup_monitoring.sh --email`) | `tests/test_notify.py` | [#74](https://github.com/nikhilsk98/VibeSpace/issues/74), [#73](https://github.com/nikhilsk98/VibeSpace/issues/73), [#72](https://github.com/nikhilsk98/VibeSpace/issues/72), [#71](https://github.com/nikhilsk98/VibeSpace/issues/71) |
 
 ## 6. Code submission
 
 | Item | Files |
 |---|---|
-| 1. Deployment scripts | `deploy/gcp_setup_deploy.sh`, `deploy/deploy.sh`, `deploy/smoke_test.sh`, `deploy/stage_context.sh`, `deploy/cloudbuild.yaml`, `deploy/helpers.py`, `scripts/pull_champion.py` |
-| 2. Connection to the repository | `.github/workflows/deploy.yml`, `.github/workflows/monitor.yml` (plus the existing `model-train.yml`) |
-| 3. Monitoring and triggering retraining | `monitoring/monitor.py`, `monitoring/drift.py`, `monitoring/decay.py`, `monitoring/features.py`, `monitoring/notify.py`, `monitoring/simulate_traffic.py`, `configs/monitoring.yaml`, `scripts/build_reference.py` |
-| 4. Environment configuration | `Dockerfile`, `.dockerignore`, `requirements.txt` (pinned), `requirements-dev.txt`, `requirements-monitor.txt`, `configs/serving.yaml`, `configs/mood_mapping_v1.yaml`, `pyproject.toml`, `pytest.ini`, `ruff.toml`; Cloud Run settings in `deploy/deploy.sh` |
-| 5. Logs and monitoring | `app/logging_utils.py` (one JSON line per request, Cloud Logging fields), `deploy/setup_monitoring.sh`, `deploy/monitoring_api.py`, `deploy/monitoring/` (dashboard, 3 alert policies, uptime check, email channel) |
+| 6.1 Deployment scripts | `deploy/gcp_setup_deploy.sh`, `deploy/deploy.sh`, `deploy/db_prepare.sh`, `deploy/canary.py`, `deploy/smoke_test.sh`, `deploy/stage_context.sh`, `deploy/cloudbuild.yaml`, `deploy/deploy_staging.sh`, `deploy/demo_mode.sh`, `scripts/pull_champion.py`, `scripts/pull_recsys.py` |
+| 6.2 Connection to the repository | `.github/workflows/deploy.yml`, `deploy-staging.yml`, `deployment-ci.yml`, `monitor.yml` (plus `model-train.yml`, `recsys-train.yml`) |
+| 6.3 Monitoring and triggering retraining | `monitoring/monitor.py`, `drift.py`, `decay.py`, `features.py`, `notify.py`, `simulate_traffic.py`; `configs/monitoring.yaml`; `scripts/build_reference.py` |
+| 6.4 Environment configuration | `Dockerfile`, `.dockerignore`, pinned `requirements*.txt`, `configs/` (`serving.yaml`, `api.yaml`, `v2.yaml`, `canary.yaml`, `monitoring.yaml`), `pyproject.toml`, `pytest.ini`, `ruff.toml`, `../infra/terraform/` |
+| 6.5 Logs and monitoring | `app/logging_utils.py` (one JSON line per request, Cloud Logging fields, simulation labels), `deploy/setup_monitoring.sh`, `deploy/monitoring_api.py`, `deploy/monitoring/` (dashboard, 3 alert policies, uptime check, email channel) |
 
 ## 7. Video
 
 | Requirement | Plan |
 |---|---|
-| Fresh environment | Google Cloud Shell from an empty home directory ([`video_script.md`](video_script.md)) |
-| Steps: setup, deployment scripts, verification | shot list 0:30 to 4:10 (clone, `gcp_setup_deploy.sh`, `deploy.sh`, web page, curl) |
-| Length 5 to 10 minutes | planned 7 to 8 minutes, the build sped up |
+| Fresh environment | Google Cloud Shell ([`video_script.md`](video_script.md)) |
+| Setup, deployment scripts, verification | shot list: clone → project → `deploy.sh --dry-run` + the canary in Actions → curl → live UI → Cloud Run and the dashboard → the retraining loop → notifications |
+| 5 to 10 minutes | planned 7 to 9 minutes |
 
 ## 8. Evaluation criteria
 
 | Criterion | Where it is met |
 |---|---|
-| 1. Correctness and completeness | one command per stage; smoke test before traffic; rollback test: a broken TEST revision kept 0% traffic and `deploy.sh` exited with 1 |
-| 2. Documentation and replication | [`../README.md`](../README.md) (architecture, replication, curl, CI/CD, monitoring, costs, troubleshooting, limitations); fresh-container test passed |
-| 3. Edge optimisation | not applicable (cloud deployment) |
-| 4. Automated CI/CD | `deploy.yml` triggers on new champions and on code pushes; tests gate the deploy |
-| 5. Logs and monitoring | structured request logs, dashboard, 3 alert policies, uptime check passing from 3 regions |
-| 6. Monitoring and retraining | drift demo ok vs drift on the live service; `monitor.yml` opens the issue and starts `model-train.yml`; decay check |
-| 7. Video demonstration | [`video_script.md`](video_script.md), recorded after the push ([`after_push.md`](after_push.md) step 6) |
+| 8.1 Correctness and completeness | One command per stage. Smoke test before any traffic, and a canary with automatic rollback. Production checks for v2.1: release checks 0 violations, Playwright 30 passed and 8 skipped, Locust 8,966 requests with 0 failures and p95 380 ms |
+| 8.2 Documentation and replication | [README](../README.md) (architecture, replication, curl, CI/CD, monitoring, costs, troubleshooting, limitations); [`fresh_environment_run.md`](fresh_environment_run.md) |
+| 8.3 Edge optimisation | not applicable: cloud deployment |
+| 8.4 Automated CI/CD | PR checks into `main`, staging deploy, and `deploy.yml` on push to `main` and on new champions; tests gate every deploy |
+| 8.5 Logs and monitoring | structured request logs, dashboard, 3 alert policies, uptime check, canary judged on Cloud Monitoring |
+| 8.6 Monitoring and retraining | live drift loop with gates (promote if better, otherwise keep the champion): [`retraining_evidence.md`](retraining_evidence.md) |
+| 8.7 Video demonstration | [`video_script.md`](video_script.md) |
 
-## Test summary
+## Test summary (v2.1)
 
 | Suite | Result |
 |---|---|
-| Deployment tests (`python -m pytest`) | 158 passed, coverage 98.4% (minimum 85%) |
-| ruff check / ruff format --check | clean |
-| shellcheck `deploy/*.sh` | clean |
-| actionlint, all workflows | clean |
-| act: `deploy.yml`, `monitor.yml` (retraining on and off) | all jobs succeeded |
-| Model-Pipeline tests / Data-Pipeline tests | passed (final regression) |
-
-## Fresh-environment test
-
-Run on 2026-12-02 in a clean `google/cloud-sdk:slim` container, following the README steps. Only
-read-only application-default credentials were mounted, and they were never printed.
-
-1. Install the prerequisites the README lists: `apt-get install git curl python3 python3-venv`
-   (Python 3.13.5).
-2. `git clone file://…`, a clone of the working copy, plus the deployment files.
-3. `gcp_setup_deploy.sh` found everything already in place and changed nothing.
-4. `deploy.sh`:
-   - pulled the champion `v20261123-005112-62822a4` (sha256 checked)
-   - installed DVC and pulled the 4 processed files
-   - built the image with Cloud Build `8e7a80e2…` (SUCCESS, 4m03s)
-   - deployed with no traffic: the tagged smoke test PASSED
-   - revision `vibespace-api-00006-dog` now serves 100% of the traffic
-5. `smoke_test.sh` against the live URL PASSED.
-
-Three problems found by this test were fixed before it passed:
-
-- The README now lists the prerequisites needed outside Cloud Shell.
-- `deploy.sh` now installs DVC without Airflow constraints on Python 3.13, where Airflow publishes none,
-  and pins `pathspec` instead.
-- The README troubleshooting now covers application-default credentials that carry a quota project.
+| Deployment (`python -m pytest`, integration on in CI) | 524 passed, 1 skipped; coverage 97% (minimum 85%) |
+| ruff, mypy, OpenAPI drift check | clean |
+| Frontend: Vitest, tsc, eslint, prettier | 157 passed; clean |
+| Playwright, phone + laptop (CI, local stack) | all passed |
+| Playwright against staging / production | 30 passed, 8 skipped (sign-in specs need the emulator) |
