@@ -35,7 +35,7 @@ test("the top card plays its trailer muted, inline and without YouTube cookies",
   expect(src).toContain("playsinline=1");
   expect(src).toContain("enablejsapi=1");
   await expect(
-    visible(page.getByRole("button", { name: /^Trailer playing.*, pause the .+ trailer$/ })),
+    visible(page.getByRole("button", { name: /^Trailer playing.*\. Pause the .+ trailer$/ })),
   ).toContainText("Trailer playing, muted");
   expect((await context.cookies()).filter((c) => /youtube|google/.test(c.domain))).toEqual([]);
   expect(errors).toEqual([]);
@@ -47,7 +47,7 @@ test("the poster stays when YouTube is blocked", async ({ page, context }) => {
   const trailer = page.getByTestId("card-trailer").first();
   await expect(trailer).toHaveAttribute("data-state", "failed", { timeout: 15_000 });
   await expect(topCard(page).locator("img").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /(pause the .+ trailer|^Play trailer for )/ })).toHaveCount(
+  await expect(page.getByRole("button", { name: /(Pause the .+ trailer$|^Play trailer for )/ })).toHaveCount(
     0,
   );
 });
@@ -64,12 +64,13 @@ test("all four swipe directions by drag, the keyboard, and undo", async ({ page,
   });
   await startGuest(page);
 
-  const shortlist = () => visible(page.getByRole("link", { name: /^Shortlist, \d+ movies$/ }));
+  const shortlist = () =>
+    visible(page.getByRole("link", { name: /^Shortlist, (no movies|1 movie|\d+ movies)$/ }));
   const first = await topTitle(page);
   await drag(page, "right");
   await expect.poll(() => topTitle(page)).not.toBe(first);
   const laptop = (page.viewportSize()?.width ?? 0) >= 900;
-  if (!laptop) await expect(shortlist()).toHaveAccessibleName("Shortlist, 1 movies");
+  if (!laptop) await expect(shortlist()).toHaveAccessibleName("Shortlist, 1 movie");
   else await expect(page.getByRole("region", { name: "You liked tonight" })).toContainText(first);
 
   const second = await topTitle(page);

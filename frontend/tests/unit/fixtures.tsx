@@ -270,7 +270,7 @@ function LocationProbe() {
 
 export function renderAt(
   ui: ReactElement | null,
-  path = "/",
+  path: string | { pathname: string; state?: unknown } = "/",
   routes?: ReactNode,
   api: ApiClient = fakeApi(),
 ) {

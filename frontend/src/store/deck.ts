@@ -1,9 +1,12 @@
 /**
- * The cards waiting in the deck (not persisted). Refilled from /api/recommendations whenever fewer than
- * `LOW_WATER` are left; after a like or super like everything behind the next card is re-ranked so the deck follows
- * the session. A response that arrives after a newer request (or after the mood changed) is dropped.
+ * The cards waiting in the deck. Refilled from /api/recommendations whenever fewer than `LOW_WATER` are left; after a
+ * like or super like everything behind the next card is re-ranked so the deck follows the session. A response that
+ * arrives after a newer request (or after the mood changed) is dropped. The queue is kept for the browser tab
+ * (sessionStorage) with its key and the API's meter, so a reload shows the same card on top; a different mood, feeling, seed, services or
+ * session starts a new deck as before.
  */
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 import type { Card } from "@/api/types";
 import { deckExcluded } from "@/lib/exclude";
 import { serverMeter, type MeterView } from "@/lib/meter";
@@ -25,20 +28,42 @@ export interface DeckState {
   meter: MeterView | null;
 }
 
-export const useDeck = create<DeckState>()(() => ({
-  key: "",
-  cards: [],
-  loading: false,
-  error: null,
-  exhausted: false,
-  generation: 0,
-  meter: null,
-}));
+export const useDeck = create<DeckState>()(
+  persist(
+    (): DeckState => ({
+      key: "",
+      cards: [],
+      loading: false,
+      error: null,
+      exhausted: false,
+      generation: 0,
+      meter: null,
+    }),
+    {
+      name: "vibespace-deck",
+      version: 1,
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (s) => ({ key: s.key, cards: s.cards, meter: s.meter }),
+      // never bring back a card that was already swiped or marked seen (e.g. in another tab)
+      merge: (saved, current) => {
+        const {
+          key = "",
+          cards = [],
+          meter = null,
+        } = (saved ?? {}) as Partial<Pick<DeckState, "key" | "cards" | "meter">>;
+        const gone = deckExcluded(useSession.getState());
+        return { ...current, key, meter, cards: cards.filter((c) => !gone.has(c.id)) };
+      },
+    },
+  ),
+);
 
 /** What the deck depends on: a change starts a new deck. */
 export function deckKey(): string {
   const s = useSession.getState();
-  return JSON.stringify([s.sessionId, s.moods, s.feeling, s.seedMovieId, useSettings.getState().services]);
+  // services sorted: the same services in another order (e.g. from the account) keep the deck
+  const services = [...useSettings.getState().services].sort((a, b) => a - b);
+  return JSON.stringify([s.sessionId, s.moods, s.feeling, s.seedMovieId, services]);
 }
 
 /** Load more cards (`rerank`: keep only the next `keep` cards and fetch fresh ones behind them). */

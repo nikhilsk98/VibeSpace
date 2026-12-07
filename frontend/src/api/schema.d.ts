@@ -1500,11 +1500,17 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @deprecated
+       * @description deprecated alias of `exclude` (older clients): merged into `exclude` on the server
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
       /**
        * Exclude
-       * @description ids from earlier evenings never to suggest again (seen, passed, liked, past matches)
+       * @description ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight
        */
       exclude?: number[];
     };
@@ -1733,11 +1739,17 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @deprecated
+       * @description deprecated alias of `exclude` (older clients): merged into `exclude` on the server
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
       /**
        * Exclude
-       * @description ids from earlier evenings never to suggest again (seen, passed, liked, past matches)
+       * @description ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight
        */
       exclude?: number[];
       /**
@@ -2028,11 +2040,17 @@ export interface components {
       passed?: number[];
       /** Seen */
       seen?: components["schemas"]["SeenAnswer"][];
+      /**
+       * Earlier
+       * @deprecated
+       * @description deprecated alias of `exclude` (older clients): merged into `exclude` on the server
+       */
+      earlier?: number[];
       /** Seed Movie Id */
       seed_movie_id?: number | null;
       /**
        * Exclude
-       * @description ids from earlier evenings never to suggest again (seen, passed, liked, past matches)
+       * @description ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight
        */
       exclude?: number[];
     };

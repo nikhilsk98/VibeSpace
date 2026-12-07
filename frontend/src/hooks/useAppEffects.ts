@@ -1,5 +1,6 @@
 /** App-wide effects: theme on <html>, sign-in state, guest -> signed-in sync, server settings. */
 import { useEffect } from "react";
+import { shownPercent } from "@/lib/percent";
 import { getApi, getAuth, initAuth } from "@/services";
 import { useAuth } from "@/store/auth";
 import { useSession } from "@/store/session";
@@ -11,7 +12,7 @@ export function useTheme(): void {
     document.documentElement.dataset.theme = theme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "light" ? "#F3F5FA" : "#03050C");
+      ?.setAttribute("content", theme === "light" ? "#F3F5FA" : "#070B16");
   }, [theme]);
 }
 
@@ -47,7 +48,7 @@ export async function syncAfterSignIn(uid: string): Promise<void> {
       ? {
           movie_id: session.match.result.movie.id,
           moods: session.match.moods,
-          match_percent: session.match.result.match_percent,
+          match_percent: shownPercent(session.match.result.movie.id, session.match.result.match_percent),
           ...(session.feeling ? { feeling: session.feeling } : {}),
         }
       : null;

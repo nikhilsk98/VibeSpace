@@ -6,7 +6,7 @@ types are generated from the OpenAPI document these models produce (``Deployment
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, field_validator, model_validator
 
@@ -49,6 +49,11 @@ class SeenAnswer(_Request):
     rating: SeenValue | None = None
 
 
+def _merge_earlier(exclude: list[int], earlier: list[int]) -> list[int]:
+    """`earlier` is the deprecated name of `exclude` (sent by older clients): both mean "never suggest again"."""
+    return _unique([*exclude, *earlier]) if earlier else exclude
+
+
 class SessionState(_Request):
     """Tonight's session as the browser keeps it (sent with every request; nothing is stored for guests)."""
 
@@ -61,11 +66,19 @@ class SessionState(_Request):
     superliked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
+    earlier: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="deprecated alias of `exclude` (older clients): merged into `exclude` on the server",
+        json_schema_extra={"deprecated": True},
+    )
     seed_movie_id: MovieId | None = None
     exclude: list[MovieId] = Field(
         default_factory=list,
         max_length=MAX_IDS,
-        description="ids from earlier evenings never to suggest again (seen, passed, liked, past matches)",
+        description=(
+            "ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight"
+        ),
     )
 
     @field_validator("moods")
@@ -75,7 +88,12 @@ class SessionState(_Request):
             raise ValueError("moods must not repeat")
         return value
 
-    @field_validator("services", "liked", "superliked", "passed")
+    @model_validator(mode="after")
+    def _earlier_into_exclude(self) -> Self:
+        self.exclude = _merge_earlier(self.exclude, self.earlier)
+        return self
+
+    @field_validator("services", "liked", "superliked", "passed", "earlier")
     @classmethod
     def _dedupe(cls, value: list[int]) -> list[int]:
         return _unique(value)
@@ -91,11 +109,19 @@ class OptionalSessionState(_Request):
     superliked: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     passed: list[MovieId] = Field(default_factory=list, max_length=MAX_IDS)
     seen: list[SeenAnswer] = Field(default_factory=list, max_length=MAX_IDS)
+    earlier: list[MovieId] = Field(
+        default_factory=list,
+        max_length=MAX_IDS,
+        description="deprecated alias of `exclude` (older clients): merged into `exclude` on the server",
+        json_schema_extra={"deprecated": True},
+    )
     seed_movie_id: MovieId | None = None
     exclude: list[MovieId] = Field(
         default_factory=list,
         max_length=MAX_IDS,
-        description="ids from earlier evenings never to suggest again (seen, passed, liked, past matches)",
+        description=(
+            "ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight"
+        ),
     )
 
     @field_validator("moods")
@@ -104,6 +130,11 @@ class OptionalSessionState(_Request):
         if len(set(value)) != len(value):
             raise ValueError("moods must not repeat")
         return value
+
+    @model_validator(mode="after")
+    def _earlier_into_exclude(self) -> Self:
+        self.exclude = _merge_earlier(self.exclude, self.earlier)
+        return self
 
 
 class RecommendationsRequest(SessionState):

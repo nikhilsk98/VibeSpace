@@ -216,6 +216,60 @@ def test_match_picks_a_liked_movie_and_super_likes_win(client: TestClient) -> No
     assert body["availability_text"].startswith(("On ", "Rent it on", "Not streaming"))
 
 
+def test_why_theme_word_comes_from_the_titles_it_names(
+    client: TestClient, svc: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The theme word in "like the X stories you liked" is one the named titles share, never one from another like."""
+    import dataclasses
+
+    from app.api import scoring
+
+    # movie 2 is "like" liked movie 4 (named next to the sentence); liked movie 6 is not, but shares a keyword
+    monkeypatch.setattr(scoring, "related_titles", lambda *a, **k: [(4, "Near Movie", "liked")])
+    keywords = {2: ("heist",), 4: ("robot",), 6: ("heist",)}
+    real_get = svc.details.get
+
+    def get(movie_id: int) -> Any:
+        facts = real_get(movie_id)
+        return dataclasses.replace(facts, keywords=keywords[movie_id]) if facts and movie_id in keywords else facts
+
+    monkeypatch.setattr(svc.details, "get", get)
+    why = client.post("/api/movies/2", json=session(liked=[4, 6])).json()["why"]
+    assert "heist" not in why["text"] and "a lot like Near Movie, which you liked tonight" in why["text"]
+    assert [t["title"] for t in why["related_titles"]] == ["Near Movie"]
+    keywords[4] = ("heist",)  # now the named title shares it: the sentence may use it
+    why = client.post("/api/movies/2", json=session(liked=[4, 6])).json()["why"]
+    assert "like the heist stories you liked tonight" in why["text"]
+
+
+def test_earlier_rounds_are_never_dealt_or_matched_again(client: TestClient) -> None:
+    """A new round tonight sends the first round's movies as ``earlier``: excluded everywhere, no effect on taste."""
+    first = [c["id"] for c in deck(client, count=6)["cards"]]
+    again = [c["id"] for c in deck(client, count=6, earlier=first)["cards"]]
+    assert again and not set(again) & set(first)
+    body = client.post("/api/match", json=session(earlier=first)).json()
+    assert body["movie"]["id"] not in first and not {c["id"] for c in body["runners_up"]} & set(first)
+    assert body["why"]["basis"] == "Based on your mood"  # earlier rounds are not this round's swipes
+
+
+def test_earlier_is_a_deprecated_alias_merged_into_exclude(client: TestClient) -> None:
+    """Old clients send ``earlier``, new ones ``exclude``: the server treats both as one "never suggest again" list."""
+    from app.api.schemas import OptionalSessionState, SessionState
+
+    st = SessionState.model_validate({"moods": ["cozy"], "exclude": [3, 5], "earlier": [5, 7, 7]})
+    assert st.exclude == [3, 5, 7]
+    assert SessionState.model_validate({"moods": ["cozy"], "earlier": [9]}).exclude == [9]
+    assert SessionState.model_validate({"moods": ["cozy"], "exclude": [2]}).exclude == [2]
+    assert OptionalSessionState.model_validate({"earlier": [4]}).exclude == [4]
+    first = [c["id"] for c in deck(client, count=6)["cards"]]
+    via_alias = deck(client, count=6, earlier=first[:3])["cards"]
+    via_exclude = deck(client, count=6, exclude=first[:3])["cards"]
+    assert [c["id"] for c in via_alias] == [c["id"] for c in via_exclude]
+    assert not {c["id"] for c in via_alias} & set(first[:3])
+    split = deck(client, count=6, earlier=first[:2], exclude=first[2:4])["cards"]
+    assert not {c["id"] for c in split} & set(first[:4])
+
+
 def test_match_never_reveals_a_movie_already_seen(client: TestClient) -> None:
     ids = [c["id"] for c in deck(client, count=10)["cards"]]
     seen = [{"id": i, "rating": "loved"} for i in ids[:5]]

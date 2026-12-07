@@ -6217,6 +6217,18 @@
             "maxItems": 1000,
             "title": "Seen"
           },
+          "earlier": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Earlier",
+            "description": "deprecated alias of `exclude` (older clients): merged into `exclude` on the server",
+            "deprecated": true
+          },
           "seed_movie_id": {
             "anyOf": [
               {
@@ -6239,7 +6251,7 @@
             "type": "array",
             "maxItems": 1000,
             "title": "Exclude",
-            "description": "ids from earlier evenings never to suggest again (seen, passed, liked, past matches)"
+            "description": "ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight"
           }
         },
         "additionalProperties": false,
@@ -6818,6 +6830,18 @@
             "maxItems": 1000,
             "title": "Seen"
           },
+          "earlier": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Earlier",
+            "description": "deprecated alias of `exclude` (older clients): merged into `exclude` on the server",
+            "deprecated": true
+          },
           "seed_movie_id": {
             "anyOf": [
               {
@@ -6840,7 +6864,7 @@
             "type": "array",
             "maxItems": 1000,
             "title": "Exclude",
-            "description": "ids from earlier evenings never to suggest again (seen, passed, liked, past matches)"
+            "description": "ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight"
           },
           "count": {
             "type": "integer",
@@ -7597,6 +7621,18 @@
             "maxItems": 1000,
             "title": "Seen"
           },
+          "earlier": {
+            "items": {
+              "type": "integer",
+              "maximum": 2147483647.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Earlier",
+            "description": "deprecated alias of `exclude` (older clients): merged into `exclude` on the server",
+            "deprecated": true
+          },
           "seed_movie_id": {
             "anyOf": [
               {
@@ -7619,7 +7655,7 @@
             "type": "array",
             "maxItems": 1000,
             "title": "Exclude",
-            "description": "ids from earlier evenings never to suggest again (seen, passed, liked, past matches)"
+            "description": "ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight"
           }
         },
         "additionalProperties": false,

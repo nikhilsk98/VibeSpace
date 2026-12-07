@@ -11,10 +11,11 @@ import { media } from "./setup";
 beforeEach(() => useSession.setState(freshSession()));
 
 describe("toggleMood", () => {
-  it("adds, removes and replaces the oldest after 3", () => {
+  it("adds, removes, and does not add a 4th (nothing is dropped)", () => {
     expect(toggleMood([], "hyped")).toEqual(["hyped"]);
     expect(toggleMood(["hyped", "cozy"], "hyped")).toEqual(["cozy"]);
-    expect(toggleMood(["hyped", "cozy", "scared"], "in_love")).toEqual(["cozy", "scared", "in_love"]);
+    expect(toggleMood(["hyped", "cozy", "scared"], "in_love")).toEqual(["hyped", "cozy", "scared"]);
+    expect(toggleMood(["hyped", "cozy", "scared"], "cozy")).toEqual(["hyped", "scared"]);
   });
 });
 
@@ -30,12 +31,26 @@ describe("Mood check", () => {
     expect(useSession.getState().moods).toEqual(["hyped"]);
   });
 
-  it("keeps at most 3 moods", () => {
+  it("keeps at most 3 moods: a 4th is not added, and the hint says to remove one first", () => {
     renderAt(<Mood />, "/mood");
-    for (const name of ["Hyped", "Cozy", "Scared", "In love"])
-      fireEvent.click(screen.getByRole("button", { name }));
+    const hint = document.getElementById("mood-hint") as HTMLElement;
+    expect(hint).toHaveAttribute("role", "status");
+    expect(hint).toHaveTextContent("Pick up to 3.");
+    for (const name of ["Hyped", "Cozy", "Scared"]) fireEvent.click(screen.getByRole("button", { name }));
+    expect(hint).toHaveTextContent("3 of 3 picked. Tap one to remove it.");
+    const inLove = screen.getByRole("button", { name: "In love" });
+    expect(inLove).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Hyped" })).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(inLove);
+    expect(useSession.getState().moods).toEqual(["hyped", "cozy", "scared"]);
+    expect(inLove).toHaveAttribute("aria-pressed", "false");
+    expect(hint).toHaveTextContent("You can pick up to 3. Tap one of your moods to remove it first.");
+    // remove one, then the 4th can go in
+    fireEvent.click(screen.getByRole("button", { name: "Hyped" }));
+    expect(hint).toHaveTextContent("Pick up to 3.");
+    expect(inLove).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(inLove);
     expect(useSession.getState().moods).toEqual(["cozy", "scared", "in_love"]);
-    expect(screen.getByRole("button", { name: "Hyped" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("opens the optional feeling row, single select, and clears it when closed", () => {

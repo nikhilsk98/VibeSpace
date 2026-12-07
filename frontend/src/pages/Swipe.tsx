@@ -120,7 +120,6 @@ export default function Swipe() {
       onUndo={onUndo}
       canUndo={swipes.length > 0}
       media={(c) => <CardTrailer card={c} />}
-      height={laptop ? 600 : undefined}
       empty={<DeckEmpty />}
     />
   );
@@ -243,11 +242,15 @@ export default function Swipe() {
     <Frame>
       <div className="page" style={{ padding: "18px 22px 0", gap: 10 }}>
         <div className="bar">
-          <Wordmark />
+          <Wordmark mark />
           <span style={{ marginLeft: "auto", marginRight: 8 }}>
             <MeterButton percent={percent} onClick={() => setMeterOpen(true)} />
           </span>
-          <Link to="/matches" className="ib" aria-label={`Shortlist, ${shortlist} movies`}>
+          <Link
+            to="/matches"
+            className="ib"
+            aria-label={`Shortlist, ${shortlist === 0 ? "no movies" : shortlist === 1 ? "1 movie" : `${shortlist} movies`}`}
+          >
             <Icon name="bookmark" />
             {shortlist ? <span className="badge">{shortlist}</span> : null}
           </Link>

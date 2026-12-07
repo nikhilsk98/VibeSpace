@@ -1,4 +1,5 @@
-/** "Your match is N% ready": reveal now or keep swiping. */
+/** "Your match is N% ready" (the match meter: 4 per like, 8 per super like; the match shows at 75%): reveal now or
+ *  keep swiping. */
 import { Sheet } from "@/components/Sheet";
 
 export function MeterBar({ percent }: { percent: number }) {
