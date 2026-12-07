@@ -1,0 +1,66 @@
+{
+  "two_tower_order|start": {
+    "genre_fit": 0.64107,
+    "diversity": 0.82715,
+    "playable_trailers": 1.0,
+    "major_services": 0.71429,
+    "complexity_kw": 0.15071,
+    "dna_distance": 0.23526
+  },
+  "two_tower_order|after_swipes": {
+    "genre_fit": 0.77143,
+    "diversity": 0.7915,
+    "playable_trailers": 1.0,
+    "major_services": 0.64107,
+    "complexity_kw": 0.14366,
+    "dna_distance": 0.23855
+  },
+  "champion|start": {
+    "genre_fit": 0.73482,
+    "diversity": 0.82081,
+    "playable_trailers": 1.0,
+    "major_services": 0.65179,
+    "complexity_kw": 0.16161,
+    "dna_distance": 0.19471
+  },
+  "champion|after_swipes": {
+    "genre_fit": 0.92946,
+    "diversity": 0.79488,
+    "playable_trailers": 0.99286,
+    "major_services": 0.68482,
+    "complexity_kw": 0.2221,
+    "dna_distance": 0.19639
+  },
+  "v2_retrained|start": {
+    "genre_fit": 0.78214,
+    "diversity": 0.8277,
+    "playable_trailers": 0.99732,
+    "major_services": 0.63214,
+    "complexity_kw": 0.14476,
+    "dna_distance": 0.18464
+  },
+  "v2_retrained|after_swipes": {
+    "genre_fit": 0.90625,
+    "diversity": 0.79998,
+    "playable_trailers": 0.99732,
+    "major_services": 0.69286,
+    "complexity_kw": 0.24199,
+    "dna_distance": 0.20194
+  },
+  "app_full|start": {
+    "genre_fit": 0.77411,
+    "diversity": 0.8338,
+    "playable_trailers": 0.99375,
+    "major_services": 0.68125,
+    "complexity_kw": 0.18665,
+    "dna_distance": 0.17267
+  },
+  "app_full|after_swipes": {
+    "genre_fit": 0.95179,
+    "diversity": 0.79734,
+    "playable_trailers": 0.99821,
+    "major_services": 0.66429,
+    "complexity_kw": 0.20554,
+    "dna_distance": 0.18186
+  }
+}

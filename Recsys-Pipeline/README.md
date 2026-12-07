@@ -103,6 +103,9 @@ Data-Pipeline/.venv/bin/dvc pull Recsys-Pipeline/dvc.yaml:prepare_data     # pre
 Data-Pipeline/.venv/bin/dvc pull Data-Pipeline/data/raw/movielens \
   Data-Pipeline/data/processed/movies_clean.parquet Data-Pipeline/data/processed/movie_dna_labels.parquet \
   Data-Pipeline/data/processed/plot_embeddings.npy Data-Pipeline/data/processed/plot_embeddings_index.parquet
+# v2.1 ranker inputs (contract D1 signals, trailers, providers; the mood file is Deployment/configs/mood_mapping_ui.yaml)
+Data-Pipeline/.venv/bin/dvc pull Data-Pipeline/data/processed/catalog_full/movie_signals.parquet \
+  Data-Pipeline/data/processed/catalog_full/movie_details.parquet
 ```
 
 The serving module alone (for the backend) installs with `pip install -r requirements-serving.txt` and
@@ -185,9 +188,16 @@ top = ids[order][:20]  # then MMR (λ = 0.7) in the orchestrator
 
 * Candidates from another source (e.g. pgvector DNA-KNN) get their two-tower score with
   `enc.score(u, ids)`, or pass `encoder=enc` to `build_ranker_features`.
-* `FEATURE_COLUMNS` (25, fixed order): `two_tower_score, two_tower_rank, dna_dist_profile, dna_dist_target,
+* `FEATURE_COLUMNS` (30, fixed order): `two_tower_score, two_tower_rank, dna_dist_profile, dna_dist_target,
   dna_absdiff_<12 dimensions>, plot_sim_profile, genre_overlap, language_match, year_gap, log_popularity,
-  vote_average, movie_age, user_history_len, has_dna_labels`.
+  vote_average, movie_age, user_history_len, has_dna_labels` (= `LEGACY_FEATURE_COLUMNS`, the 25 columns of
+  pre-v2.1 rankers, which still load and score), then the v2.1 columns `dna_dist_session, complexity_kw_score,
+  mindbend_flag, has_playable_trailer, provider_tier` (contract D3). `build_ranker_features` always returns all 30;
+  `Ranker.score` uses the columns its model was trained on.
+* The catalog may be the backend's snapshot (`movie_id`, DNA under the bare dimension names, `popularity`,
+  `dna_source`, `trailer_key`, D1 `complexity_kw_score` / `mindbend_flag`): `RankerCatalog.from_frame(frame,
+  plot_source=RankerCatalog.load(ranker_bundle))` takes the plot embeddings from the ranker bundle. Missing
+  signal columns get safe defaults (NaN, or False for `mindbend_flag`).
 * Bundles: Artifact Registry `vibespace-models` packages `two-tower` and `ranker`; champion pointers
   `gs://vibespace-model-registry-nsk/recsys/two_tower/champion.json` and `recsys/ranker/champion.json`;
   movie vectors `recsys/two_tower/<version>/movie_vectors.npy` (float32 n × 64) + `movie_ids.parquet`.
@@ -228,6 +238,10 @@ mitigation trade-off, adopted only when a gate fails and accuracy drops ≤ 2%.
 
 **Tuning ([`docs/tuning.md`](docs/tuning.md)).** Optuna TPE (seed 42). CI never tunes; it trains with
 `configs/tuned_params.yaml`.
+
+**Two-tower v2.1 experiments ([`docs/two_tower_v21.md`](docs/two_tower_v21.md), [`reports/v21/results.md`](reports/v21/results.md)).** Optional `two_tower` settings, all off by default: `extra_train_users` (training-period-only users outside the evaluated sample, so the split is unchanged), `hard_negatives` (mined from the model's ranks 10–200), `recency_half_life` (recency-weighted history means, stored in `encoder.json` and applied by serving), `group_reweight` and `extra_train_focus`. `python -m vibespace_recsys.experiments_v21 tune` ran a 40-trial search. The best model reaches validation Recall@100 0.508 against the champion's 0.459, but it fails the bias gate, so it was not adopted and CI keeps the champion recipe.
+
+**Ranker v2.1 ([`docs/ranker_v21.md`](docs/ranker_v21.md), [`reports/v21/ranker/results.md`](reports/v21/ranker/results.md)).** Optional `ranker.training_queries: app` trains on app-like mood sessions (UI mood target and weights, optional feeling, session vector, the last 5–20 likes; `app_sessions.py`). `ranker.feature_set: full` adds `dna_dist_session`, the D1 `complexity_kw_score` / `mindbend_flag`, `has_playable_trailer` and `provider_tier`; `serving.build_ranker_features` computes them from catalog columns with safe defaults, and pre-v2.1 rankers keep working (D3). On app sessions the candidate's NDCG@10 ratio to the two-tower order is 1.13, against the champion's 0.99. It fails the light/heavy-history bias gate (0.64 < 0.8; the champion gets 0.50), so it was not adopted and CI keeps `legacy` / `history`. `mood_eval.py` simulates app sessions per UI mood; `ci-run` adds this non-blocking report before promotion.
 
 ## 6. Registry, champions and rollback
 
@@ -343,9 +357,14 @@ Git-ignored: `.venv/`, `artifacts/`, `mlflow/`, `ci-out/`, `data/*.parquet`.
   monitoring (see `docs/bias.md`).
 * Heavy users and users with many non-English likes are served worse (ratios 0.81–0.82 for the two-tower,
   close to the 0.8 gate).
+* The more accurate v2.1 two-tower (more users, hard negatives, recency) improves every user group but
+  widens these ratios to 0.72–0.75, so the bias gate blocks it (see `docs/two_tower_v21.md`).
 * The two-tower tuning used 6-epoch trials, which did not beat the defaults after full training; the
   defaults are kept.
 * Ranker metrics count only queries with at least one relevant candidate (83–85% of queries).
+* The v2 ranker is trained on whole-history queries but serves short mood sessions; on app-like queries it
+  re-ranks no better than the two-tower order (ratio 0.99). The app-session ranker fixes this but waits for the
+  bias-gate decision (`docs/ranker_v21.md`). `movie_age` is still measured from the last rating year in training.
 * `two-tower` and `ranker` Artifact Registry versions are removed after a day by the repository cleanup
   policy (it keeps only `movie-dna*`); the bucket copies under `recsys/` are what `pull` and `rollback` rely
   on. A Keep rule for the recsys packages needs the platform owner.

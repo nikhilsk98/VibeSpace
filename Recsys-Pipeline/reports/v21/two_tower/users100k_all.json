@@ -1,0 +1,147 @@
+{
+  "name": "users100k_all",
+  "overrides": {
+    "extra_train_users": 70000,
+    "hard_negatives": 8,
+    "recency_half_life": 20,
+    "hidden_sizes": [
+      1024,
+      512
+    ]
+  },
+  "metrics": {
+    "val_recall_at_10": 0.13638660778510672,
+    "val_recall_at_50": 0.36004123160195883,
+    "val_recall_at_100": 0.4950008031810191,
+    "val_ndcg_at_10": 0.12675761447676262,
+    "val_coverage_at_100": 0.6120298551148836,
+    "val_coverage_at_10": 0.2899165812966486,
+    "val_mean_popularity_pct_top10": 0.9602349210879375,
+    "val_n_queries": 29414.0,
+    "test_recall_at_10": 0.11429342572502041,
+    "test_recall_at_50": 0.31915447005291214,
+    "test_recall_at_100": 0.44953375891356245,
+    "test_ndcg_at_10": 0.10948531311165878,
+    "test_coverage_at_100": 0.6375676862285965,
+    "test_coverage_at_10": 0.3014049465827601,
+    "test_mean_popularity_pct_top10": 0.9570902222222222,
+    "test_n_queries": 29442.0
+  },
+  "gates": {
+    "recall_at_100": 0.4950008031810191,
+    "popularity_recall_at_100": 0.23733057453697654,
+    "dna_similarity_recall_at_100": 0.02202219529699905,
+    "ratio_vs_popularity": 2.0857017859866893,
+    "vs_popularity_passed": true,
+    "vs_dna_passed": true,
+    "passed": true
+  },
+  "bias_gate": {
+    "passed": false,
+    "fairness": {
+      "groups": {
+        "history_group": {
+          "column": "history_group",
+          "groups": {
+            "heavy": {
+              "n": 9829.0,
+              "mean": 0.1144581783200158
+            },
+            "light": {
+              "n": 9849.0,
+              "mean": 0.15392427645133788
+            },
+            "medium": {
+              "n": 9736.0,
+              "mean": 0.11169256766052114
+            }
+          },
+          "compared": [
+            "light",
+            "heavy"
+          ],
+          "ratio": 0.7436005609953344,
+          "gated": true,
+          "passed": false
+        },
+        "language_group": {
+          "column": "language_group",
+          "groups": {
+            "english": {
+              "n": 27623.0,
+              "mean": 0.12865537535646293
+            },
+            "international": {
+              "n": 1791.0,
+              "mean": 0.097488017168018
+            }
+          },
+          "compared": [
+            "english",
+            "international"
+          ],
+          "ratio": 0.7577453868360328,
+          "gated": true,
+          "passed": false
+        }
+      },
+      "passed": false,
+      "min_ratio": 0.8
+    }
+  },
+  "exposure": {
+    "long_tail_catalog_share": 0.7999414605590517,
+    "long_tail_top10_share": 0.025593333333333333,
+    "non_english_catalog_share": 0.17130103907507682,
+    "non_english_top10_share": 0.05683333333333333,
+    "distinct_movies_top10": 3962,
+    "long_tail_exposure_ratio": 0.03199400780582998,
+    "non_english_exposure_ratio": 0.3317745977502492
+  },
+  "gates_passed": false,
+  "training": {
+    "examples": 1193697,
+    "best_epoch": 10,
+    "epochs_run": 14,
+    "stopped_by": "early_stopping",
+    "seconds": 270.7,
+    "device": "cuda",
+    "early_stopping_users": 5000,
+    "extra_train_users": 70000,
+    "hard_negatives": 8,
+    "recency_half_life": 20,
+    "group_reweight": 0,
+    "final_temperature": 0.04421723261475563
+  },
+  "onnx_parity_max_abs_diff": 2.980232238769531e-07,
+  "serving_parity_max_abs_diff": 2.384185791015625e-07,
+  "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+  "params": {
+    "history_len": 50,
+    "min_history": 5,
+    "examples_per_user": 12,
+    "embedding_dim": 64,
+    "hidden_sizes": [
+      1024,
+      512
+    ],
+    "dropout": 0.1,
+    "temperature_init": 0.07,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "batch_size": 1024,
+    "logq_correction": true,
+    "max_epochs": 40,
+    "patience": 4,
+    "eval_users": 5000,
+    "time_cap_minutes": 60,
+    "extra_train_users": 70000,
+    "hard_negatives": 8,
+    "hard_negative_ranks": [
+      10,
+      200
+    ],
+    "hard_negative_start_epoch": 2,
+    "recency_half_life": 20
+  }
+}

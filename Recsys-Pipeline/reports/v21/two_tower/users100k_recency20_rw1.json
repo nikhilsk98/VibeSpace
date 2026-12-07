@@ -1,0 +1,144 @@
+{
+  "name": "users100k_recency20_rw1",
+  "overrides": {
+    "extra_train_users": 70000,
+    "recency_half_life": 20,
+    "group_reweight": 1.0
+  },
+  "metrics": {
+    "val_recall_at_10": 0.11245034655768081,
+    "val_recall_at_50": 0.3190436023879068,
+    "val_recall_at_100": 0.4515312460600596,
+    "val_ndcg_at_10": 0.10506633083270098,
+    "val_coverage_at_100": 0.48792624030440507,
+    "val_coverage_at_10": 0.21132738182350358,
+    "val_mean_popularity_pct_top10": 0.9705461273326015,
+    "val_n_queries": 29414.0,
+    "test_recall_at_10": 0.09678017202506017,
+    "test_recall_at_50": 0.28770173513116515,
+    "test_recall_at_100": 0.41340684129221206,
+    "test_ndcg_at_10": 0.09439176721461495,
+    "test_coverage_at_100": 0.5066588614078735,
+    "test_coverage_at_10": 0.2209132152787941,
+    "test_mean_popularity_pct_top10": 0.9681215770215879,
+    "test_n_queries": 29442.0
+  },
+  "gates": {
+    "recall_at_100": 0.4515312460600596,
+    "popularity_recall_at_100": 0.23733057453697654,
+    "dna_similarity_recall_at_100": 0.02202219529699905,
+    "ratio_vs_popularity": 1.9025414106083085,
+    "vs_popularity_passed": true,
+    "vs_dna_passed": true,
+    "passed": true
+  },
+  "bias_gate": {
+    "passed": true,
+    "fairness": {
+      "groups": {
+        "history_group": {
+          "column": "history_group",
+          "groups": {
+            "heavy": {
+              "n": 9829.0,
+              "mean": 0.10389651165882036
+            },
+            "light": {
+              "n": 9849.0,
+              "mean": 0.12104981410467035
+            },
+            "medium": {
+              "n": 9736.0,
+              "mean": 0.09007833020764408
+            }
+          },
+          "compared": [
+            "light",
+            "heavy"
+          ],
+          "ratio": 0.8582955077401628,
+          "gated": true,
+          "passed": true
+        },
+        "language_group": {
+          "column": "language_group",
+          "groups": {
+            "english": {
+              "n": 27623.0,
+              "mean": 0.1059101754025529
+            },
+            "international": {
+              "n": 1791.0,
+              "mean": 0.09205152427043403
+            }
+          },
+          "compared": [
+            "english",
+            "international"
+          ],
+          "ratio": 0.8691471232160303,
+          "gated": true,
+          "passed": true
+        }
+      },
+      "passed": true,
+      "min_ratio": 0.8
+    }
+  },
+  "exposure": {
+    "long_tail_catalog_share": 0.7999414605590517,
+    "long_tail_top10_share": 0.012866666666666667,
+    "non_english_catalog_share": 0.17130103907507682,
+    "non_english_top10_share": 0.09388666666666666,
+    "distinct_movies_top10": 2888,
+    "long_tail_exposure_ratio": 0.016084510306134895,
+    "non_english_exposure_ratio": 0.5480799601309981
+  },
+  "gates_passed": true,
+  "training": {
+    "examples": 1193697,
+    "best_epoch": 9,
+    "epochs_run": 13,
+    "stopped_by": "early_stopping",
+    "seconds": 81.9,
+    "device": "cuda",
+    "early_stopping_users": 5000,
+    "extra_train_users": 70000,
+    "hard_negatives": 0,
+    "recency_half_life": 20,
+    "group_reweight": 1.0,
+    "final_temperature": 0.059175461530685425
+  },
+  "onnx_parity_max_abs_diff": 1.7881393432617188e-07,
+  "serving_parity_max_abs_diff": 2.384185791015625e-07,
+  "split_hash": "b2c72a1124a2b4da3b9694e0239a636a81df4b9d0a359b0b1be73e3629881970",
+  "params": {
+    "history_len": 50,
+    "min_history": 5,
+    "examples_per_user": 12,
+    "embedding_dim": 64,
+    "hidden_sizes": [
+      512,
+      256
+    ],
+    "dropout": 0.1,
+    "temperature_init": 0.07,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "batch_size": 1024,
+    "logq_correction": true,
+    "max_epochs": 40,
+    "patience": 4,
+    "eval_users": 5000,
+    "time_cap_minutes": 60,
+    "extra_train_users": 70000,
+    "hard_negatives": 0,
+    "hard_negative_ranks": [
+      10,
+      200
+    ],
+    "hard_negative_start_epoch": 2,
+    "recency_half_life": 20,
+    "group_reweight": 1.0
+  }
+}

@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from vibespace_recsys.serving import DNA_COLUMNS, N_DIMS
+from vibespace_recsys.serving import DNA_COLUMNS, N_DIMS, recency_weights
 
 PAD = -1
 
@@ -279,25 +279,30 @@ def training_examples(
     )
 
 
-def _masked_mean(inputs: np.ndarray, index: np.ndarray) -> np.ndarray:
-    mask = index >= 0
-    gathered = inputs[np.where(mask, index, 0)] * mask[..., None]
+def _masked_mean(inputs: np.ndarray, index: np.ndarray, weights: np.ndarray | None = None) -> np.ndarray:
+    mask = (index >= 0).astype(np.float32)
+    if weights is not None:
+        mask = mask * weights[None, :]
+    gathered = inputs[np.where(index >= 0, index, 0)] * mask[..., None]
     count = mask.sum(axis=1, keepdims=True)
     return np.divide(
         gathered.sum(axis=1), count, out=np.zeros((len(index), inputs.shape[1]), np.float32), where=count > 0
     )
 
 
-def user_inputs(movie_inputs: np.ndarray, queries: QuerySet, batch: int = 4096) -> np.ndarray:
+def user_inputs(
+    movie_inputs: np.ndarray, queries: QuerySet, batch: int = 4096, recency_half_life: float | None = None
+) -> np.ndarray:
     """User-tower inputs for every query (numpy; same formula as serving and the torch model)."""
+    weights = recency_weights(queries.pos.shape[1], recency_half_life) if recency_half_life else None
     out = []
     for start in range(0, len(queries), batch):
         sl = slice(start, start + batch)
         out.append(
             np.hstack(
                 [
-                    _masked_mean(movie_inputs, queries.pos[sl]),
-                    _masked_mean(movie_inputs, queries.neg[sl]),
+                    _masked_mean(movie_inputs, queries.pos[sl], weights),
+                    _masked_mean(movie_inputs, queries.neg[sl], weights),
                     queries.profile[sl].astype(np.float32),
                 ]
             ).astype(np.float32)

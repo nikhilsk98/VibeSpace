@@ -30,6 +30,22 @@ PATH_KEYS = ("data_pipeline_dir", "data_dir", "artifacts_dir", "reports_dir", "m
 _ENV_PREFIX = "VIBESPACE_RECSYS_"
 
 
+#: Optional inputs of the v2.1 ranker features and the mood-session evaluator, with their default locations
+#: (``{root}`` = Recsys-Pipeline, ``{dp}`` = data_pipeline_dir, ``{full}`` = catalog_full_dir). ``null`` in
+#: the YAML disables an input; a missing file falls back as documented in ``signals.py`` /
+#: ``app_sessions.py``.
+OPTIONAL_PATHS: dict[str, str] = {
+    "movie_signals_file": "{full}/movie_signals.parquet",  # contract D1
+    "movie_details_file": "{full}/movie_details.parquet",  # trailers, providers (keywords capped at 20)
+    "movies_catalog_file": "{full}/movies_catalog.parquet",  # C1: full TMDB keyword lists (D1 fallback)
+    "complexity_keywords_file": "{dp}/configs/complexity_keywords.yaml",  # D1 keyword list (fallback scoring)
+    "provider_tiers_file": "{dp}/configs/provider_tiers.yaml",  # D1 provider tiers
+    "providers_file": "{root}/../Deployment/configs/providers_us.yaml",  # the app's provider canonicaliser
+    "providers_module": "{root}/../Deployment/app/api/providers.py",
+    "mood_mapping_file": "{root}/../Deployment/configs/mood_mapping_ui.yaml",  # the app's moods and feelings
+}
+
+
 @dataclass
 class Paths:
     """Absolute locations used by a run."""
@@ -44,6 +60,7 @@ class Paths:
     artifacts_dir: Path
     reports_dir: Path
     mlflow_dir: Path
+    optional: dict[str, Path | None] = field(default_factory=dict)
 
     @property
     def dvc_lock(self) -> Path:
@@ -183,7 +200,11 @@ def load_config(path: str | os.PathLike[str]) -> RecsysConfig:
         processed_dir=_resolve(root, raw_paths["processed_dir"]),
         catalog_full_dir=_resolve(root, raw_paths["catalog_full_dir"]),
         catalog_dna_file=_resolve(root, dna_file) if dna_file else None,
-        **resolved,
+        data_pipeline_dir=resolved["data_pipeline_dir"],
+        data_dir=resolved["data_dir"],
+        artifacts_dir=resolved["artifacts_dir"],
+        reports_dir=resolved["reports_dir"],
+        mlflow_dir=resolved["mlflow_dir"],
     )
     if os.environ.get(f"{_ENV_PREFIX}DATA_PIPELINE_DIR"):
         # keep ratings and processed inputs inside an overridden Data-Pipeline folder
@@ -191,6 +212,13 @@ def load_config(path: str | os.PathLike[str]) -> RecsysConfig:
         paths.ratings_file = dp / "data/raw/movielens/ml-25m/ratings.csv"
         paths.processed_dir = dp / "data/processed"
         paths.catalog_full_dir = dp / "data/processed/catalog_full"
+    for key, default in OPTIONAL_PATHS.items():
+        value = raw_paths.get(key, default)
+        if value is None:
+            paths.optional[key] = None
+            continue
+        text = str(value).format(root=root, dp=paths.data_pipeline_dir, full=paths.catalog_full_dir)
+        paths.optional[key] = _resolve(root, text)
     try:
         cfg = RecsysConfig(
             path=path,
