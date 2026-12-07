@@ -145,6 +145,16 @@ jobs:
         if: ${{ !env.ACT }}
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Check every champion is pullable (registry, protected copy, bucket backup)
+        if: ${{ !env.ACT }}
+        run: |
+          set -euo pipefail
+          gcloud config set project vibespace-mlops
+          # fail early with a clear message when a champion pointer names a version no store holds
+          python3 scripts/pull_champion.py --dest "${RUNNER_TEMP}/champion-check/model"
+          python3 scripts/pull_recsys.py --check
+          rm -rf "${RUNNER_TEMP}/champion-check"
+
       - name: Deploy (deploy.sh)
         id: deploy
         if: ${{ !env.ACT }}

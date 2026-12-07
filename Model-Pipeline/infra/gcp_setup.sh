@@ -19,6 +19,7 @@ REGION="${REGION:-us-east1}"
 MODELS_REPO="${MODELS_REPO:-vibespace-models}"
 MODELS_PACKAGE="${MODELS_PACKAGE:-movie-dna}"
 CHAMPIONS_PACKAGE="${CHAMPIONS_PACKAGE:-movie-dna-champions}"
+RECSYS_PACKAGES="${RECSYS_PACKAGES:-two-tower ranker}"  # Recsys-Pipeline packages in the same repository
 IMAGES_REPO="${IMAGES_REPO:-vibespace-images}"
 REGISTRY_BUCKET="${REGISTRY_BUCKET:-vibespace-model-registry-nsk}"
 DVC_BUCKET="${DVC_BUCKET:-vibespace-dvc-nsk}"
@@ -65,13 +66,24 @@ cleanup_policy() {  # file keep_count  -> keep the newest N versions of every pa
 EOF
 }
 
-models_policy() {  # file -> Keep rules win over Delete rules, so the champion package is never deleted
+json_list() {  # words -> "a", "b", ...
+  local out="" word
+  for word in "$@"; do out+="${out:+, }\"${word}\""; done
+  printf '%s' "${out}"
+}
+
+models_policy() {  # file -> Keep rules win over Delete rules, so champion packages are never deleted
+  local champions=("${CHAMPIONS_PACKAGE}") regular=("${MODELS_PACKAGE}") package
+  for package in ${RECSYS_PACKAGES}; do
+    champions+=("${package}-champions")
+    regular+=("${package}")
+  done
   cat >"$1" <<EOF
 [
   {"name": "keep-champions", "action": {"type": "Keep"},
-   "condition": {"packageNamePrefixes": ["${CHAMPIONS_PACKAGE}"]}},
+   "condition": {"packageNamePrefixes": [$(json_list "${champions[@]}")]}},
   {"name": "keep-latest-10", "action": {"type": "Keep"},
-   "mostRecentVersions": {"packageNamePrefixes": ["${MODELS_PACKAGE}"], "keepCount": 10}},
+   "mostRecentVersions": {"packageNamePrefixes": [$(json_list "${regular[@]}")], "keepCount": 10}},
   {"name": "delete-older", "action": {"type": "Delete"}, "condition": {"tagState": "any", "olderThan": "1d"}}
 ]
 EOF
@@ -81,7 +93,7 @@ create_repo "${MODELS_REPO}" generic "VibeSpace Movie DNA model bundles"
 create_repo "${IMAGES_REPO}" docker "VibeSpace trainer images"
 models_policy "${WORKDIR}/models-policy.json"
 cleanup_policy "${WORKDIR}/images-policy.json" 3
-log "Setting cleanup policies (models: keep 10 versions + every champion forever, images: keep 3)"
+log "Setting cleanup policies (models: keep 10 versions per package + every *-champions version forever, images: keep 3)"
 gcloud artifacts repositories set-cleanup-policies "${MODELS_REPO}" --location "${REGION}" \
   --project "${PROJECT_ID}" --policy "${WORKDIR}/models-policy.json" --no-dry-run >/dev/null
 gcloud artifacts repositories set-cleanup-policies "${IMAGES_REPO}" --location "${REGION}" \

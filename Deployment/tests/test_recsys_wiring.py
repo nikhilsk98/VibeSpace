@@ -90,6 +90,66 @@ def test_pull_all_components(registry: Path, tmp_path: Path, capsys: pytest.Capt
     assert wiring.versions == {"catalog_dna": "v9", "two_tower": "tt-1", "ranker": "rk-1"}
 
 
+def _move_bundle(registry: Path, package: str, version: str, key: str) -> None:
+    """Move a bundle out of the registry package into the bucket (``bucket/<key>/<version>/``)."""
+    source = registry / "protected" / package / version
+    target = registry / "bucket" / key / version
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source.rename(target)
+
+
+@pytest.mark.parametrize(
+    ("key", "source"),
+    [
+        ("recsys/two_tower/bundles/two-tower-champions", "bucket-protected"),
+        ("recsys/two_tower/bundles/two-tower", "bucket"),
+    ],
+)
+def test_champion_missing_from_the_registry_falls_back_to_the_bucket(
+    registry: Path, tmp_path: Path, key: str, source: str
+) -> None:
+    _move_bundle(registry, "two-tower", "tt-1", key)
+    assets = tmp_path / "assets"
+    assert pull_recsys.main(["--assets", str(assets), "--local-registry", str(registry)]) == 0
+    comps = read_manifest(assets / "recsys_manifest.json")["components"]
+    assert comps["two_tower"]["status"] == "ok" and comps["two_tower"]["from"] == source
+    assert comps["ranker"]["from"] == "registry"
+    assert (assets / "recsys/two_tower/user_tower.onnx").is_file()
+
+
+def test_protected_registry_package_is_the_second_source(registry: Path, tmp_path: Path) -> None:
+    (registry / "protected" / "ranker").rename(registry / "protected" / "ranker-champions")
+    assets = tmp_path / "assets"
+    assert pull_recsys.main(["--assets", str(assets), "--local-registry", str(registry)]) == 0
+    assert read_manifest(assets / "recsys_manifest.json")["components"]["ranker"]["from"] == "registry-protected"
+
+
+def test_champion_in_no_source_fails_and_names_every_source(
+    registry: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _move_bundle(registry, "ranker", "rk-1", "elsewhere")
+    assert pull_recsys.main(["--assets", str(tmp_path / "a"), "--local-registry", str(registry)]) == 1
+    err = capsys.readouterr().err
+    assert "ranker rk-1 is not in any source" in err
+    assert all(s in err for s in ("registry:", "registry-protected:", "bucket-protected:", "bucket:"))
+
+
+def test_pointer_checksum_must_match_the_archive(registry: Path, tmp_path: Path) -> None:
+    write_text(registry, "recsys/ranker/champion.json", {"version": "rk-1", "sha256": "0" * 64})
+    assert pull_recsys.main(["--assets", str(tmp_path / "a"), "--local-registry", str(registry)]) == 1
+
+
+def test_check_mode_reports_without_writing_assets(
+    registry: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assets = tmp_path / "assets"
+    args = ["--assets", str(assets), "--local-registry", str(registry), "--check"]
+    assert pull_recsys.main(args) == 0
+    assert not assets.exists() and "every champion pointer resolves" in capsys.readouterr().out
+    _move_bundle(registry, "two-tower", "tt-1", "elsewhere")
+    assert pull_recsys.main(args) == 1
+
+
 def test_missing_champions_are_recorded_not_fatal(tmp_path: Path) -> None:
     empty = tmp_path / "empty"
     (empty / "bucket").mkdir(parents=True)
