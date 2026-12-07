@@ -118,6 +118,9 @@ elif (( SKIP_BUILD )); then
 fi
 if (( ! SKIP_BUILD )); then
   run "${PYTHON}" "${SERVING_DIR}/scripts/pull_champion.py" --version "${VERSION}"
+  # C2 catalog DNA + C3 two-tower / ranker champions, as deploy.sh pulls them, so staging serves what production
+  # will (missing ones fall back: RETRIEVER=dna, RANKER=score, and /model-info lists the fallback)
+  run "${PYTHON}" "${SERVING_DIR}/scripts/pull_recsys.py"
   missing=""
   for name in "${PROCESSED_FILES[@]}"; do
     [[ -f "${REPO_DIR}/Data-Pipeline/data/processed/${name}" ]] || missing="${missing} data/processed/${name}"
@@ -236,6 +239,8 @@ DEPLOYED=1
 # cold starts: the v1 model loads in the background (VIBESPACE_V1=lazy) so /api and /v2 serve as soon as they are
 # up (as in infra/terraform/run_staging.tf); one --update-env-vars flag carries every variable
 ENV_VARS="VIBESPACE_V1=${STAGING_V1_MODE:-lazy}"
+# the same plug-ins production asks for (deploy.sh)
+ENV_VARS="${ENV_VARS},RETRIEVER=${RETRIEVER:-two_tower},RANKER=${RANKER:-lightgbm}"
 firebase_web="$(PROJECT_ID="${PROJECT_ID}" bash "${DEPLOY_DIR}/firebase_web.sh")"
 if [[ -n "${firebase_web}" ]]; then
   ENV_VARS="${ENV_VARS},${firebase_web}"

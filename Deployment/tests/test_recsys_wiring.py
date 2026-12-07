@@ -249,3 +249,16 @@ def test_model_info_reports_recsys(services: Services, tmp_path: Path) -> None:
         body = client.get("/model-info").json()
     assert body["recsys"]["retriever"] == "dna" and body["recsys"]["ranker"] == "score"
     assert body["recsys"]["versions"]["two_tower"] is None
+
+
+def test_staging_deploy_serves_the_production_recsys_plugins() -> None:
+    """Staging pulls the C2/C3 champions and asks for the same RETRIEVER/RANKER as production, so a missing
+    champion shows up on staging (as a /model-info fallback) before a production release."""
+    deploy_dir = Path(__file__).resolve().parents[1] / "deploy"
+    staging = (deploy_dir / "deploy_staging.sh").read_text()
+    production = (deploy_dir / "deploy.sh").read_text()
+    pull = 'run "${PYTHON}" "${SERVING_DIR}/scripts/pull_recsys.py"'
+    assert pull in staging and pull in production
+    for name, value in PROD.items():
+        assert f"{name}=${{{name}:-{value}}}" in staging
+        assert f"{name}=${{{name}:-{value}}}" in production
