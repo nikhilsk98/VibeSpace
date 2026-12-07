@@ -436,10 +436,17 @@ class AppService:
         ranked = [(m, s) for m, s in ranked if m in candidates or m not in ctx.excluded]
         if not ranked:
             raise ApiError(404, "not_found", "no movie matches this session yet")
+        # the % on the match screen is the live one: never reveal a candidate under the floor while another reaches
+        # it (the super like bonus only decides among those); fill-ins from the deck stay behind tonight's likes
+        live = {m: self.match_score(ctx, m) for m, _ in ranked}
+        pct = self.settings.calibration.percent
+        floor = self.settings.match_min_percent
+        above = [kv for kv in ranked if kv[0] in candidates and pct(live[kv[0]]) >= floor]
+        if above:
+            ranked = above + [kv for kv in ranked if kv not in above]
         top_id = ranked[0][0]
-        top_score = self.match_score(ctx, top_id)
-        movie = self.card(ctx, top_id, top_score)
-        runners = [self.card(ctx, m) for m, _ in ranked[1:need]]
+        movie = self.card(ctx, top_id, live[top_id])
+        runners = [self.card(ctx, m, live[m]) for m, _ in ranked[1:need]]
         why = self.why(ctx, top_id)
         meter = self.meter(ctx)
         return {

@@ -18,7 +18,6 @@ import { LAPTOP, REDUCED_MOTION, useMedia } from "@/hooks/useMedia";
 import { cleanMatch, matchExcluded } from "@/lib/exclude";
 import { moviePath } from "@/lib/format";
 import { moodsText } from "@/lib/moods";
-import { useShownPercent } from "@/lib/percent";
 import { shareLink, shareToast } from "@/lib/share";
 import { youtubeWatchUrl } from "@/lib/youtube";
 import { getApi } from "@/services";
@@ -125,10 +124,10 @@ export default function Match() {
   });
   const raw = fresh?.result ?? query.data ?? null;
   const result = raw ? cleanMatch(raw, excluded) : null;
-  // the % this movie was shown with tonight (the same number on every screen)
-  const shown = useShownPercent();
   const [step, setStep] = useState<"ask" | "yes" | "others">("ask");
-  const matchPercent = result ? shown(result.movie.id, result.match_percent) : 0;
+  // the live % the server computed from tonight's whole session at reveal (what the "why" sentence explains), not
+  // the lower % the card was dealt with before the likes; from now on every screen shows this one for the match
+  const matchPercent = result ? result.match_percent : 0;
 
   // remember a signed-in person's match (once per result)
   const saved = useRef<string | null>(null);
@@ -273,7 +272,7 @@ export default function Match() {
       result: {
         ...stored.result,
         movie: c,
-        match_percent: shown(c.id, c.match_percent),
+        match_percent: c.match_percent,
         availability_text: c.availability_summary.charAt(0).toUpperCase() + c.availability_summary.slice(1),
         runners_up: [stored.result.movie, ...stored.result.runners_up.filter((r) => r.id !== c.id)],
         why: { ...stored.result.why, text: "Your pick from tonight's top picks.", related_titles: [] },
@@ -351,7 +350,7 @@ export default function Match() {
               <MovieRow
                 key={c.id}
                 movie={c}
-                percent={shown(c.id, c.match_percent)}
+                percent={c.match_percent}
                 action={
                   <button
                     type="button"

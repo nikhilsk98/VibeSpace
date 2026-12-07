@@ -26,6 +26,9 @@ match:
   hi: 0.9485
   gamma: 0.6
   runners_up: 3
+  # the winner is never below this live match % while another candidate reaches it (the super like bonus and
+  # close calls only decide among those)
+  min_percent: 60
   # liked: the match is the best of tonight's likes (never one seen); fresh: unswiped candidates only
   pool: liked
 details:
