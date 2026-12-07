@@ -71,6 +71,9 @@ test("a movie marked seen never comes back on the deck, as the match or in Tonig
 
   await revealMatch(page);
   await expect(page.getByRole("heading", { name: "It's a movie match" })).toBeVisible();
+  // the heading shows while /api/match is still on its way: wait for the match itself before leaving the page
+  // (against a deployed API the answer takes long enough for the navigation below to drop it)
+  await expect(page.getByTestId("match-reveal")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(seenTitle, { exact: true })).toHaveCount(0);
   const matchBody = bodies.at(-1) ?? {};
   expect(matchBody.seen).toEqual(expect.arrayContaining([{ id: seenId, rating: "loved" }]));
