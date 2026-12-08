@@ -1,7 +1,9 @@
 # Deploy the VibeSpace API (Cloud Run service vibespace-api) with a smoke-tested, no-traffic-first rollout.
 #
 # Triggers:
-#   - model-train.yml finished successfully on main  -> deploy only if the champion changed (--if-changed)
+#   - model-train.yml / recsys-train.yml promoted a new champion on main -> the training job starts this workflow
+#     (workflow_dispatch: Movie DNA -> --if-changed, two-tower / ranker -> force). This replaces workflow_run, which
+#     GitHub never fires for training runs that monitor.yml dispatched with the built-in token.
 #   - push to main touching Deployment/** (code, configs, Dockerfile; not docs) -> deploy
 #   - manual run (workflow_dispatch) -> deploy if the champion changed, or always with force: true
 # Steps: lint + offline tests (job test) -> Workload Identity login -> Deployment/deploy/deploy.sh
@@ -14,10 +16,6 @@
 name: deploy
 
 on:
-  workflow_run:
-    workflows: [model-train]
-    types: [completed]
-    branches: [main]
   push:
     branches: [main]
     paths:
@@ -48,7 +46,6 @@ concurrency:
 jobs:
   test:
     name: lint and tests
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -87,7 +84,6 @@ jobs:
   deploy:
     name: build, smoke test, shift traffic
     needs: test
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 80 # build ~20 min + canary watch 2 x 10 min
     defaults:
@@ -122,7 +118,6 @@ jobs:
         run: |
           set -euo pipefail
           args="--builder docker"
-          if [[ "${EVENT}" == "workflow_run" ]]; then args="${args} --if-changed"; fi
           if [[ "${EVENT}" == "workflow_dispatch" && "${INPUT_FORCE:-false}" != "true" ]]; then
             args="${args} --if-changed"
           fi
