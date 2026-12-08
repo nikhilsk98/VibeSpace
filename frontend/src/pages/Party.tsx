@@ -35,6 +35,8 @@ import type { Action } from "@/store/session";
 import { useUi } from "@/store/ui";
 
 export const POLL_MS = 2500;
+/** The party card whose details were opened: it goes back on top when the deck is dealt again on return. */
+let resume: { code: string; card: PartyCard } | null = null;
 const REFILL_AT = 4;
 
 function JoinParty({ code, onClosed }: { code: string; onClosed: () => void }) {
@@ -225,7 +227,10 @@ function Room({
     setLoading(true);
     try {
       const res = await partyApi.cards(code, token, queued.current.slice(0, 60));
-      const fresh = res.cards.filter((c) => !dealt.current.includes(c.id));
+      const back = resume?.code === code && !dealt.current.length ? resume.card : null;
+      resume = null;
+      const dealtNow = back ? [back, ...res.cards.filter((c) => c.id !== back.id)] : res.cards;
+      const fresh = dealtNow.filter((c) => !dealt.current.includes(c.id));
       dealt.current = [...dealt.current, ...fresh.map((c) => c.id)];
       if (!fresh.length) setDone(true);
       setCards((cs) => [...cs, ...fresh]);
@@ -395,9 +400,11 @@ function Room({
         <Deck
           cards={cards}
           onSwipe={onSwipe}
-          onOpen={(c) =>
-            navigate(`/movie/${c.id}-${c.slug}`, { state: { fromParty: code } satisfies DetailsState })
-          }
+          onOpen={(c) => {
+            const pc = byId.get(c.id);
+            resume = { code, card: pc ?? { ...c, liked_by: [], bridge: false } };
+            navigate(`/movie/${c.id}-${c.slug}`, { state: { fromParty: code } satisfies DetailsState });
+          }}
           onUndo={onUndo}
           canUndo={swiped.length > 0}
           className="party-deck"
