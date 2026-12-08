@@ -11,6 +11,8 @@ import { HowItWorks } from "@/components/HowItWorks";
 import { Frame, LaptopHeader, Wordmark } from "@/components/Layout";
 import { Skeleton } from "@/components/States";
 import { LAPTOP, useMedia } from "@/hooks/useMedia";
+import { clearUserState } from "@/lib/account";
+import { flush } from "@/lib/swipeSync";
 import { getApi, getAuth } from "@/services";
 import { useAuth } from "@/store/auth";
 import { refill, useDeck } from "@/store/deck";
@@ -203,11 +205,12 @@ export default function Profile() {
           {row(
             "Sign out",
             () =>
-              void getAuth()
-                .signOut()
+              // send the held-back swipe while it is still this account's, then sign out; the account's state is
+              // wiped from the device by useAccountSync (lib/account) as soon as the sign-out lands
+              void flush(0)
+                .then(() => getAuth().signOut())
                 .then(() => {
-                  client.removeQueries({ queryKey: ["saved"] });
-                  client.removeQueries({ queryKey: ["history"] });
+                  clearUserState(client);
                   useUi.getState().showToast("Signed out");
                 }),
             true,

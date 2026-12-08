@@ -1,6 +1,10 @@
 /**
  * Tonight's session, kept in localStorage (guests are stateless on the server: the browser sends this state with
  * every request). Swipes keep a snapshot of their card so Tonight and undo work offline.
+ *
+ * The session belongs to `owner`: null for a guest night, else the uid of the account it was made for. Only a guest
+ * night is ever sent to an account at sign-in; a night that belongs to another account is wiped, never shown or sent
+ * (see `lib/account`).
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -46,7 +50,8 @@ export interface SessionData {
   seen: SeenAnswer[];
   match: TonightMatch | null;
   autoRevealed: boolean;
-  syncedUid: string | null;
+  /** Who this night belongs to: null = a guest, else the account's uid. */
+  owner: string | null;
   lastActive: number;
   /** Movies never suggested again, sent as `exclude`: earlier evenings (swiped, seen or matched) and earlier rounds
    *  tonight (before "keep swiping" after a match). */
@@ -62,7 +67,9 @@ export interface SessionStore extends SessionData {
   rateSeen(movieId: number, rating: SeenRating | null): void;
   setMatch(match: TonightMatch | null): void;
   setAutoRevealed(value: boolean): void;
-  markSynced(uid: string | null): void;
+  setOwner(uid: string | null): void;
+  /** Everything gone (tonight, seen answers, match and earlier evenings): a new night for `owner`. */
+  resetFor(owner: string | null): void;
   clearTonight(): void;
   /** After a match: a new round with the same mood. The meter and liked list start over, tonight's match and the
    *  seen-it answers stay, and this round's movies are never dealt again. */
@@ -85,7 +92,7 @@ export function freshSession(): SessionData {
     seen: [],
     match: null,
     autoRevealed: false,
-    syncedUid: null,
+    owner: null,
     lastActive: Date.now(),
     earlier: [],
   };
@@ -119,7 +126,7 @@ export const useSession = create<SessionStore>()(
             ...freshSession(),
             moods,
             feeling: s.feeling,
-            syncedUid: s.syncedUid,
+            owner: s.owner,
             earlier: carryOver(s),
           });
           return;
@@ -155,14 +162,15 @@ export const useSession = create<SessionStore>()(
         })),
       setMatch: (match) => set({ match }),
       setAutoRevealed: (autoRevealed) => set({ autoRevealed }),
-      markSynced: (syncedUid) => set({ syncedUid }),
+      setOwner: (owner) => set({ owner }),
+      resetFor: (owner) => set({ ...freshSession(), owner }),
       // Starting tonight over brings the swipes back, but a movie marked "seen it" stays seen.
       clearTonight: () =>
         set({
           ...freshSession(),
           moods: get().moods,
           feeling: get().feeling,
-          syncedUid: get().syncedUid,
+          owner: get().owner,
           earlier: carryOver(get(), true),
         }),
       newRound: () =>
@@ -183,11 +191,30 @@ export const useSession = create<SessionStore>()(
         }),
       expireIfIdle: (now = Date.now()) => {
         if (get().swipes.length && now - get().lastActive > SESSION_IDLE_MS) {
-          set({ ...freshSession(), moods: get().moods, feeling: get().feeling, earlier: carryOver(get()) });
+          set({
+            ...freshSession(),
+            moods: get().moods,
+            feeling: get().feeling,
+            owner: get().owner,
+            earlier: carryOver(get()),
+          });
         }
       },
     }),
-    { name: "vibespace-session", version: 1 },
+    {
+      name: "vibespace-session",
+      version: 2,
+      // v1 kept `syncedUid` (the account the night was last sent to): that account owns it, so a device that still
+      // holds an older account's night wipes it when someone else signs in instead of sending it to them
+      migrate: (persisted, version) => {
+        const old = (persisted ?? {}) as Partial<SessionData> & { syncedUid?: string | null };
+        if (version < 2) {
+          const { syncedUid, ...rest } = old;
+          return { ...rest, owner: syncedUid ?? null } as SessionStore;
+        }
+        return old as SessionStore;
+      },
+    },
   ),
 );
 

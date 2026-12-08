@@ -1,5 +1,7 @@
 /** App-wide effects: theme on <html>, sign-in state, guest -> signed-in sync, server settings. */
-import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { accountChanged, clearUserState } from "@/lib/account";
 import { shownPercent } from "@/lib/percent";
 import { getApi, getAuth, initAuth } from "@/services";
 import { useAuth } from "@/store/auth";
@@ -35,12 +37,16 @@ export function useAuthBridge(): void {
   }, [set, setAvailable]);
 }
 
-/** On sign-in: send tonight's guest swipes once, then load (or seed) the account settings. */
+/**
+ * On sign-in: send tonight's night to the account only when it is a guest night (no owner), then load (or seed) the
+ * account settings. A night that belongs to another account is wiped and never sent.
+ */
 export async function syncAfterSignIn(uid: string): Promise<void> {
   const api = getApi();
+  if (useSession.getState().owner !== null && useSession.getState().owner !== uid) clearUserState();
   const session = useSession.getState();
   const settings = useSettings.getState();
-  if (session.syncedUid !== uid) {
+  if (session.owner !== uid) {
     const swipes = session.swipes
       .filter((s) => s.action !== "seen")
       .map((s) => ({ movie_id: s.id, action: s.action as "like" | "superlike" | "pass" }));
@@ -62,7 +68,7 @@ export async function syncAfterSignIn(uid: string): Promise<void> {
         guest_sync: true,
       });
     }
-    useSession.getState().markSynced(uid);
+    useSession.getState().setOwner(uid);
   }
   const me = await api.me();
   if (!me.services.length && settings.services.length) {
@@ -73,12 +79,21 @@ export async function syncAfterSignIn(uid: string): Promise<void> {
   useSettings.getState().apply({ theme: me.theme, autoplay: me.trailer_autoplay, sound: me.trailer_sound });
 }
 
+/** Scope the device's state to whoever is signed in: wipe it on sign-out and account switch, sync a guest night. */
 export function useAccountSync(): void {
   const user = useAuth((s) => s.user);
+  const ready = useAuth((s) => s.ready);
+  const client = useQueryClient();
+  const last = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (!user) return;
-    void syncAfterSignIn(user.uid).catch(() => undefined);
-  }, [user]);
+    if (!ready) return;
+    const uid = user?.uid ?? null;
+    const before = last.current;
+    if (before === uid) return;
+    last.current = uid;
+    accountChanged(before, uid, client);
+    if (uid) void syncAfterSignIn(uid).catch(() => undefined);
+  }, [user, ready, client]);
 }
 
 export { getAuth };

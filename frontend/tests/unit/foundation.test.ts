@@ -372,10 +372,10 @@ describe("stores", () => {
     s().swipe(card(4), "pass", 0);
     s().setMatch({ result: {} as never, moods: ["hyped"], at: 1 } as never);
     s().setAutoRevealed(true);
-    s().markSynced("u1");
+    s().setOwner("u1");
     const id = s().sessionId;
     s().clearTonight();
-    expect(s()).toMatchObject({ swipes: [], match: null, moods: ["hyped"], syncedUid: "u1" });
+    expect(s()).toMatchObject({ swipes: [], match: null, moods: ["hyped"], owner: "u1" });
     expect(s().sessionId).not.toBe(id);
     s().swipe(card(5), "like", 0);
     s().expireIfIdle(Date.now() + 1000);
