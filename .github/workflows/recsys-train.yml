@@ -35,6 +35,7 @@ permissions:
   contents: read
   id-token: write
   issues: write
+  actions: write # start deploy.yml after a promotion
 
 concurrency:
   group: recsys-train-${{ github.ref }}
@@ -194,6 +195,34 @@ jobs:
           set -euo pipefail
           # shellcheck disable=SC2086  # CI_ARGS / RUN_ARGS are option lists
           python -m vibespace_recsys ${CI_ARGS} --json-logs ci-run --out "${CI_OUT}" ${RUN_ARGS}
+
+      - name: Start deploy.yml when a new champion was promoted
+        # A training run that monitor.yml dispatched carries the built-in token, and GitHub never fires workflow_run
+        # for those runs, so the training job starts the deploy itself (workflow_dispatch is allowed for that token).
+        id: deploy
+        if: ${{ success() && steps.skip.outputs.skip != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          decision="$(python3 ../Deployment/scripts/deploy_after_promote.py --kind recsys --state "${CI_OUT}/state.json" \
+            --ref "${GITHUB_REF}" --default-ref "refs/heads/${DEFAULT_BRANCH}" --dry-run "${DRY_RUN:-false}")"
+          echo "${decision}" >> "$GITHUB_OUTPUT"
+          mode="${decision#deploy=}"
+          if [[ "${mode}" == "none" ]]; then
+            echo "No deploy: nothing promoted, a dry run, or not on ${DEFAULT_BRANCH}"
+            exit 0
+          fi
+          force=false
+          if [[ "${mode}" == "force" ]]; then force=true; fi
+          dispatch=(gh workflow run deploy.yml --repo "${GITHUB_REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f "force=${force}")
+          if [[ -n "${ACT:-}" ]]; then
+            echo "act: would run: ${dispatch[*]}"
+          else
+            "${dispatch[@]}"
+            echo "Started deploy.yml on ${DEFAULT_BRANCH} (force=${force}) for the new champion" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Mood-session report (non-blocking)
         # written by ci-run before the promotion step: new ranker vs the champion it would replace, in simulated

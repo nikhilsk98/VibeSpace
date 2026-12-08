@@ -94,8 +94,8 @@ Expected chain of events:
 2. Issue "Retraining triggered: PSI language_group ... > 0.2; ..." is opened.
 3. `model-train` starts by workflow_dispatch and runs train, validate, bias and promote. Retraining on
    unchanged data gives a similar model, so the result may be "not promoted". The old champion then stays,
-   and `deploy` (workflow_run) skips the deploy because the champion did not change. When a new champion
-   is promoted, `deploy` rolls it out and opens "New model deployed: ...".
+   and no deploy starts. When a new champion is promoted, model-train starts `deploy` itself
+   (`gh workflow run deploy.yml`), which rolls it out and opens "New model deployed: ...".
 
 Check the issues:
 

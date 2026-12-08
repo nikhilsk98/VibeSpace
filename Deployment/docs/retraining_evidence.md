@@ -27,6 +27,10 @@ and deploy run [47804432628](https://github.com/nikhilsk98/VibeSpace/actions/run
 merge). Suggested fix: when model-train promotes a new champion, it dispatches `deploy.yml` itself (workflow
 dispatch is allowed with the workflow token), or the monitor dispatches with a GitHub App token.
 
+**Fixed after this run.** `model-train.yml` and `recsys-train.yml` now start `deploy.yml` themselves after a
+promotion on `main` (`Deployment/scripts/deploy_after_promote.py`; a new two-tower or ranker champion deploys with
+`force`). `deploy.yml` no longer has a `workflow_run` trigger, so a promotion starts exactly one deploy.
+
 ## The gate that keeps the champion (2026-12-07)
 
 | Step | Link | Result |

@@ -65,7 +65,7 @@ flowchart LR
     end
     U(["Users / browser"]) -->|HTTPS| CR
     MT -->|new champion| REG
-    MT -->|workflow_run| DY
+    MT -->|promoted: gh workflow run| DY
     DY -->|pull champion| REG
     DY -->|dvc pull| DVC
     DY --> CB --> AR -->|revision, no traffic, tag| CR
