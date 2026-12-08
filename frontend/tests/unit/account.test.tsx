@@ -32,7 +32,13 @@ function aliceNight(client?: QueryClient): void {
 }
 
 function expectWiped(client?: QueryClient): void {
-  expect(useSession.getState()).toMatchObject({ swipes: [], seen: [], match: null, earlier: [], owner: null });
+  expect(useSession.getState()).toMatchObject({
+    swipes: [],
+    seen: [],
+    match: null,
+    earlier: [],
+    owner: null,
+  });
   expect(useDeck.getState()).toMatchObject({ key: "", cards: [], meter: null });
   expect(useSettings.getState()).toMatchObject({ theme: "dark", services: [], autoplay: true, sound: false });
   expect(useSettings.getState().tutorialSeen).toBe(true);
@@ -111,7 +117,10 @@ describe("syncAfterSignIn", () => {
     await syncAfterSignIn("bob");
     await syncAfterSignIn("bob");
     expect(api.swipes).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(api.swipes).mock.calls[0]?.[0]).toMatchObject({ guest_sync: true, swipes: [{ movie_id: 7 }] });
+    expect(vi.mocked(api.swipes).mock.calls[0]?.[0]).toMatchObject({
+      guest_sync: true,
+      swipes: [{ movie_id: 7 }],
+    });
     expect(useSession.getState().owner).toBe("bob");
   });
 });

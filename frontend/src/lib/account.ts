@@ -46,7 +46,11 @@ export function clearUserState(client?: QueryClient): void {
  * The signed-in uid changed from `before` (undefined = the first answer after the page loaded) to `uid`.
  * Returns true when user state was wiped.
  */
-export function accountChanged(before: string | null | undefined, uid: string | null, client?: QueryClient): boolean {
+export function accountChanged(
+  before: string | null | undefined,
+  uid: string | null,
+  client?: QueryClient,
+): boolean {
   const owner = useSession.getState().owner;
   const leftAccount = before != null && before !== uid; // signed out, or straight to another account
   const foreign = owner !== null && owner !== uid; // the stored night is another account's

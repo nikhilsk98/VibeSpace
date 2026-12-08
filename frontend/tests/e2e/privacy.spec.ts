@@ -43,10 +43,17 @@ async function signOut(page: Page): Promise<void> {
 }
 
 /** What the device keeps for tonight (the persisted session store). */
-async function stored(page: Page): Promise<{ swipes: number; match: string | null; seen: number; earlier: number }> {
+async function stored(
+  page: Page,
+): Promise<{ swipes: number; match: string | null; seen: number; earlier: number }> {
   return page.evaluate(() => {
     const raw = JSON.parse(localStorage.getItem("vibespace-session") ?? "{}") as {
-      state?: { swipes?: unknown[]; seen?: unknown[]; earlier?: unknown[]; match?: { result?: { movie?: { title?: string } } } };
+      state?: {
+        swipes?: unknown[];
+        seen?: unknown[];
+        earlier?: unknown[];
+        match?: { result?: { movie?: { title?: string } } };
+      };
     };
     const s = raw.state ?? {};
     return {
