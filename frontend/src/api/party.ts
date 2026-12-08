@@ -20,22 +20,36 @@ export interface PartyMatch {
   group_percent: number;
   everyone_liked: boolean;
   members: { id: string; name: string; percent: number; action: Action | null }[];
+  /** false = a compromise (someone is under 50% or passed it); absent on older APIs = perfect */
+  perfect?: boolean;
+  /** true when the group picked it in a quick vote */
+  vote_winner?: boolean;
+}
+
+export interface PartyVote {
+  options: PartyMatch[];
+  votes_cast: number;
+  members_total: number;
+  your_vote: number | null;
 }
 
 export interface PartyState {
   code: string;
   moods: MoodId[];
   feeling: FeelingId | null;
-  status: "open" | "matched";
+  status: "open" | "matched" | "voting" | "closed";
   host_member_id: string;
   you: string;
   members: PartyMember[];
   match: PartyMatch | null;
   runners_up: PartyMatch[];
+  taste_gap?: "close" | "far" | null;
+  suggest_reveal?: boolean;
+  vote?: PartyVote | null;
 }
 
 /** A party card: the same card as /api/recommendations plus the names of the other members who liked it. */
-export type PartyCard = Card & { liked_by: string[] };
+export type PartyCard = Card & { liked_by: string[]; bridge?: boolean };
 
 export interface PartyJoined {
   code: string;
@@ -96,7 +110,30 @@ export const partyApi = {
     call<{ party: PartyState }>("POST", `${enc(code)}/swipes`, { movie_id: movieId, action }, token),
   reveal: (code: string, token: string) =>
     call<{ party: PartyState }>("POST", `${enc(code)}/reveal`, undefined, token),
+  startVote: (code: string, token: string) =>
+    call<{ party: PartyState }>("POST", `${enc(code)}/vote/start`, undefined, token),
+  vote: (code: string, token: string, movieId: number) =>
+    call<{ party: PartyState }>("POST", `${enc(code)}/vote`, { movie_id: movieId }, token),
+  close: (code: string, token: string) =>
+    call<{ party: PartyState }>("POST", `${enc(code)}/close`, undefined, token),
 };
+
+/** True when an error says the party was ended by the host. */
+export function isClosed(e: unknown): boolean {
+  return e instanceof ApiError && e.code === "party_closed";
+}
+
+/** The key of a match this device already showed: a vote winner is a new match even for the same movie. */
+export function matchKey(m: PartyMatch): string {
+  return `${m.movie.id}:${m.vote_winner ? "vote" : "pick"}`;
+}
+
+/** Host-only action errors as a short line. */
+export function hostErrorText(e: unknown): string {
+  if (e instanceof ApiError && e.status === 404) return "Like a few movies first";
+  if (e instanceof ApiError && e.status === 403) return "Only the host can do that";
+  return e instanceof Error ? e.message : "Something went wrong";
+}
 
 /** A friendly line for a create/join failure. */
 export function partyErrorText(e: unknown): string {
@@ -113,4 +150,9 @@ export function partyErrorText(e: unknown): string {
 export function namesText(names: readonly string[]): string {
   if (names.length <= 1) return names.join("");
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** The link that opens the join screen of a party. */
+export function inviteLink(code: string): string {
+  return `${window.location.origin}/party/${encodeURIComponent(code)}`;
 }

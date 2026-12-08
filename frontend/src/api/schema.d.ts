@@ -768,6 +768,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/party/{code}/vote/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Host only: start a quick vote between the top three group picks */
+    post: operations["party_vote_start_api_party__code__vote_start_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/party/{code}/vote": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Vote in the quick vote (you can change your vote until everyone voted) */
+    post: operations["party_vote_api_party__code__vote_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/party/{code}/close": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Host only: end the party for everyone */
+    post: operations["party_close_api_party__code__close_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1667,6 +1718,12 @@ export interface components {
       availability_summary: string;
       /** Liked By */
       liked_by?: string[];
+      /**
+       * Bridge
+       * @description A 'something for everyone' pick for this group
+       * @default false
+       */
+      bridge: boolean;
     };
     /**
      * PartyCardsIn
@@ -1736,6 +1793,16 @@ export interface components {
       group_percent: number;
       /** Everyone Liked */
       everyone_liked: boolean;
+      /**
+       * Perfect
+       * @description False for a compromise: someone is under 50% or passed on it
+       */
+      perfect: boolean;
+      /**
+       * Vote Winner
+       * @default false
+       */
+      vote_winner: boolean;
       /** Members */
       members: components["schemas"]["MemberPercentOut"][];
     };
@@ -1772,7 +1839,7 @@ export interface components {
        * Status
        * @enum {string}
        */
-      status: "open" | "matched";
+      status: "open" | "matched" | "voting" | "closed";
       /** Host Member Id */
       host_member_id: string;
       /** You */
@@ -1782,6 +1849,18 @@ export interface components {
       match?: components["schemas"]["PartyMatchOut"] | null;
       /** Runners Up */
       runners_up?: components["schemas"]["PartyMatchOut"][];
+      /**
+       * Taste Gap
+       * @description How far apart the members' tastes are (null until two members swiped 5 cards)
+       */
+      taste_gap?: ("close" | "far") | null;
+      /**
+       * Suggest Reveal
+       * @description Everyone swiped 15+ cards without a group match: offer a compromise or a vote
+       * @default false
+       */
+      suggest_reveal: boolean;
+      vote?: components["schemas"]["PartyVoteOut"] | null;
     };
     /**
      * PartySwipeIn
@@ -1802,6 +1881,28 @@ export interface components {
      */
     PartySwipeOut: {
       party: components["schemas"]["PartyStateOut"];
+    };
+    /**
+     * PartyVoteIn
+     * @description A vote in a quick vote.
+     */
+    PartyVoteIn: {
+      /** Movie Id */
+      movie_id: number;
+    };
+    /**
+     * PartyVoteOut
+     * @description A quick vote in progress.
+     */
+    PartyVoteOut: {
+      /** Options */
+      options: components["schemas"]["PartyMatchOut"][];
+      /** Votes Cast */
+      votes_cast: number;
+      /** Members Total */
+      members_total: number;
+      /** Your Vote */
+      your_vote?: number | null;
     };
     /**
      * PostersOut
@@ -6103,6 +6204,247 @@ export interface operations {
     };
   };
   party_reveal_api_party__code__reveal_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Party-Token"?: string | null;
+      };
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartySwipeOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_vote_start_api_party__code__vote_start_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Party-Token"?: string | null;
+      };
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartySwipeOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_vote_api_party__code__vote_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Party-Token"?: string | null;
+      };
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PartyVoteIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartySwipeOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_close_api_party__code__close_post: {
     parameters: {
       query?: never;
       header?: {

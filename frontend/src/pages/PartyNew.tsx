@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { partyApi, partyErrorText } from "@/api/party";
 import { Frame, LaptopHeader, Wordmark } from "@/components/Layout";
 import { moodsText } from "@/lib/moods";
+import { useAuth } from "@/store/auth";
 import { usePartyStore } from "@/store/party";
 import { useSession } from "@/store/session";
 import { useSettings } from "@/store/settings";
@@ -19,7 +20,8 @@ export function NameForm({
   error: string | null;
   onSubmit: (name: string) => void;
 }) {
-  const [name, setName] = useState("");
+  // signed in: start with the account's name (still editable)
+  const [name, setName] = useState(() => (useAuth.getState().user?.displayName ?? "").slice(0, 24));
   const clean = name.trim();
   const send = (e: FormEvent) => {
     e.preventDefault();

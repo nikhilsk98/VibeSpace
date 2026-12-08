@@ -2,11 +2,20 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
-import { partyApi, type PartyMatch as GroupPick, type PartyState } from "@/api/party";
+import {
+  hostErrorText,
+  isClosed,
+  matchKey,
+  partyApi,
+  type PartyMatch as GroupPick,
+  type PartyState,
+} from "@/api/party";
 import { Frame, LaptopHeader, Wordmark } from "@/components/Layout";
+import { EndParty, PartyClosed } from "@/components/PartyBits";
 import { Empty, ErrorState, Skeleton } from "@/components/States";
 import { providerChips } from "@/lib/format";
 import { usePartyStore } from "@/store/party";
+import { useUi } from "@/store/ui";
 
 const MARK: Record<string, { text: string; label: string }> = {
   like: { text: "✓", label: "liked" },
@@ -43,6 +52,9 @@ export default function PartyMatch() {
   const [party, setParty] = useState<PartyState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [ended, setEnded] = useState<{ host: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const showToast = useUi((s) => s.showToast);
   const back = `/party/${encodeURIComponent(code)}`;
 
   useEffect(() => {
@@ -51,12 +63,20 @@ export default function PartyMatch() {
     partyApi.get(code, token).then(
       (p) => {
         if (stop) return;
+        if (p.status === "closed") {
+          setEnded({ host: p.members.some((m) => m.is_you && m.is_host) });
+          leave(code);
+          return;
+        }
         setParty(p);
-        if (p.match) markShown(code, p.match.movie.id);
+        if (p.match) markShown(code, matchKey(p.match));
       },
       (e: unknown) => {
         if (stop) return;
-        if (e instanceof ApiError && e.status === 401) leave(code);
+        if (isClosed(e)) {
+          setEnded({ host: false });
+          leave(code);
+        } else if (e instanceof ApiError && e.status === 401) leave(code);
         else setError(e instanceof Error ? e.message : "Something went wrong");
       },
     );
@@ -66,6 +86,33 @@ export default function PartyMatch() {
   }, [code, token, attempt, leave, markShown]);
 
   const pick = party?.match ?? null;
+  const host = !!party?.members.some((m) => m.is_you && m.is_host);
+  const compromise = pick?.perfect === false && !pick.vote_winner;
+  const title = pick?.vote_winner
+    ? "The group voted!"
+    : compromise
+      ? "No perfect match tonight — here's the best compromise"
+      : "It's a group match!";
+  const startVote = async () => {
+    if (!token) return;
+    setBusy(true);
+    try {
+      await partyApi.startVote(code, token);
+      navigate(back);
+    } catch (e) {
+      showToast(hostErrorText(e));
+      setBusy(false);
+    }
+  };
+
+  if (ended) {
+    return (
+      <Frame tabs={false} header={<LaptopHeader />}>
+        <PartyClosed host={ended.host} />
+      </Frame>
+    );
+  }
+
   let body;
   if (!token) {
     body = (
@@ -146,14 +193,23 @@ export default function PartyMatch() {
           <Wordmark />
         </div>
         <h1 className="h" style={{ fontSize: 27, marginTop: 18 }}>
-          It's a group match!
+          {title}
         </h1>
         {body}
         <div
           style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto", paddingBottom: 16 }}
         >
+          {token && compromise && host ? (
+            <button type="button" className="cta" disabled={busy} onClick={() => void startVote()}>
+              Start a quick vote
+            </button>
+          ) : null}
           {token ? (
-            <button type="button" className="cta" onClick={() => navigate(back)}>
+            <button
+              type="button"
+              className={compromise && host ? "ghost2" : "cta"}
+              onClick={() => navigate(back)}
+            >
               Keep swiping
             </button>
           ) : null}
@@ -167,6 +223,16 @@ export default function PartyMatch() {
           >
             Leave party
           </button>
+          {token && host ? (
+            <EndParty
+              code={code}
+              token={token}
+              onEnded={() => {
+                setEnded({ host: true });
+                leave(code);
+              }}
+            />
+          ) : null}
         </div>
       </div>
     </Frame>

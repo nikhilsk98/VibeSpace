@@ -6,11 +6,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
-import { namesText, partyApi, partyErrorText, type PartyCard, type PartyState } from "@/api/party";
+import {
+  hostErrorText,
+  inviteLink,
+  isClosed,
+  matchKey,
+  namesText,
+  partyApi,
+  partyErrorText,
+  type PartyCard,
+  type PartyState,
+  type PartyVote,
+} from "@/api/party";
 import type { Card } from "@/api/types";
 import { CardTrailer } from "@/components/CardTrailer";
 import { Deck } from "@/components/Deck";
 import { Frame, LaptopHeader, Wordmark } from "@/components/Layout";
+import { EndParty, InviteQr, PartyClosed } from "@/components/PartyBits";
 import { Empty, ErrorState, Skeleton } from "@/components/States";
 import { moodsText } from "@/lib/moods";
 import { NameForm } from "@/pages/PartyNew";
@@ -21,7 +33,7 @@ import { useUi } from "@/store/ui";
 export const POLL_MS = 2500;
 const REFILL_AT = 4;
 
-function JoinParty({ code }: { code: string }) {
+function JoinParty({ code, onClosed }: { code: string; onClosed: () => void }) {
   const join = usePartyStore((s) => s.join);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +44,10 @@ function JoinParty({ code }: { code: string }) {
       const res = await partyApi.join(code, name);
       join(code, res.token, res.member_id);
     } catch (e) {
+      if (isClosed(e)) {
+        onClosed();
+        return;
+      }
       setError(partyErrorText(e));
       setBusy(false);
     }
@@ -67,7 +83,47 @@ function Members({ party }: { party: PartyState }) {
   );
 }
 
-function Room({ code, token }: { code: string; token: string }) {
+function Voting({
+  vote,
+  busy,
+  onVote,
+}: {
+  vote: PartyVote;
+  busy: boolean;
+  onVote: (movieId: number) => void;
+}) {
+  return (
+    <section className="pvote" aria-label="Quick vote">
+      <h2>Quick vote: pick one</h2>
+      <p role="status">
+        {vote.votes_cast} of {vote.members_total} voted
+      </p>
+      <ul>
+        {vote.options.slice(0, 3).map((o) => {
+          const mine = vote.your_vote === o.movie.id;
+          return (
+            <li key={o.movie.id}>
+              <button
+                type="button"
+                className={mine ? "on" : undefined}
+                aria-pressed={mine}
+                disabled={busy}
+                onClick={() => onVote(o.movie.id)}
+              >
+                {o.movie.poster_url ? <img src={o.movie.poster_url} alt="" /> : <span className="ps" />}
+                <b>{o.movie.title}</b>
+                <small>{o.movie.year ?? ""}</small>
+                <em>{o.group_percent}%</em>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Room({ code, token, onClosed }: { code: string; token: string; onClosed: (host: boolean) => void }) {
   const navigate = useNavigate();
   const leave = usePartyStore((s) => s.leave);
   const markShown = usePartyStore((s) => s.markShown);
@@ -78,6 +134,7 @@ function Room({ code, token }: { code: string; token: string }) {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [revealing, setRevealing] = useState(false);
+  const [gapHidden, setGapHidden] = useState(false);
   const dealt = useRef<number[]>([]);
   const queued = useRef<number[]>([]);
   useEffect(() => {
@@ -87,15 +144,19 @@ function Room({ code, token }: { code: string; token: string }) {
 
   const onState = useCallback(
     (p: PartyState) => {
+      if (p.status === "closed") {
+        onClosed(p.members.some((m) => m.is_you && m.is_host));
+        return;
+      }
       setParty(p);
       setError(null);
       if (p.status !== "matched" || !p.match) return;
-      const shown = usePartyStore.getState().parties[code]?.shownMatch;
-      if (shown === p.match.movie.id) return;
-      markShown(code, p.match.movie.id);
+      const key = matchKey(p.match);
+      if (usePartyStore.getState().parties[code]?.shownMatch === key) return;
+      markShown(code, key);
       navigate(`/party/${encodeURIComponent(code)}/match`);
     },
-    [code, markShown, navigate],
+    [code, markShown, navigate, onClosed],
   );
 
   const onFail = useCallback(
@@ -104,9 +165,13 @@ function Room({ code, token }: { code: string; token: string }) {
         leave(code); // the token is no longer valid here: back to the join screen
         return;
       }
+      if (isClosed(e)) {
+        onClosed(false);
+        return;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong");
     },
-    [code, leave],
+    [code, leave, onClosed],
   );
 
   // poll the party state while the tab is visible
@@ -164,23 +229,24 @@ function Room({ code, token }: { code: string; token: string }) {
     [code, token, onState, onFail],
   );
 
-  const reveal = async () => {
+  /** reveal, start a vote or vote: one at a time, the new state comes back */
+  const act = async (run: () => Promise<{ party: PartyState }>) => {
     setRevealing(true);
     try {
-      const r = await partyApi.reveal(code, token);
+      const r = await run();
       onState(r.party);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) showToast("Like a few movies first");
-      else if (e instanceof ApiError && e.status === 403)
-        showToast("Only the host can reveal the group pick");
-      else onFail(e);
+      if (isClosed(e) || (e instanceof ApiError && e.status === 401)) onFail(e);
+      else showToast(hostErrorText(e));
     } finally {
       setRevealing(false);
     }
   };
+  const reveal = () => act(() => partyApi.reveal(code, token));
+  const startVote = () => act(() => partyApi.startVote(code, token));
 
   const copy = async () => {
-    const link = `${window.location.origin}/party/${encodeURIComponent(code)}`;
+    const link = inviteLink(code);
     try {
       await navigator.clipboard.writeText(link);
       showToast("Invite link copied");
@@ -189,7 +255,7 @@ function Room({ code, token }: { code: string; token: string }) {
     }
   };
 
-  const likedBy = new Map(cards.map((c) => [c.id, c.liked_by ?? []]));
+  const byId = new Map(cards.map((c) => [c.id, c]));
   const me = party?.members.find((m) => m.is_you);
   const host = !!me?.is_host || (!!party && party.host_member_id === party.you);
   const anyLike = !!party?.members.some((m) => m.likes > 0);
@@ -216,6 +282,8 @@ function Room({ code, token }: { code: string; token: string }) {
         {host ? revealButton : <span>Waiting for the host to reveal</span>}
       </Empty>
     );
+  const voting = party?.status === "voting" && party.vote ? party.vote : null;
+  const suggest = !!party?.suggest_reveal && party.status === "open";
 
   return (
     <div className="page party" style={{ padding: "18px 22px 0", gap: 10 }}>
@@ -228,6 +296,10 @@ function Room({ code, token }: { code: string; token: string }) {
           Copy invite link
         </button>
       </div>
+      <div className="prow2">
+        <InviteQr code={code} />
+        {host ? <EndParty code={code} token={token} onEnded={() => onClosed(true)} /> : null}
+      </div>
       {party ? (
         <>
           <p className="moodpill" style={{ margin: 0 }}>
@@ -236,28 +308,69 @@ function Room({ code, token }: { code: string; token: string }) {
           <Members party={party} />
         </>
       ) : null}
-      <Deck
-        cards={cards}
-        onSwipe={onSwipe}
-        onOpen={() => undefined}
-        onUndo={() => undefined}
-        canUndo={false}
-        media={(c) => {
-          const names = likedBy.get(c.id) ?? [];
-          return (
-            <>
-              <CardTrailer card={c} />
-              {names.length ? (
-                <span className="likedby" data-testid="liked-by">
-                  ♥ {namesText(names)} liked this
-                </span>
-              ) : null}
-            </>
-          );
-        }}
-        empty={empty}
-      />
-      {cards.length && host ? <div style={{ paddingBottom: 12 }}>{revealButton}</div> : null}
+      {party?.taste_gap === "far" && !gapHidden ? (
+        <div className="gbanner" role="status">
+          <span>Your tastes are pretty different tonight — we're mixing in movies in the middle.</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setGapHidden(true)}>
+            ✕
+          </button>
+        </div>
+      ) : null}
+      {suggest && !voting ? (
+        <section className="pprompt" aria-label="No perfect match yet">
+          <h2>No perfect match yet</h2>
+          {host ? (
+            <div>
+              <button type="button" className="cta" disabled={revealing} onClick={() => void reveal()}>
+                Reveal best compromise
+              </button>
+              <button type="button" className="ghost2" disabled={revealing} onClick={() => void startVote()}>
+                Start a quick vote
+              </button>
+            </div>
+          ) : (
+            <p>Waiting for the host…</p>
+          )}
+        </section>
+      ) : null}
+      {voting ? (
+        <Voting
+          vote={voting}
+          busy={revealing}
+          onVote={(id) => void act(() => partyApi.vote(code, token, id))}
+        />
+      ) : (
+        <Deck
+          cards={cards}
+          onSwipe={onSwipe}
+          onOpen={() => undefined}
+          onUndo={() => undefined}
+          canUndo={false}
+          className="party-deck"
+          media={(c) => {
+            const pc = byId.get(c.id);
+            const names = pc?.liked_by ?? [];
+            return (
+              <>
+                <CardTrailer card={c} />
+                {names.length ? (
+                  <span className="likedby" data-testid="liked-by">
+                    ♥ {namesText(names)} liked this
+                  </span>
+                ) : pc?.bridge ? (
+                  <span className="likedby bridge" data-testid="bridge">
+                    ✨ Something for everyone
+                  </span>
+                ) : null}
+              </>
+            );
+          }}
+          empty={empty}
+        />
+      )}
+      {!voting && !suggest && cards.length && host ? (
+        <div style={{ paddingBottom: 12 }}>{revealButton}</div>
+      ) : null}
     </div>
   );
 }
@@ -265,9 +378,24 @@ function Room({ code, token }: { code: string; token: string }) {
 export default function Party() {
   const { code = "" } = useParams();
   const token = usePartyStore((s) => s.parties[code]?.token);
+  const leave = usePartyStore((s) => s.leave);
+  const [ended, setEnded] = useState<{ code: string; host: boolean } | null>(null);
+  const onClosed = useCallback(
+    (host: boolean) => {
+      setEnded({ code, host });
+      leave(code);
+    },
+    [code, leave],
+  );
   return (
     <Frame tabs={false} header={<LaptopHeader />}>
-      {token ? <Room key={code} code={code} token={token} /> : <JoinParty code={code} />}
+      {ended?.code === code ? (
+        <PartyClosed host={ended.host} />
+      ) : token ? (
+        <Room key={code} code={code} token={token} onClosed={onClosed} />
+      ) : (
+        <JoinParty code={code} onClosed={() => onClosed(false)} />
+      )}
     </Frame>
   );
 }

@@ -6,15 +6,15 @@ import { persist } from "zustand/middleware";
 export interface PartyMembership {
   token: string;
   member_id: string;
-  /** the match movie id this device already showed */
-  shownMatch?: number | null;
+  /** the match this device already showed (see `matchKey`) */
+  shownMatch?: string | number | null;
 }
 
 export interface PartyStore {
   parties: Record<string, PartyMembership>;
   join(code: string, token: string, memberId: string): void;
   leave(code: string): void;
-  markShown(code: string, movieId: number): void;
+  markShown(code: string, key: string): void;
 }
 
 export const usePartyStore = create<PartyStore>()(
@@ -25,10 +25,10 @@ export const usePartyStore = create<PartyStore>()(
         set((s) => ({ parties: { ...s.parties, [code]: { token, member_id, shownMatch: null } } })),
       leave: (code) =>
         set((s) => ({ parties: Object.fromEntries(Object.entries(s.parties).filter(([k]) => k !== code)) })),
-      markShown: (code, movieId) =>
+      markShown: (code, key) =>
         set((s) => {
           const p = s.parties[code];
-          return p ? { parties: { ...s.parties, [code]: { ...p, shownMatch: movieId } } } : {};
+          return p ? { parties: { ...s.parties, [code]: { ...p, shownMatch: key } } } : {};
         }),
     }),
     { name: "vibespace-party", version: 1 },

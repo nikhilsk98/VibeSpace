@@ -5,6 +5,7 @@ import { REDUCED_MOTION } from "@/hooks/useMedia";
 import Party from "@/pages/Party";
 import PartyMatchPage from "@/pages/PartyMatch";
 import PartyNew from "@/pages/PartyNew";
+import { useAuth } from "@/store/auth";
 import { usePartyStore } from "@/store/party";
 import { freshSession, useSession } from "@/store/session";
 import { at, card, renderAt } from "./fixtures";
@@ -127,7 +128,7 @@ describe("Watch party", () => {
     );
     renderAt(null, "/party/ABCD", routes);
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/party/ABCD/match"));
-    expect(usePartyStore.getState().parties.ABCD?.shownMatch).toBe(7);
+    expect(usePartyStore.getState().parties.ABCD?.shownMatch).toBe("7:pick");
   });
 
   it("shows the group match with each member's percent", async () => {
@@ -150,5 +151,100 @@ describe("Watch party", () => {
     fireEvent.click(screen.getByRole("button", { name: "Leave party" }));
     expect(await screen.findByText("mood")).toBeInTheDocument();
     expect(usePartyStore.getState().parties.ABCD).toBeUndefined();
+  });
+
+  it("shows the bridge badge and the far-tastes banner (dismissible)", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    mockFetch((url) =>
+      url.endsWith("/cards")
+        ? [200, { cards: [{ ...card(1), liked_by: [], bridge: true }] }]
+        : [200, state({ taste_gap: "far" })],
+    );
+    renderAt(null, "/party/ABCD", routes);
+    expect(await screen.findByTestId("bridge")).toHaveTextContent("Something for everyone");
+    expect(await screen.findByText(/Your tastes are pretty different tonight/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Your tastes are pretty different tonight/)).not.toBeInTheDocument();
+    expect(document.querySelector(".deck.party-deck")).not.toBeNull();
+  });
+
+  it("asks the host to reveal a compromise or start a vote when there is no perfect match", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    const fetchMock = mockFetch((url) =>
+      url.endsWith("/cards")
+        ? [200, { cards: [] }]
+        : url.endsWith("/vote/start")
+          ? [
+              200,
+              {
+                party: state({
+                  status: "voting",
+                  vote: { options: [pick(7)], votes_cast: 0, members_total: 2, your_vote: null },
+                }),
+              },
+            ]
+          : [200, state({ suggest_reveal: true })],
+    );
+    renderAt(null, "/party/ABCD", routes);
+    expect(await screen.findByRole("heading", { name: "No perfect match yet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reveal best compromise" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Start a quick vote" }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/vote/start"))).toBe(true),
+    );
+  });
+
+  it("lets everyone vote and shows how many voted", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m2");
+    const vote = (your: number | null, cast: number) => ({
+      options: [pick(7), { ...pick(8), group_percent: 75 }, { ...pick(9), group_percent: 60 }],
+      votes_cast: cast,
+      members_total: 2,
+      your_vote: your,
+    });
+    const fetchMock = mockFetch((url) =>
+      url.endsWith("/vote")
+        ? [200, { party: state({ status: "voting", vote: vote(8, 1), you: "m2" }) }]
+        : [200, state({ status: "voting", vote: vote(null, 0), you: "m2" })],
+    );
+    renderAt(null, "/party/ABCD", routes);
+    expect(await screen.findByText("0 of 2 voted")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Movie 8/ }));
+    expect(await screen.findByText("1 of 2 voted")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Movie 8/ })).toHaveAttribute("aria-pressed", "true");
+    const call = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/vote")) as [string, RequestInit];
+    expect(JSON.parse(String(call[1].body))).toEqual({ movie_id: 8 });
+  });
+
+  it("says the host ended the party and forgets the token", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m2");
+    mockFetch(() => [409, { error: { code: "party_closed", message: "Closed" }, request_id: "r" }]);
+    renderAt(null, "/party/ABCD", routes);
+    expect(await screen.findByText("The host ended this party")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start your own" })).toHaveAttribute("href", "/mood");
+    expect(usePartyStore.getState().parties.ABCD).toBeUndefined();
+  });
+
+  it("titles a compromise and offers the host a quick vote", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    mockFetch(() => [
+      200,
+      state({ status: "matched", match: { ...pick(), perfect: false, everyone_liked: false } }),
+    ]);
+    renderAt(null, "/party/ABCD/match", routes);
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
+      "No perfect match tonight — here's the best compromise",
+    );
+    expect(await screen.findByRole("button", { name: "Start a quick vote" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep swiping" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "End party" })).toBeInTheDocument();
+  });
+
+  it("prefills the name with the signed-in account's name", () => {
+    useAuth.setState({ user: { uid: "u1", displayName: "Alex", email: null, photoURL: null } });
+    mockFetch(() => [200, {}]);
+    renderAt(null, "/party/new", routes);
+    expect(screen.getByLabelText("Your name")).toHaveValue("Alex");
+    useAuth.setState({ user: null });
   });
 });
