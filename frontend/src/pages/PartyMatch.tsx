@@ -1,0 +1,174 @@
+/** Watch party: "It's a group match!" with the group %, how each member swiped it, where to watch and the runners-up. */
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ApiError } from "@/api/client";
+import { partyApi, type PartyMatch as GroupPick, type PartyState } from "@/api/party";
+import { Frame, LaptopHeader, Wordmark } from "@/components/Layout";
+import { Empty, ErrorState, Skeleton } from "@/components/States";
+import { providerChips } from "@/lib/format";
+import { usePartyStore } from "@/store/party";
+
+const MARK: Record<string, { text: string; label: string }> = {
+  like: { text: "✓", label: "liked" },
+  superlike: { text: "✓", label: "super liked" },
+  pass: { text: "✗", label: "passed" },
+  seen: { text: "✗", label: "seen it" },
+};
+
+function MemberRows({ pick }: { pick: GroupPick }) {
+  return (
+    <ul className="prows" aria-label="How everyone swiped">
+      {pick.members.map((m) => {
+        const mark = m.action ? MARK[m.action] : undefined;
+        return (
+          <li key={m.id} data-testid="party-member-row">
+            <b>{m.name}</b>
+            <span className={`pmark ${m.action ?? "none"}`} aria-label={mark?.label ?? "no swipe"}>
+              {mark?.text ?? "–"}
+            </span>
+            <em>{m.percent}%</em>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export default function PartyMatch() {
+  const { code = "" } = useParams();
+  const navigate = useNavigate();
+  const token = usePartyStore((s) => s.parties[code]?.token);
+  const leave = usePartyStore((s) => s.leave);
+  const markShown = usePartyStore((s) => s.markShown);
+  const [party, setParty] = useState<PartyState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const back = `/party/${encodeURIComponent(code)}`;
+
+  useEffect(() => {
+    if (!token) return;
+    let stop = false;
+    partyApi.get(code, token).then(
+      (p) => {
+        if (stop) return;
+        setParty(p);
+        if (p.match) markShown(code, p.match.movie.id);
+      },
+      (e: unknown) => {
+        if (stop) return;
+        if (e instanceof ApiError && e.status === 401) leave(code);
+        else setError(e instanceof Error ? e.message : "Something went wrong");
+      },
+    );
+    return () => {
+      stop = true;
+    };
+  }, [code, token, attempt, leave, markShown]);
+
+  const pick = party?.match ?? null;
+  let body;
+  if (!token) {
+    body = (
+      <Empty title="You're not in this party">
+        <Link to={back} className="ghost2">
+          Join {code}
+        </Link>
+      </Empty>
+    );
+  } else if (error) {
+    body = (
+      <ErrorState title="Something went wrong" message={error} onRetry={() => setAttempt((a) => a + 1)} />
+    );
+  } else if (!party) {
+    body = <Skeleton style={{ height: 320, borderRadius: 22 }} />;
+  } else if (!pick) {
+    body = (
+      <Empty title="No group pick yet">
+        <span>Keep swiping: the host reveals the pick.</span>
+      </Empty>
+    );
+  } else {
+    const m = pick.movie;
+    const chips = providerChips(m);
+    body = (
+      <>
+        <div className="pmatch">
+          {m.poster_url ? <img src={m.poster_url} alt="" /> : null}
+          <div>
+            <h2>{m.title}</h2>
+            {m.year ? <p>{m.year}</p> : null}
+            <strong className="pbig" aria-label={`${pick.group_percent}% group match`}>
+              {pick.group_percent}%
+            </strong>
+            <small>group match</small>
+            {pick.everyone_liked ? <span className="ptag">Everyone liked this</span> : null}
+          </div>
+        </div>
+        <MemberRows pick={pick} />
+        <section className="wtw" aria-label="Where to watch">
+          <small>Where to watch</small>
+          {chips.length ? (
+            <div className="prov">
+              {chips.map((c) => (
+                <span key={c.label} className={c.kind === "other" ? "" : c.kind}>
+                  {c.label}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <small style={{ color: "var(--text)" }}>
+              {m.availability_summary || "Not streaming in the US right now"}
+            </small>
+          )}
+        </section>
+        {party.runners_up.length ? (
+          <section aria-label="Also liked tonight">
+            <h3 style={{ margin: "6px 0", color: "var(--title)", fontSize: 14 }}>Also liked tonight</h3>
+            <ul className="prows">
+              {party.runners_up.slice(0, 2).map((r) => (
+                <li key={r.movie.id}>
+                  <b>{r.movie.title}</b>
+                  {r.movie.year ? <small>{r.movie.year}</small> : null}
+                  <em>{r.group_percent}%</em>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Frame tabs={false} header={<LaptopHeader />}>
+      <div className="page party" style={{ gap: 14 }}>
+        <div className="bar phone-only">
+          <Wordmark />
+        </div>
+        <h1 className="h" style={{ fontSize: 27, marginTop: 18 }}>
+          It's a group match!
+        </h1>
+        {body}
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto", paddingBottom: 16 }}
+        >
+          {token ? (
+            <button type="button" className="cta" onClick={() => navigate(back)}>
+              Keep swiping
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="ghost2"
+            onClick={() => {
+              leave(code);
+              navigate("/mood");
+            }}
+          >
+            Leave party
+          </button>
+        </div>
+      </div>
+    </Frame>
+  );
+}

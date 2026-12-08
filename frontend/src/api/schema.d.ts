@@ -666,6 +666,108 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/party": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start a watch party (you are its host) */
+    post: operations["party_create_api_party_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/party/{code}/join": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Join a watch party with a name (no account needed) */
+    post: operations["party_join_api_party__code__join_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/party/{code}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The party now (poll it) */
+    get: operations["party_get_api_party__code__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/party/{code}/cards": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Your next party cards */
+    post: operations["party_cards_api_party__code__cards_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/party/{code}/swipes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Swipe in a party */
+    post: operations["party_swipe_api_party__code__swipes_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/party/{code}/reveal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Host only: reveal the best group pick now */
+    post: operations["party_reveal_api_party__code__reveal_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1250,6 +1352,20 @@ export interface components {
       swipes: number;
     };
     /**
+     * MemberPercentOut
+     * @description One member's match with the group pick.
+     */
+    MemberPercentOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Percent */
+      percent: number;
+      /** Action */
+      action?: ("like" | "pass" | "superlike" | "seen") | null;
+    };
+    /**
      * MeterComponentsOut
      * @description Points behind the meter: fit (likes x their match %), consistency (up to 15), lead (up to 20).
      */
@@ -1513,6 +1629,179 @@ export interface components {
        * @description ids never to suggest again: earlier evenings (seen, passed, liked, matched) and earlier rounds tonight
        */
       exclude?: number[];
+    };
+    /**
+     * PartyCardOut
+     * @description A party card: a solo card plus who else in the party liked it.
+     */
+    PartyCardOut: {
+      /** Id */
+      id: number;
+      /** Slug */
+      slug: string;
+      /** Title */
+      title: string;
+      /** Year */
+      year: number | null;
+      /** Runtime */
+      runtime: number | null;
+      /** Genres */
+      genres: string[];
+      /** Certification */
+      certification: string | null;
+      /** Intro */
+      intro: string;
+      /** Poster Url */
+      poster_url: string | null;
+      /** Backdrop Url */
+      backdrop_url: string | null;
+      trailer: components["schemas"]["TrailerOut"] | null;
+      /** Match Percent */
+      match_percent: number;
+      /** Vibe Tags */
+      vibe_tags: string[];
+      /** Cast */
+      cast: components["schemas"]["CastOut"][];
+      providers: components["schemas"]["ProvidersOut"];
+      /** Availability Summary */
+      availability_summary: string;
+      /** Liked By */
+      liked_by?: string[];
+    };
+    /**
+     * PartyCardsIn
+     * @description Ask for the next cards.
+     */
+    PartyCardsIn: {
+      /**
+       * Count
+       * @default 10
+       */
+      count: number;
+      /** Queued */
+      queued?: number[];
+    };
+    /**
+     * PartyCardsOut
+     * @description The member's next cards.
+     */
+    PartyCardsOut: {
+      /** Cards */
+      cards: components["schemas"]["PartyCardOut"][];
+    };
+    /**
+     * PartyCreateIn
+     * @description Start a party.
+     */
+    PartyCreateIn: {
+      /** Moods */
+      moods: (
+        "hyped" | "cozy" | "inspired" | "scared" | "laughing" | "mind_blown" | "in_love" | "thoughtful"
+      )[];
+      /** Feeling */
+      feeling?: ("drained" | "stressed" | "bored" | "restless" | "heartbroken" | "fine_actually") | null;
+      /** Services */
+      services?: number[];
+      /** Name */
+      name: string;
+    };
+    /**
+     * PartyJoinIn
+     * @description Join a party.
+     */
+    PartyJoinIn: {
+      /** Name */
+      name: string;
+    };
+    /**
+     * PartyJoinedOut
+     * @description Create or join: the member token (keep it; it is shown once) and the party.
+     */
+    PartyJoinedOut: {
+      /** Code */
+      code: string;
+      /** Token */
+      token: string;
+      /** Member Id */
+      member_id: string;
+      party: components["schemas"]["PartyStateOut"];
+    };
+    /**
+     * PartyMatchOut
+     * @description A group pick.
+     */
+    PartyMatchOut: {
+      movie: components["schemas"]["CardOut"];
+      /** Group Percent */
+      group_percent: number;
+      /** Everyone Liked */
+      everyone_liked: boolean;
+      /** Members */
+      members: components["schemas"]["MemberPercentOut"][];
+    };
+    /**
+     * PartyMemberOut
+     * @description A member as everyone sees them.
+     */
+    PartyMemberOut: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Swipes */
+      swipes: number;
+      /** Likes */
+      likes: number;
+      /** Is Host */
+      is_host: boolean;
+      /** Is You */
+      is_you: boolean;
+    };
+    /**
+     * PartyStateOut
+     * @description The party as the caller sees it.
+     */
+    PartyStateOut: {
+      /** Code */
+      code: string;
+      /** Moods */
+      moods: string[];
+      /** Feeling */
+      feeling?: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "open" | "matched";
+      /** Host Member Id */
+      host_member_id: string;
+      /** You */
+      you: string;
+      /** Members */
+      members: components["schemas"]["PartyMemberOut"][];
+      match?: components["schemas"]["PartyMatchOut"] | null;
+      /** Runners Up */
+      runners_up?: components["schemas"]["PartyMatchOut"][];
+    };
+    /**
+     * PartySwipeIn
+     * @description One swipe in a party.
+     */
+    PartySwipeIn: {
+      /** Movie Id */
+      movie_id: number;
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "like" | "pass" | "superlike" | "seen";
+    };
+    /**
+     * PartySwipeOut
+     * @description The party after the swipe.
+     */
+    PartySwipeOut: {
+      party: components["schemas"]["PartyStateOut"];
     };
     /**
      * PostersOut
@@ -5373,6 +5662,489 @@ export interface operations {
       };
       /** @description Conflict (already swiped differently, room full or closed) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_create_api_party_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PartyCreateIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartyJoinedOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_join_api_party__code__join_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PartyJoinIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartyJoinedOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_get_api_party__code__get: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Party-Token"?: string | null;
+      };
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartyStateOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_cards_api_party__code__cards_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Party-Token"?: string | null;
+      };
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PartyCardsIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartyCardsOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_swipe_api_party__code__swipes_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Party-Token"?: string | null;
+      };
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PartySwipeIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartySwipeOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid input */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Rate limit exceeded (see Retry-After) */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description API v2 unavailable (database not configured or not ready) */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  party_reveal_api_party__code__reveal_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        "X-Party-Token"?: string | null;
+      };
+      path: {
+        /** @description Party code */
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PartySwipeOut"];
+        };
+      };
+      /** @description Malformed request body (not valid JSON) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Invalid or expired token (the token is optional) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
         headers: {
           [name: string]: unknown;
         };

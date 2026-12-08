@@ -1,0 +1,116 @@
+/**
+ * Watch party (group swipe) API: hand-written types and a small fetch helper. Every call but create/join carries the
+ * member's `X-Party-Token`. Errors use the API's error model and throw the app's `ApiError`.
+ */
+import { ApiError, requestId } from "./client";
+import type { Card, FeelingId, MoodId } from "./types";
+import type { Action } from "@/store/session";
+
+export interface PartyMember {
+  id: string;
+  name: string;
+  swipes: number;
+  likes: number;
+  is_host: boolean;
+  is_you: boolean;
+}
+
+export interface PartyMatch {
+  movie: Card;
+  group_percent: number;
+  everyone_liked: boolean;
+  members: { id: string; name: string; percent: number; action: Action | null }[];
+}
+
+export interface PartyState {
+  code: string;
+  moods: MoodId[];
+  feeling: FeelingId | null;
+  status: "open" | "matched";
+  host_member_id: string;
+  you: string;
+  members: PartyMember[];
+  match: PartyMatch | null;
+  runners_up: PartyMatch[];
+}
+
+/** A party card: the same card as /api/recommendations plus the names of the other members who liked it. */
+export type PartyCard = Card & { liked_by: string[] };
+
+export interface PartyJoined {
+  code: string;
+  token: string;
+  member_id: string;
+  party: PartyState;
+}
+
+export interface CreatePartyBody {
+  moods: MoodId[];
+  feeling?: FeelingId | null;
+  name: string;
+  services?: number[];
+}
+
+async function call<T>(method: "GET" | "POST", path: string, body?: unknown, token?: string): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json", "X-Request-ID": requestId() };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers["X-Party-Token"] = token;
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      credentials: "same-origin",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "offline", "You seem to be offline. Check your connection and try again.");
+  }
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = null;
+  }
+  if (!res.ok) {
+    const e = (parsed as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    throw new ApiError(
+      res.status,
+      typeof e?.code === "string" ? e.code : res.status >= 500 ? "unavailable" : "error",
+      typeof e?.message === "string" && e.message ? e.message : `Request failed (${res.status})`,
+    );
+  }
+  return parsed as T;
+}
+
+const enc = (code: string) => `/api/party/${encodeURIComponent(code)}`;
+
+export const partyApi = {
+  create: (body: CreatePartyBody) => call<PartyJoined>("POST", "/api/party", body),
+  join: (code: string, name: string) => call<PartyJoined>("POST", `${enc(code)}/join`, { name }),
+  get: (code: string, token: string) => call<PartyState>("GET", enc(code), undefined, token),
+  cards: (code: string, token: string, queued: number[], count = 10) =>
+    call<{ cards: PartyCard[] }>("POST", `${enc(code)}/cards`, { count, queued }, token),
+  swipe: (code: string, token: string, movieId: number, action: Action) =>
+    call<{ party: PartyState }>("POST", `${enc(code)}/swipes`, { movie_id: movieId, action }, token),
+  reveal: (code: string, token: string) =>
+    call<{ party: PartyState }>("POST", `${enc(code)}/reveal`, undefined, token),
+};
+
+/** A friendly line for a create/join failure. */
+export function partyErrorText(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 404) return "No party with that code. Check the link and try again.";
+    if (e.code === "party_full") return "This party is full (8 people max).";
+    if (e.code === "party_closed") return "This party has ended.";
+    return e.message;
+  }
+  return "Something went wrong. Try again.";
+}
+
+/** "Nisha", "Nisha and Anuj", "Nisha, Anuj and Sam" */
+export function namesText(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}

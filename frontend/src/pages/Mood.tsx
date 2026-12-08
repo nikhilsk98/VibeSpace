@@ -124,6 +124,15 @@ export default function Mood() {
           >
             Start swiping
           </button>
+          <button
+            type="button"
+            className="ghost2"
+            style={laptop ? { width: 280, marginTop: 10 } : { width: "100%", marginTop: 10 }}
+            disabled={moods.length === 0}
+            onClick={() => navigate("/party/new")}
+          >
+            Watch with friends
+          </button>
           {moods.length === 0 ? (
             <p className="note" role="status">
               Pick at least one mood to start.

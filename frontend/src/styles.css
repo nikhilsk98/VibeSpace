@@ -3388,3 +3388,154 @@ a.pin {
     color: var(--text);
   }
 }
+
+/* ------------------------------------------------------------------ watch party */
+.party .pcode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.party .pcode small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-text);
+}
+.party .pcode strong {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: var(--title);
+}
+.pmembers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pmembers li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+.pmembers li.you {
+  border-color: var(--ink);
+  background: var(--tint);
+}
+.pmembers b {
+  color: var(--title);
+}
+.pmembers em,
+.pmembers .host {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.pmembers small {
+  color: var(--muted-text);
+}
+.likedby {
+  position: absolute;
+  top: 62px;
+  left: 10px;
+  z-index: 3;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--main);
+  color: var(--onmain);
+  font-size: 11.5px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pmatch {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.pmatch img {
+  width: 120px;
+  border-radius: 14px;
+  flex: none;
+}
+.pmatch h2 {
+  margin: 0;
+  color: var(--title);
+  font-size: 20px;
+}
+.pmatch p {
+  margin: 2px 0 8px;
+  color: var(--muted-text);
+}
+.pmatch .pbig {
+  display: block;
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--main);
+}
+.pmatch small {
+  color: var(--muted-text);
+}
+.ptag {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.prows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.prows b {
+  color: var(--title);
+  flex: 1;
+}
+.prows small {
+  color: var(--muted-text);
+}
+.prows em {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--main);
+}
+.pmark.like,
+.pmark.superlike {
+  color: var(--main);
+}
+.pmark.pass,
+.pmark.seen {
+  color: var(--pass);
+}
+.pmark.none {
+  color: var(--muted-text);
+}
