@@ -4,7 +4,8 @@ Used by the tests and by local ``act`` runs of ``monitor.yml``, where Cloud Logg
 are not reachable::
 
     python -m monitoring.demo_inputs --out demo --mode skewed --n 250
-    python -m monitoring.monitor --assets demo/assets --logs-file demo/logs.json --out monitoring-out
+    python -m monitoring.monitor --assets demo/assets --logs-file demo/logs.json --simulation skewed \
+        --out monitoring-out
 
 writes ``demo/assets/reference/{reference.parquet, reference_meta.json}`` and ``demo/logs.json``.
 """

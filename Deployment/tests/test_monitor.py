@@ -101,11 +101,28 @@ def test_log_frame_empty_and_bad_numbers() -> None:
 
 def test_payload_filtering() -> None:
     entries = _entries(3, 1, label="normal") + _entries(2, 2, label="smoke") + _entries(2, 3, label=None)
+    entries += _entries(4, 4, label="load-test") + _entries(2, 5, label="skewed") + _entries(1, 6, label="")
     entries.append({"jsonPayload": {"event": "request", "endpoint": "/recommend", "status": 200}})
     entries.append({"jsonPayload": {"event": "request", "endpoint": "/predict", "status": 422, "input": {}}})
-    assert len(monitor.payloads(entries, ["smoke"])) == 5
+    # the scheduled run: only real traffic (no label, or an empty one), never load tests or simulator runs
+    real = monitor.payloads(entries, ["smoke"])
+    assert len(real) == 3 and all(not p.get("simulation") for p in real)
     assert len(monitor.payloads(entries, ["smoke"], "normal")) == 3
-    assert monitor.payloads(entries, ["smoke"])[0]["time"].startswith("2026-12-02")
+    assert len(monitor.payloads(entries, ["smoke"], "load-test")) == 4
+    assert monitor.payloads(entries, ["smoke"], "smoke") == []  # excluded even when asked for
+    assert real[0]["time"].startswith("2026-12-02")
+
+
+def test_load_test_and_simulator_traffic_never_trigger_retraining(tmp_path: Path) -> None:
+    """The 12-07 window: 7,595 identical load-test calls and 420 simulator calls next to 30 real ones."""
+    ref, meta = _reference(400)
+    entries = (
+        _entries(300, 21, label="load-test", english=0.0, runtime=101.0)
+        + _entries(250, 22, shift=0.25, label="skewed", english=0.1, runtime=170.0)
+        + _entries(30, 23, label=None)
+    )
+    result = monitor.run_monitor(ref, meta, entries, THRESHOLDS, tmp_path, evidently_runner=_no_evidently)
+    assert result["decision"] == "insufficient_data" and result["requests"] == 30
 
 
 def test_decide_rules() -> None:
@@ -137,7 +154,7 @@ def test_run_monitor_normal_is_ok(tmp_path: Path) -> None:
 def test_run_monitor_skewed_is_drift(tmp_path: Path) -> None:
     ref, meta = _reference()
     skewed = demo_inputs.skewed_entries(300)
-    result = monitor.run_monitor(ref, meta, skewed, THRESHOLDS, None, None, None, ("", ""), _no_evidently)
+    result = monitor.run_monitor(ref, meta, skewed, THRESHOLDS, None, None, "skewed", ("", ""), _no_evidently)
     assert result["decision"] == "drift"
     assert result["drift"]["psi"]["language_group"] > 0.2 and result["drift"]["psi"]["runtime"] > 0.2
     assert any("prediction drift" in r for r in result["reasons"])
@@ -166,6 +183,9 @@ def test_cli_with_logs_file_and_decay(tmp_path: Path, capsys: pytest.CaptureFixt
     logs.write_text(json.dumps(_entries(250, 11, shift=0.25, label="skewed", english=0.1, runtime=170.0)))
     out = tmp_path / "out"
     args = ["--assets", str(assets), "--config", str(CONFIG), "--out", str(out), "--logs-file", str(logs)]
+    # labelled simulator traffic is not real traffic: the scheduled run (no filter) does not judge it
+    assert monitor.main(args, evidently_runner=_no_evidently) == 4
+    args += ["--simulation", "skewed"]
     assert monitor.main(args, evidently_runner=_no_evidently) == 2
     assert json.loads((out / "decision.json").read_text())["decision"] == "drift"
     assert '"decision": "drift"' in capsys.readouterr().out
@@ -181,7 +201,7 @@ def test_cli_reads_cloud_logging(tmp_path: Path) -> None:
 
     def runner(command: list[str], **kwargs: Any) -> SimpleNamespace:
         calls.append(command)
-        return SimpleNamespace(returncode=0, stdout=json.dumps(_entries(220, 12)), stderr="")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(_entries(220, 12, label=None)), stderr="")
 
     args = [
         "--assets",

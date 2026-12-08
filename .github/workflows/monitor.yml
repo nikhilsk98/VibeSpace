@@ -28,7 +28,7 @@ on:
         type: string
         default: ""
       simulation:
-        description: "Only requests with this simulation label (demo runs); empty = all real traffic"
+        description: "Only requests with this simulation label (demo runs); empty = real traffic only (no load tests or simulator runs)"
         type: string
         default: ""
       trigger_retraining:
@@ -159,7 +159,7 @@ jobs:
           if [[ -n "${ACT:-}" ]]; then
             echo "act: Cloud Logging skipped; synthetic skewed traffic (expected decision: drift)"
             .venv-monitor/bin/python -m monitoring.demo_inputs --out demo --mode skewed --n 250
-            args+=(--assets demo/assets --logs-file demo/logs.json)
+            args+=(--assets demo/assets --logs-file demo/logs.json --simulation skewed)
           else
             args+=(--assets assets --project "${PROJECT_ID}" --decay "${OUT}/decay.json")
             [[ -n "${INPUT_SINCE:-}" ]] && args+=(--since "${INPUT_SINCE}")

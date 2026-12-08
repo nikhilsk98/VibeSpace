@@ -6,7 +6,8 @@ import { useAuth } from "@/store/auth";
 import { useUi } from "@/store/ui";
 import { Sheet } from "./Sheet";
 
-export const EMAIL_KEY = "vibespace-email-for-signin";
+export { EMAIL_KEY } from "@/lib/account";
+import { EMAIL_KEY } from "@/lib/account";
 
 export function SignInSheet() {
   const { signInOpen, signInReason, closeSignIn, showToast } = useUi();

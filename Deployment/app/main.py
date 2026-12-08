@@ -188,6 +188,19 @@ async def start_v2(
     raise AssertionError("unreachable")
 
 
+def private_response(request: Request, response: Response) -> None:
+    """A response to a signed-in request is that user's alone: no browser, proxy or CDN (the Vercel rewrite) may keep
+    it or hand it to another caller. Every /api and /v2 response also varies by Authorization, so a cached guest
+    answer (moods, posters) is never served for a signed-in request or the other way round."""
+    if not request.url.path.startswith(("/api/", "/v2/")):
+        return
+    vary = response.headers.get("Vary")
+    if "authorization" not in (vary or "").lower():
+        response.headers["Vary"] = f"{vary}, Authorization" if vary else "Authorization"
+    if request.headers.get("authorization"):
+        response.headers["Cache-Control"] = "private, no-store"
+
+
 def create_app(
     settings: Settings | None = None,
     services: Services | None = None,
@@ -430,6 +443,7 @@ def create_app(
             **request.state.log_extra,
         )
         response.headers["X-Request-ID"] = request_id
+        private_response(request, response)
         return response
 
     @app.exception_handler(RequestValidationError)

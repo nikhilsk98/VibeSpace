@@ -66,7 +66,12 @@ def fetch_logs(
 
 
 def payloads(entries: list[dict[str, Any]], exclude: list[str], simulation: str | None = None) -> list[dict[str, Any]]:
-    """``/predict`` payloads with an input summary and a prediction, excluding / selecting simulation labels."""
+    """``/predict`` payloads with an input summary and a prediction.
+
+    Without ``simulation`` only real traffic counts: every request with a simulation label (load tests, the drift
+    simulator's ``normal`` / ``skewed`` runs, smoke tests, canary probes) is left out. With ``simulation`` only that
+    label counts (demo runs), unless it is one of ``exclude``.
+    """
     out = []
     for entry in entries:
         payload = entry.get("jsonPayload", entry)
@@ -74,8 +79,8 @@ def payloads(entries: list[dict[str, Any]], exclude: list[str], simulation: str 
             continue
         if int(payload.get("status", 0)) != 200 or not payload.get("input") or not payload.get("prediction"):
             continue
-        label = payload.get("simulation")
-        if label in exclude or (simulation is not None and label != simulation):
+        label = payload.get("simulation") or None
+        if label in exclude or label != simulation:
             continue
         if "time" not in payload and entry.get("timestamp"):
             payload = {**payload, "time": entry["timestamp"]}
