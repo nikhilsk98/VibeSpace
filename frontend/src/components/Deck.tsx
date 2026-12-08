@@ -55,6 +55,7 @@ export function Deck({
   height,
   keyboard = true,
   empty,
+  className,
 }: {
   cards: Card[];
   onSwipe: (card: Card, action: Action) => void;
@@ -65,6 +66,8 @@ export function Deck({
   height?: number;
   keyboard?: boolean;
   empty?: ReactNode;
+  /** extra class on the deck (the watch party hides the details hint with it) */
+  className?: string;
 }) {
   const reduce = useMedia(REDUCED_MOTION);
   const topRef = useRef<HTMLElement>(null);
@@ -168,7 +171,7 @@ export function Deck({
   return (
     <>
       <div
-        className="deck"
+        className={className ? `deck ${className}` : "deck"}
         role="group"
         aria-roledescription="card deck"
         aria-label="Movie deck. Arrow keys: right like, left pass, up super like, down seen it. Enter opens the details."

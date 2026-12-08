@@ -17,6 +17,7 @@ from slowapi import Limiter
 
 from app.api import schemas
 from app.api.config import ApiSettings
+from app.api.party import add_party_routes
 from app.api.service import AppService
 from app.logging_utils import SIMULATION_HEADER
 from app.v2.api import ERRORS, OPTIONAL_AUTH, PUBLIC_ERRORS, known_query_only, optional_user, services, verified_user
@@ -384,6 +385,9 @@ def build_api_router(limiter: Limiter, settings: ApiSettings) -> APIRouter:
     async def api_seen(request: Request, response: Response, api: Api, auth: Signed, body: schemas.SeenIn) -> Response:
         await api.put_seen(await user_of(request, auth), body.movie_id, body.rating)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    # ------------------------------------------------------------------ watch party (app/api/party.py)
+    add_party_routes(router, limit, event_limit, public_body)
 
     return router
 

@@ -14,6 +14,9 @@ const Matches = lazy(() => import("@/pages/Matches"));
 const Profile = lazy(() => import("@/pages/Profile"));
 const AuthFinish = lazy(() => import("@/pages/AuthFinish"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
+const PartyNew = lazy(() => import("@/pages/PartyNew"));
+const Party = lazy(() => import("@/pages/Party"));
+const PartyMatch = lazy(() => import("@/pages/PartyMatch"));
 
 export default function App() {
   useTheme();
@@ -33,6 +36,9 @@ export default function App() {
           <Route path="/match" element={<Match />} />
           <Route path="/matches" element={<Matches />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/party/new" element={<PartyNew />} />
+          <Route path="/party/:code" element={<Party />} />
+          <Route path="/party/:code/match" element={<PartyMatch />} />
           <Route path="/auth/finish" element={<AuthFinish />} />
           <Route path="/home" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
