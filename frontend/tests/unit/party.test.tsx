@@ -8,7 +8,13 @@ import PartyNew from "@/pages/PartyNew";
 import { useAuth } from "@/store/auth";
 import { usePartyStore } from "@/store/party";
 import { freshSession, useSession } from "@/store/session";
+import { useLocation } from "react-router-dom";
 import { at, card, renderAt } from "./fixtures";
+
+function DetailsProbe() {
+  const state = useLocation().state as { fromParty?: string } | null;
+  return <p data-testid="details-probe">details from {state?.fromParty ?? "nowhere"}</p>;
+}
 import { media } from "./setup";
 
 function state(over: Partial<PartyState> = {}): PartyState {
@@ -53,6 +59,7 @@ function mockFetch(handler: Handler) {
 }
 
 const routes = [
+  at("/movie/:idSlug", <DetailsProbe />),
   at("/party/new", <PartyNew />),
   at("/party/:code", <Party />),
   at("/party/:code/match", <PartyMatchPage />),
@@ -262,6 +269,61 @@ describe("Watch party", () => {
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/party\/ABCD$/), {
       timeout: 6000,
     });
+  });
+
+  it("a tap on a party card opens its details, marked as from the party", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    mockFetch((url) =>
+      url.endsWith("/cards") ? [200, { cards: [{ ...card(1), liked_by: [] }] }] : [200, state()],
+    );
+    renderAt(null, "/party/ABCD", routes);
+    await screen.findByRole("heading", { level: 2, name: "Movie 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Tap for details: Movie 1" }));
+    expect(await screen.findByTestId("details-probe")).toHaveTextContent("details from ABCD");
+  });
+
+  it("undo is off until a swipe, then puts the card back on top", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    const fetchMock = mockFetch((url) => {
+      if (url.endsWith("/cards"))
+        return [200, { cards: [card(1), card(2)].map((c) => ({ ...c, liked_by: [] })) }];
+      if (url.endsWith("/undo")) return [200, { movie_id: 1, party: state() }];
+      return [200, url.endsWith("/swipes") ? { party: state() } : state()];
+    });
+    renderAt(null, "/party/ABCD", routes);
+    await screen.findByRole("heading", { level: 2, name: "Movie 1" });
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Like" }));
+    await screen.findByRole("heading", { level: 2, name: "Movie 2" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Movie 1" })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith("/api/party/ABCD/undo"))).toBe(true);
+  });
+
+  it("the swipe buttons carry hover tips with their keys", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    mockFetch((url) =>
+      url.endsWith("/cards") ? [200, { cards: [{ ...card(1), liked_by: [] }] }] : [200, state()],
+    );
+    renderAt(null, "/party/ABCD", routes);
+    await screen.findByRole("heading", { level: 2, name: "Movie 1" });
+    const tips = ["Pass", "Super like", "Like", "Seen it"].map((n) =>
+      screen.getByRole("button", { name: n }).getAttribute("data-tip"),
+    );
+    expect(tips).toEqual(["Pass (←)", "Super like (↑)", "Like (→)", "Seen it (↓)"]);
+  });
+
+  it("the host can start a quick vote from any group pick, not only a compromise", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    mockFetch(() => [200, state({ status: "matched", match: { ...pick(), perfect: true } })]);
+    renderAt(null, "/party/ABCD/match", routes);
+    expect(await screen.findByRole("button", { name: "Not sure? Start a quick vote" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Movie 7" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/movie/7"),
+    );
   });
 
   it("prefills the name with the signed-in account's name", () => {

@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import type { DetailsState } from "@/hooks/useSwipe";
 import { ApiError } from "@/api/client";
 import {
   hostErrorText,
@@ -155,6 +156,8 @@ function Room({
   const [revealing, setRevealing] = useState(false);
   const [gapHidden, setGapHidden] = useState(false);
   const dealt = useRef<number[]>([]);
+  // the cards swiped here, newest last: undo puts the last one back on top
+  const [swiped, setSwiped] = useState<PartyCard[]>([]);
   const queued = useRef<number[]>([]);
   useEffect(() => {
     queued.current = cards.map((c) => c.id);
@@ -242,11 +245,28 @@ function Room({
 
   const onSwipe = useCallback(
     (card: Card, action: Action) => {
+      const done = cards.find((c) => c.id === card.id);
       setCards((cs) => cs.filter((c) => c.id !== card.id));
+      if (done) setSwiped((h) => [...h.slice(-19), done]);
       partyApi.swipe(code, token, card.id, action).then((r) => onState(r.party), onFail);
     },
-    [code, token, onState, onFail],
+    [cards, code, token, onState, onFail],
   );
+
+  const onUndo = useCallback(() => {
+    partyApi.undo(code, token).then(
+      (r) => {
+        const back = swiped.find((c) => c.id === r.movie_id);
+        setSwiped((h) => h.filter((c) => c.id !== r.movie_id));
+        if (back) setCards((cs) => [back, ...cs.filter((c) => c.id !== back.id)]);
+        onState(r.party);
+      },
+      (e: unknown) => {
+        if (isClosed(e) || isGone(e) || (e instanceof ApiError && e.status === 401)) onFail(e);
+        else showToast(e instanceof ApiError ? e.message : "Could not undo");
+      },
+    );
+  }, [swiped, code, token, onState, onFail, showToast]);
 
   /** reveal, start a vote or vote: one at a time, the new state comes back */
   const act = async (run: () => Promise<{ party: PartyState }>, force = false) => {
@@ -375,9 +395,11 @@ function Room({
         <Deck
           cards={cards}
           onSwipe={onSwipe}
-          onOpen={() => undefined}
-          onUndo={() => undefined}
-          canUndo={false}
+          onOpen={(c) =>
+            navigate(`/movie/${c.id}-${c.slug}`, { state: { fromParty: code } satisfies DetailsState })
+          }
+          onUndo={onUndo}
+          canUndo={swiped.length > 0}
           className="party-deck"
           media={(c) => {
             const pc = byId.get(c.id);

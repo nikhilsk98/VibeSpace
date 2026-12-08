@@ -380,3 +380,47 @@ def test_unknown_movies_and_closed_votes(client: TestClient) -> None:
     client.post(f"/api/party/{code}/close", headers=h(host["token"]))
     late = client.post(f"/api/party/{code}/vote", json={"movie_id": 1}, headers=h(guest["token"]))
     assert late.status_code == 409 and late.json()["error"]["code"] == "party_closed"
+
+
+def test_a_late_voter_counts_in_the_progress_and_the_result(client: TestClient) -> None:
+    host, guest, code = two_with_votes(client)
+    party = client.post(f"/api/party/{code}/vote/start", headers=h(host["token"])).json()["party"]
+    options = [o["movie"]["id"] for o in party["vote"]["options"]]
+    late = join(client, code, "Late")
+    first = client.post(f"/api/party/{code}/vote", json={"movie_id": options[-1]}, headers=h(late["token"]))
+    vote = first.json()["party"]["vote"]
+    assert (vote["votes_cast"], vote["members_total"]) == (1, 3)
+    client.post(f"/api/party/{code}/vote", json={"movie_id": options[-1]}, headers=h(host["token"]))
+    done = client.post(f"/api/party/{code}/vote", json={"movie_id": options[0]}, headers=h(guest["token"])).json()
+    assert done["party"]["status"] == "matched" and done["party"]["match"]["movie"]["id"] == options[-1]
+
+
+def test_a_vote_result_is_not_replaced_by_a_later_common_like(client: TestClient) -> None:
+    host, guest, code = two_with_votes(client)
+    party = client.post(f"/api/party/{code}/vote/start", headers=h(host["token"])).json()["party"]
+    option = party["vote"]["options"][0]["movie"]["id"]
+    client.post(f"/api/party/{code}/vote", json={"movie_id": option}, headers=h(host["token"]))
+    client.post(f"/api/party/{code}/vote", json={"movie_id": option}, headers=h(guest["token"]))
+    both = [c["id"] for c in cards(client, code, host["token"], count=6) if c["id"] != option][0]
+    swipe(client, code, host["token"], both, "like")
+    after = swipe(client, code, guest["token"], both, "like")
+    assert after["match"]["movie"]["id"] == option and after["match"]["vote_winner"] is True
+
+
+def test_undo_takes_back_the_last_swipe(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    assert client.post(f"/api/party/{code}/undo", headers=h(host["token"])).status_code == 409  # nothing yet
+    a, b = (c["id"] for c in cards(client, code, host["token"], count=2))
+    swipe(client, code, host["token"], a, "like")
+    swipe(client, code, host["token"], b, "pass")
+    res = client.post(f"/api/party/{code}/undo", headers=h(host["token"]))
+    assert res.status_code == 200 and res.json()["movie_id"] == b
+    me = res.json()["party"]["members"][0]
+    assert (me["swipes"], me["likes"]) == (1, 1)
+    assert b in [c["id"] for c in cards(client, code, host["token"], count=10)]  # the card can come back
+    # the group pick can't be undone
+    swipe(client, code, guest["token"], a, "like")
+    blocked = client.post(f"/api/party/{code}/undo", headers=h(guest["token"]))
+    assert blocked.status_code == 409 and "group pick" in blocked.json()["error"]["message"]

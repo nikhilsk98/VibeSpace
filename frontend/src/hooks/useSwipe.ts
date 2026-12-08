@@ -79,6 +79,8 @@ export function useSwipeAction() {
 /** Where the details page was opened from: the deck's top card gets the swipe actions there too. */
 export interface DetailsState {
   fromDeck?: boolean;
+  /** Opened from a watch party (its code): the solo-only actions are hidden and Close goes back to the party. */
+  fromParty?: string;
 }
 
 export function useSwipeController() {

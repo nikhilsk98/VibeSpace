@@ -105,6 +105,14 @@ describe("Details", () => {
     expect(api.unsave).toHaveBeenCalledWith(1);
   });
 
+  it("opened from a watch party: no Seen it and no Swipe more like (they act on the solo night)", async () => {
+    page({ pathname: "/movie/1-movie-1-2001", state: { fromParty: "ABCD" } });
+    expect(await screen.findByRole("heading", { level: 1, name: "Movie 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Seen it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Swipe more like Movie 1" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Save/ }).length).toBeGreaterThan(0);
+  });
+
   it("Swipe more like this seeds the deck", async () => {
     page();
     fireEvent.click(await screen.findByRole("button", { name: "Swipe more like Movie 1" }));

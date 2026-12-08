@@ -5065,6 +5065,123 @@
           {}
         ]
       }
+    },
+    "/api/party/{code}/undo": {
+      "post": {
+        "tags": [
+          "party"
+        ],
+        "summary": "Take back your last party swipe",
+        "operationId": "party_undo_api_party__code__undo_post",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 12,
+              "pattern": "^[A-Za-z0-9]+$",
+              "description": "Party code",
+              "title": "Code"
+            },
+            "description": "Party code"
+          },
+          {
+            "name": "X-Party-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Party-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyUndoOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "API v2 unavailable (database not configured or not ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired token (the token is optional)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body (not valid JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
     }
   },
   "components": {
@@ -8149,6 +8266,24 @@
         ],
         "title": "PartySwipeOut",
         "description": "The party after the swipe."
+      },
+      "PartyUndoOut": {
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "title": "Movie Id"
+          },
+          "party": {
+            "$ref": "#/components/schemas/PartyStateOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "movie_id",
+          "party"
+        ],
+        "title": "PartyUndoOut",
+        "description": "The swipe taken back and the party after it."
       },
       "PartyVoteIn": {
         "properties": {
