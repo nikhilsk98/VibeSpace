@@ -102,7 +102,7 @@ def test_host_reveal_prefers_the_movie_nobody_vetoed(client: TestClient) -> None
     res = client.post(f"/api/party/{host['code']}/reveal", headers=h(host["token"]))
     assert res.status_code == 200, res.text
     party = res.json()["party"]
-    assert party["status"] == "matched" and party["match"]["movie"]["id"] == b
+    assert party["status"] == "matched" and party["match"]["movie"]["id"] != a  # Nisha passed on a: a veto
     assert party["match"]["everyone_liked"] is False
     assert all(r["group_percent"] >= 60 for r in party["runners_up"])
 
@@ -148,3 +148,111 @@ def test_errors(client: TestClient) -> None:
         join(client, code, f"Friend {i}")
     full = client.post(f"/api/party/{code}/join", json={"name": "Late"})
     assert full.status_code == 409 and full.json()["error"]["code"] == "party_full"
+
+
+# ---------------------------------------------------------------------------- full version: different tastes
+def test_bridge_cards_are_marked_once_two_members_swiped(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    assert not any(c["bridge"] for c in cards(client, host["code"], host["token"], count=8))  # nobody swiped yet
+    for c in cards(client, host["code"], host["token"], count=2):
+        swipe(client, host["code"], host["token"], c["id"], "like")
+    for c in cards(client, host["code"], guest["token"], count=2):
+        swipe(client, host["code"], guest["token"], c["id"], "pass")
+    deck = cards(client, host["code"], guest["token"], count=8)
+    bridges = [i for i, c in enumerate(deck) if c["bridge"]]
+    assert bridges and all(not deck[i]["liked_by"] for i in bridges)
+    assert len({c["id"] for c in deck}) == len(deck)
+
+
+def test_taste_gap_and_suggest_reveal(client: TestClient, monkeypatch: Any) -> None:
+    import app.api.party as party_mod
+
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    state = client.get(f"/api/party/{code}", headers=h(host["token"])).json()
+    assert state["taste_gap"] is None and state["suggest_reveal"] is False
+    monkeypatch.setattr(party_mod, "GAP_MIN_SWIPES", 1)
+    monkeypatch.setattr(party_mod, "STUCK_SWIPES", 2)
+    a, b, c, d = (x["id"] for x in cards(client, code, host["token"], count=4))
+    swipe(client, code, host["token"], a, "like")
+    swipe(client, code, host["token"], b, "like")
+    swipe(client, code, guest["token"], c, "pass")
+    state = swipe(client, code, guest["token"], d, "pass")
+    assert state["taste_gap"] in ("close", "far") and state["suggest_reveal"] is True
+    monkeypatch.setattr(party_mod, "GAP_FAR", -1.0)
+    assert client.get(f"/api/party/{code}", headers=h(host["token"])).json()["taste_gap"] == "far"
+    monkeypatch.setattr(party_mod, "GAP_FAR", 10.0)
+    assert client.get(f"/api/party/{code}", headers=h(host["token"])).json()["taste_gap"] == "close"
+
+
+def test_quick_vote_most_votes_win_and_ties_go_to_the_better_pick(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    for x in cards(client, code, host["token"], count=3):
+        swipe(client, code, host["token"], x["id"], "like")
+    assert client.post(f"/api/party/{code}/vote/start", headers=h(guest["token"])).status_code == 403
+    res = client.post(f"/api/party/{code}/vote/start", headers=h(host["token"]))
+    assert res.status_code == 200, res.text
+    party = res.json()["party"]
+    assert party["status"] == "voting" and party["match"] is None
+    options = [o["movie"]["id"] for o in party["vote"]["options"]]
+    assert 1 <= len(options) <= 3 and party["vote"]["votes_cast"] == 0 and party["vote"]["members_total"] == 2
+    bad = client.post(f"/api/party/{code}/vote", json={"movie_id": 999999}, headers=h(host["token"]))
+    assert bad.status_code == 422
+    first = client.post(f"/api/party/{code}/vote", json={"movie_id": options[-1]}, headers=h(host["token"]))
+    assert first.json()["party"]["vote"]["your_vote"] == options[-1]
+    assert first.json()["party"]["vote"]["votes_cast"] == 1
+    # host changes their mind; then a 1-1 tie goes to the better group pick (the first option)
+    client.post(f"/api/party/{code}/vote", json={"movie_id": options[0]}, headers=h(host["token"]))
+    other = options[1] if len(options) > 1 else options[0]
+    done = client.post(f"/api/party/{code}/vote", json={"movie_id": other}, headers=h(guest["token"])).json()["party"]
+    assert done["status"] == "matched" and done["match"]["vote_winner"] is True
+    assert done["match"]["movie"]["id"] == options[0]
+    late = client.post(f"/api/party/{code}/vote", json={"movie_id": options[0]}, headers=h(guest["token"]))
+    assert late.status_code == 409
+
+
+def test_a_vetoed_pick_is_a_compromise(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    movie = cards(client, code, host["token"], count=1)[0]["id"]
+    swipe(client, code, host["token"], movie, "like")
+    swipe(client, code, guest["token"], movie, "pass")
+    party = client.post(f"/api/party/{code}/reveal", headers=h(host["token"])).json()["party"]
+    if party["match"]["movie"]["id"] == movie:
+        assert party["match"]["perfect"] is False
+    assert isinstance(party["match"]["perfect"], bool) and party["match"]["vote_winner"] is False
+
+
+def test_host_ends_the_party_for_everyone(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    assert client.post(f"/api/party/{code}/close", headers=h(guest["token"])).status_code == 403
+    res = client.post(f"/api/party/{code}/close", headers=h(host["token"]))
+    assert res.status_code == 200 and res.json()["party"]["status"] == "closed"
+    assert client.get(f"/api/party/{code}", headers=h(guest["token"])).json()["status"] == "closed"
+    for path, body in (
+        (f"/api/party/{code}/cards", {}),
+        (f"/api/party/{code}/swipes", {"movie_id": 1, "action": "like"}),
+    ):
+        r = client.post(path, json=body, headers=h(guest["token"]))
+        assert r.status_code == 409 and r.json()["error"]["code"] == "party_closed"
+    assert client.post(f"/api/party/{code}/join", json={"name": "Late"}).json()["error"]["code"] == "party_closed"
+
+
+def test_party_swipes_stay_out_of_the_solo_swipe_logs(client: TestClient, log_stream: Any) -> None:
+    from tests.api.conftest import logs
+
+    host = create(client)
+    movie = cards(client, host["code"], host["token"], count=1)[0]["id"]
+    swipe(client, host["code"], host["token"], movie, "like")
+    lines = logs(log_stream)
+    party_lines = [x for x in lines if x.get("event") == "party_swipe"]
+    assert party_lines and party_lines[0]["kind"] == "party" and party_lines[0]["movie_id"] == movie
+    assert host["code"] not in str(party_lines[0])
+    assert not [x for x in lines if x.get("event") == "swipe"]

@@ -13,6 +13,12 @@ Compact v1 on top of the solo ``/api`` service, so party cards are the solo card
   ``app.v2.recommend.fairness``: ``mean - 0.5 * max(0, 50 - min)``. A movie everyone liked is an instant group
   match; the host can reveal the best group pick at any time. A pass is a veto: a movie somebody passed on only
   wins when every candidate was passed on by someone.
+* **Different tastes.** "Something for everyone" bridge cards (the movies whose *lowest* member match is highest,
+  from a pool around the group's average taste) are mixed into every deck: one card in four, one in three once the
+  members' tastes are far apart (``taste_gap``). After everyone has swiped ``STUCK_SWIPES`` cards without a group
+  match the host is offered the best compromise or a quick vote between the top three picks.
+* **Logs.** Party swipes and matches are logged as ``event="party_swipe"`` / ``"party_match"`` (``kind="party"``),
+  so they never mix into the solo swipe logs that recsys training and drift monitoring read.
 """
 
 from __future__ import annotations
@@ -42,6 +48,15 @@ INJECT_EVERY = 3  # every third card is one another member liked
 FEEDBACK = {"like": 10.0, "superlike": 15.0, "pass": -30.0}  # match % points after the member's own swipe
 RUNNER_UP_FLOOR = 60  # runners-up under this group % are not shown
 RUNNERS_UP = 2
+PERFECT_FLOOR = 50  # a pick where someone is under this %, or that someone passed on, is a compromise
+BRIDGE_EVERY = 4  # one "something for everyone" card in four ...
+BRIDGE_EVERY_FAR = 3  # ... one in three once the tastes are far apart
+BRIDGE_POOL = 40  # candidates around the group's average taste that the bridge cards are chosen from
+BRIDGE_CANDIDATES = 5  # bridge movies that also compete for the group pick
+GAP_MIN_SWIPES = 5  # members need this many swipes before their taste counts for the taste gap
+GAP_FAR = 0.15  # weighted DNA distance between two members' tastes above which the tastes are "far"
+STUCK_SWIPES = 15  # everyone swiped this many cards and still no group match: offer a compromise or a vote
+VOTE_OPTIONS = 3
 POSITIVE = ("like", "superlike")
 Action = Literal["like", "pass", "superlike", "seen"]
 
@@ -82,10 +97,12 @@ class Party:
     services: list[int]
     host: str
     created_at: float
-    status: str = "open"  # open | matched
+    status: str = "open"  # open | matched | voting | closed
     members: dict[str, Member] = field(default_factory=dict)
-    match: dict[str, Any] | None = None  # {"movie_id", "everyone_liked"} once matched
+    match: dict[str, Any] | None = None  # {"movie_id", "everyone_liked", "vote_winner"} once matched
     runners_up: list[int] = field(default_factory=list)
+    vote_options: list[int] = field(default_factory=list)
+    votes: dict[str, int] = field(default_factory=dict)  # member id -> movie id
 
     def to_json(self) -> str:
         """Compact JSON."""
@@ -137,6 +154,12 @@ class PartyCardsIn(_In):
     queued: list[schemas.MovieId] = Field(default_factory=list, max_length=60)
 
 
+class PartyVoteIn(_In):
+    """A vote in a quick vote."""
+
+    movie_id: schemas.MovieId
+
+
 class PartySwipeIn(_In):
     """One swipe in a party."""
 
@@ -170,7 +193,18 @@ class PartyMatchOut(BaseModel):
     movie: schemas.CardOut
     group_percent: int = Field(ge=0, le=100)
     everyone_liked: bool
+    perfect: bool = Field(description="False for a compromise: someone is under 50% or passed on it")
+    vote_winner: bool = False
     members: list[MemberPercentOut]
+
+
+class PartyVoteOut(BaseModel):
+    """A quick vote in progress."""
+
+    options: list[PartyMatchOut]
+    votes_cast: int
+    members_total: int
+    your_vote: int | None = None
 
 
 class PartyStateOut(BaseModel):
@@ -179,12 +213,19 @@ class PartyStateOut(BaseModel):
     code: str
     moods: list[str]
     feeling: str | None = None
-    status: Literal["open", "matched"]
+    status: Literal["open", "matched", "voting", "closed"]
     host_member_id: str
     you: str
     members: list[PartyMemberOut]
     match: PartyMatchOut | None = None
     runners_up: list[PartyMatchOut] = Field(default_factory=list)
+    taste_gap: Literal["close", "far"] | None = Field(
+        default=None, description="How far apart the members' tastes are (null until two members swiped 5 cards)"
+    )
+    suggest_reveal: bool = Field(
+        default=False, description="Everyone swiped 15+ cards without a group match: offer a compromise or a vote"
+    )
+    vote: PartyVoteOut | None = None
 
 
 class PartyJoinedOut(BaseModel):
@@ -200,6 +241,7 @@ class PartyCardOut(schemas.CardOut):
     """A party card: a solo card plus who else in the party liked it."""
 
     liked_by: list[str] = Field(default_factory=list)
+    bridge: bool = Field(default=False, description="A 'something for everyone' pick for this group")
 
 
 class PartyCardsOut(BaseModel):
@@ -277,6 +319,8 @@ class PartyService:
         member, token = self._new_member(body.name)
 
         def add(party: Party) -> None:
+            if party.status == "closed":
+                raise ApiError(409, "party_closed", "the host ended this party")
             if len(party.members) >= MAX_MEMBERS:
                 raise ApiError(409, "party_full", f"a party holds at most {MAX_MEMBERS} people")
             party.members[member.id] = member
@@ -308,10 +352,43 @@ class PartyService:
         vector = (1.0 - GROUP_BLEND) * ctx.query.vector + GROUP_BLEND * group
         return replace(ctx, query=replace(ctx.query, vector=vector))
 
+    # -------------------------------------------------------------- taste gap and bridge cards
+    @staticmethod
+    def _taste_gap(party: Party, contexts: dict[str, Context]) -> str | None:
+        """``far`` when two members with enough swipes want clearly different movies, ``close`` otherwise."""
+        ready = [contexts[mid] for mid, m in party.members.items() if len(m.swiped()) >= GAP_MIN_SWIPES]
+        if len(ready) < 2:
+            return None
+        weights = np.asarray(ready[0].query.weights, dtype=np.float64)
+        worst = max(
+            float(np.abs(np.asarray(a.query.vector) - np.asarray(b.query.vector)) @ weights)
+            for i, a in enumerate(ready)
+            for b in ready[i + 1 :]
+        )
+        return "far" if worst > GAP_FAR else "close"
+
+    async def _bridges(self, party: Party, contexts: dict[str, Context], blocked: set[int], n: int) -> list[int]:
+        """Up to ``n`` movies whose lowest member match is highest ("something for everyone"), not in ``blocked``."""
+        active = [contexts[mid] for mid, m in party.members.items() if m.swiped()]
+        if n <= 0 or len(party.members) < 2 or len(active) < 2:
+            return []
+        base = next(iter(contexts.values()))
+        group = np.mean([c.query.vector for c in contexts.values()], axis=0)
+        centre = replace(base, query=replace(base.query, vector=group))
+        pool = await self.app.deck(centre, BRIDGE_POOL, blocked)
+        scored = [
+            (min(self.app.match_score(c, movie_id) for c in contexts.values()), movie_id)
+            for movie_id, _ in pool
+            if movie_id not in blocked
+        ]
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        return [movie_id for _, movie_id in scored[:n]]
+
     # -------------------------------------------------------------- cards
     async def cards(self, code: str, token: str | None, body: PartyCardsIn) -> dict[str, Any]:
         party = await self._load(code)
         member = self._member(party, token)
+        self._open(party)
         contexts = await self._contexts(party, body.count)
         others = [m for mid, m in party.members.items() if mid != member.id]
         ctx = self._blend(contexts[member.id], [contexts[m.id] for m in others if m.swiped()])
@@ -326,25 +403,53 @@ class PartyService:
                 strength[movie_id] = strength.get(movie_id, 0.0) + (1.5 if movie_id in other.superliked else 1.0)
         shared = [m for m in sorted(strength, key=lambda m: (-strength[m], m)) if m not in blocked]
         shared = [m for m in shared if ctx.catalog.row(m) is not None]
-
         n_shared = min(len(shared), max(1, body.count // INJECT_EVERY)) if shared else 0
-        picked = await self.app.deck(ctx, body.count - n_shared, blocked | set(shared[:n_shared]))
+        shared = shared[:n_shared]
+
+        far = self._taste_gap(party, contexts) == "far"
+        every = BRIDGE_EVERY_FAR if far else BRIDGE_EVERY
+        bridges = await self._bridges(party, contexts, blocked | set(shared), max(1, body.count // every))
+
+        picked = await self.app.deck(ctx, body.count - len(shared) - len(bridges), blocked | set(shared) | set(bridges))
         deck_cards = [self.app.card(ctx, m, s) for m, s in picked]
-        shared_cards = [self.app.card(ctx, m) for m in shared[:n_shared]]
+        shared_cards = [self.app.card(ctx, m) for m in shared]
+        bridge_cards = [self.app.card(ctx, m) for m in bridges]
+        bridge_slot = 1 if far else every - 1
         out: list[dict[str, Any]] = []
         for i in range(body.count):
-            if shared_cards and (i % INJECT_EVERY == INJECT_EVERY - 1 or not deck_cards):
+            if shared_cards and (i % INJECT_EVERY == INJECT_EVERY - 1 or not (deck_cards or bridge_cards)):
                 out.append(shared_cards.pop(0))
+            elif bridge_cards and (i % every == bridge_slot or not deck_cards):
+                card = bridge_cards.pop(0)
+                card["bridge"] = True
+                out.append(card)
             elif deck_cards:
                 out.append(deck_cards.pop(0))
         for card in out:
             card["liked_by"] = list(liked_by.get(int(card["id"]), []))
+            card.setdefault("bridge", False)
         return {"cards": out}
 
-    # -------------------------------------------------------------- swipe / reveal
+    # -------------------------------------------------------------- swipe / reveal / vote / close
+    @staticmethod
+    def _open(party: Party) -> None:
+        if party.status == "closed":
+            raise ApiError(409, "party_closed", "the host ended this party")
+
+    def _host(self, party: Party, member: Member, what: str) -> None:
+        if member.id != party.host:
+            raise ApiError(403, "forbidden", f"only the host can {what}")
+
+    def _emit(self, message: str, party: Party, **fields: Any) -> None:
+        self.app.v2._emit(  # noqa: SLF001 - same service family; party lines stay out of the solo swipe logs
+            message, kind="party", party=_hash(party.code)[:12], members=len(party.members), **fields
+        )
+
     async def swipe(self, code: str, token: str | None, body: PartySwipeIn) -> dict[str, Any]:
         party = await self._load(code)
         member = self._member(party, token)
+        self._open(party)
+        replayed = body.movie_id in member.swiped()
 
         def apply(p: Party) -> None:
             m = p.members[member.id]
@@ -355,33 +460,108 @@ class PartyService:
             )
 
         party = await self._update(code, apply)
+        self._emit(
+            "party swipe",
+            party,
+            event="party_swipe",
+            movie_id=body.movie_id,
+            action=body.action,
+            position=len(party.members[member.id].swiped()),
+            replayed=replayed,
+        )
         if party.status == "open" and len(party.members) >= 2:
-            ranked = await self._ranked(party)
+            ranked = await self._ranked(party, bridges=False)
             if ranked and ranked[0]["everyone_liked"]:
-                party = await self._set_match(code, ranked)
+                party = await self._set_match(code, ranked, how="everyone_liked")
         return {"party": await self.state(party, party.members[member.id])}
 
     async def reveal(self, code: str, token: str | None) -> dict[str, Any]:
         party = await self._load(code)
         member = self._member(party, token)
-        if member.id != party.host:
-            raise ApiError(403, "forbidden", "only the host can reveal the group pick")
+        self._open(party)
+        self._host(party, member, "reveal the group pick")
         ranked = await self._ranked(party)
         if not ranked:
             raise ApiError(404, "no_candidates", "nobody has liked a movie yet")
-        party = await self._set_match(code, ranked)
+        party = await self._set_match(code, ranked, how="reveal")
         return {"party": await self.state(party, party.members[member.id])}
 
-    async def _set_match(self, code: str, ranked: list[dict[str, Any]]) -> Party:
+    async def vote_start(self, code: str, token: str | None) -> dict[str, Any]:
+        party = await self._load(code)
+        member = self._member(party, token)
+        self._open(party)
+        self._host(party, member, "start a vote")
+        ranked = await self._ranked(party)
+        if not ranked:
+            raise ApiError(404, "no_candidates", "nobody has liked a movie yet")
+        options = [r["movie_id"] for r in ranked[:VOTE_OPTIONS]]
+
+        def start(p: Party) -> None:
+            p.status = "voting"
+            p.vote_options = options
+            p.votes = {}
+
+        party = await self._update(code, start)
+        self._emit("party vote", party, event="party_vote_start", options=len(options))
+        return {"party": await self.state(party, party.members[member.id])}
+
+    async def vote(self, code: str, token: str | None, body: PartyVoteIn) -> dict[str, Any]:
+        party = await self._load(code)
+        member = self._member(party, token)
+        if party.status != "voting":
+            raise ApiError(409, "conflict", "there is no vote right now")
+        if body.movie_id not in party.vote_options:
+            raise ApiError(422, "validation_error", "vote for one of the options")
+
+        def cast(p: Party) -> None:
+            if p.status != "voting":
+                return
+            p.votes[member.id] = body.movie_id
+            if all(mid in p.votes for mid in p.members):
+                counts = {m: list(p.votes.values()).count(m) for m in p.vote_options}
+                # most votes wins; a tie goes to the better group pick (options are in ranking order)
+                winner = max(p.vote_options, key=lambda m: (counts[m], -p.vote_options.index(m)))
+                p.status = "matched"
+                p.match = {"movie_id": winner, "everyone_liked": False, "vote_winner": True}
+                p.runners_up = [m for m in p.vote_options if m != winner][:RUNNERS_UP]
+
+        party = await self._update(code, cast)
+        if party.status == "matched" and party.match:
+            self._emit("party match", party, event="party_match", how="vote", movie_id=party.match["movie_id"])
+        return {"party": await self.state(party, party.members[member.id])}
+
+    async def close(self, code: str, token: str | None) -> dict[str, Any]:
+        party = await self._load(code)
+        member = self._member(party, token)
+        self._host(party, member, "end the party")
+
+        def shut(p: Party) -> None:
+            p.status = "closed"
+
+        party = await self._update(code, shut)
+        self._emit("party closed", party, event="party_close")
+        return {"party": await self.state(party, party.members[member.id])}
+
+    async def _set_match(self, code: str, ranked: list[dict[str, Any]], how: str) -> Party:
         winner = ranked[0]
         runners = [r["movie_id"] for r in ranked[1:] if r["group_percent"] >= RUNNER_UP_FLOOR][:RUNNERS_UP]
 
         def mark(p: Party) -> None:
             p.status = "matched"
-            p.match = {"movie_id": winner["movie_id"], "everyone_liked": winner["everyone_liked"]}
+            p.match = {"movie_id": winner["movie_id"], "everyone_liked": winner["everyone_liked"], "vote_winner": False}
             p.runners_up = runners
 
-        return await self._update(code, mark)
+        party = await self._update(code, mark)
+        self._emit(
+            "party match",
+            party,
+            event="party_match",
+            how=how,
+            movie_id=winner["movie_id"],
+            group_percent=winner["group_percent"],
+            everyone_liked=winner["everyone_liked"],
+        )
+        return party
 
     # -------------------------------------------------------------- group scoring
     def _percents(self, party: Party, contexts: dict[str, Context], movie_id: int) -> list[tuple[Member, int]]:
@@ -393,8 +573,8 @@ class PartyService:
             out.append((m, int(round(min(100.0, max(0.0, base + FEEDBACK.get(action or "", 0.0)))))))
         return out
 
-    async def _ranked(self, party: Party) -> list[dict[str, Any]]:
-        """Candidates (every liked movie nobody has seen), best group pick first."""
+    async def _ranked(self, party: Party, bridges: bool = True) -> list[dict[str, Any]]:
+        """Candidates (every liked movie nobody has seen, plus bridge movies), best group pick first."""
         contexts = await self._contexts(party)
         seen = {m for member in party.members.values() for m in member.seen}
         candidates: list[int] = []
@@ -402,9 +582,16 @@ class PartyService:
             for movie_id in [*member.superliked, *member.liked]:
                 if movie_id not in candidates and movie_id not in seen:
                     candidates.append(movie_id)
+        if not candidates:
+            return []  # the group pick needs at least one like
+        if bridges:
+            swiped = {m for member in party.members.values() for m in member.swiped()}
+            for movie_id in await self._bridges(party, contexts, swiped | set(candidates), BRIDGE_CANDIDATES):
+                candidates.append(movie_id)
+        catalog = next(iter(contexts.values())).catalog
         ranked = []
         for movie_id in candidates:
-            if next(iter(contexts.values())).catalog.row(movie_id) is None:
+            if catalog.row(movie_id) is None:
                 continue
             percents = self._percents(party, contexts, movie_id)
             group = fairness_score([p / 100.0 for _, p in percents]) * 100.0
@@ -418,19 +605,22 @@ class PartyService:
         return ranked
 
     async def _match_out(
-        self, party: Party, contexts: dict[str, Context], viewer: Member, movie_id: int
+        self, party: Party, contexts: dict[str, Context], viewer: Member, movie_id: int, vote_winner: bool = False
     ) -> dict[str, Any] | None:
         ctx = contexts[viewer.id]
         if ctx.catalog.row(movie_id) is None:
             return None
         percents = self._percents(party, contexts, movie_id)
-        group = int(round(fairness_score([p / 100.0 for _, p in percents]) * 100.0))
+        group = max(0, min(100, int(round(fairness_score([p / 100.0 for _, p in percents]) * 100.0))))
         card = self.app.card(ctx, movie_id)
-        card["match_percent"] = max(0, min(100, group))
+        card["match_percent"] = group
+        actions = [m.action_on(movie_id) for m, _ in percents]
         return {
             "movie": card,
-            "group_percent": max(0, min(100, group)),
-            "everyone_liked": all(m.action_on(movie_id) in POSITIVE for m, _ in percents),
+            "group_percent": group,
+            "everyone_liked": all(a in POSITIVE for a in actions),
+            "perfect": all(p >= PERFECT_FLOOR for _, p in percents) and "pass" not in actions,
+            "vote_winner": vote_winner,
             "members": [
                 {"id": m.id, "name": m.name, "percent": p, "action": m.action_on(movie_id)} for m, p in percents
             ],
@@ -438,21 +628,34 @@ class PartyService:
 
     async def state(self, party: Party, viewer: Member) -> dict[str, Any]:
         """The party as ``viewer`` sees it."""
+        contexts = await self._contexts(party)
         match = None
         runners: list[dict[str, Any]] = []
+        vote = None
         if party.status == "matched" and party.match:
-            contexts = await self._contexts(party)
-            match = await self._match_out(party, contexts, viewer, int(party.match["movie_id"]))
+            match = await self._match_out(
+                party, contexts, viewer, int(party.match["movie_id"]), bool(party.match.get("vote_winner"))
+            )
             for movie_id in party.runners_up:
                 out = await self._match_out(party, contexts, viewer, movie_id)
                 if out is not None:
                     runners.append(out)
+        if party.status == "voting":
+            options = [await self._match_out(party, contexts, viewer, m) for m in party.vote_options]
+            vote = {
+                "options": [o for o in options if o is not None],
+                "votes_cast": len(party.votes),
+                "members_total": len(party.members),
+                "your_vote": party.votes.get(viewer.id),
+            }
+        status = party.status if party.status in ("voting", "closed") else ("matched" if match else "open")
         members = sorted(party.members.values(), key=lambda m: m.joined_at)
+        everyone_stuck = len(members) >= 2 and all(len(m.swiped()) >= STUCK_SWIPES for m in members)
         return {
             "code": party.code,
             "moods": party.moods,
             "feeling": party.feeling,
-            "status": "matched" if match else "open",
+            "status": status,
             "host_member_id": party.host,
             "you": viewer.id,
             "members": [
@@ -468,6 +671,9 @@ class PartyService:
             ],
             "match": match,
             "runners_up": runners,
+            "taste_gap": self._taste_gap(party, contexts) if status == "open" else None,
+            "suggest_reveal": status == "open" and everyone_stuck,
+            "vote": vote,
         }
 
     async def get(self, code: str, token: str | None) -> dict[str, Any]:
@@ -594,3 +800,50 @@ def add_party_routes(router: APIRouter, limit: Any, poll_limit: Any, extra: dict
         request: Request, response: Response, api: PartyApi, code: PartyCode, x_party_token: PartyToken = None
     ) -> dict[str, Any]:
         return await PartyService(api).reveal(code, x_party_token)
+
+    @router.post(
+        "/party/{code}/vote/start",
+        tags=["party"],
+        dependencies=MEMBER,
+        response_model=PartySwipeOut,
+        summary="Host only: start a quick vote between the top three group picks",
+        **extra,
+    )
+    @limit
+    async def party_vote_start(
+        request: Request, response: Response, api: PartyApi, code: PartyCode, x_party_token: PartyToken = None
+    ) -> dict[str, Any]:
+        return await PartyService(api).vote_start(code, x_party_token)
+
+    @router.post(
+        "/party/{code}/vote",
+        tags=["party"],
+        dependencies=MEMBER,
+        response_model=PartySwipeOut,
+        summary="Vote in the quick vote (you can change your vote until everyone voted)",
+        **extra,
+    )
+    @limit
+    async def party_vote(
+        request: Request,
+        response: Response,
+        api: PartyApi,
+        code: PartyCode,
+        body: PartyVoteIn,
+        x_party_token: PartyToken = None,
+    ) -> dict[str, Any]:
+        return await PartyService(api).vote(code, x_party_token, body)
+
+    @router.post(
+        "/party/{code}/close",
+        tags=["party"],
+        dependencies=MEMBER,
+        response_model=PartySwipeOut,
+        summary="Host only: end the party for everyone",
+        **extra,
+    )
+    @limit
+    async def party_close(
+        request: Request, response: Response, api: PartyApi, code: PartyCode, x_party_token: PartyToken = None
+    ) -> dict[str, Any]:
+        return await PartyService(api).close(code, x_party_token)
