@@ -369,8 +369,8 @@ class PartyService:
 
     async def _bridges(self, party: Party, contexts: dict[str, Context], blocked: set[int], n: int) -> list[int]:
         """Up to ``n`` movies whose lowest member match is highest ("something for everyone"), not in ``blocked``."""
-        active = [contexts[mid] for mid, m in party.members.items() if m.swiped()]
-        if n <= 0 or len(party.members) < 2 or len(active) < 2:
+        # a new joiner sees bridge cards at once: one member's swipes are enough to know where the group differs
+        if n <= 0 or len(party.members) < 2 or not any(m.swiped() for m in party.members.values()):
             return []
         base = next(iter(contexts.values()))
         group = np.mean([c.query.vector for c in contexts.values()], axis=0)

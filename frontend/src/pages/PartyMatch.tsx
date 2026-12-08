@@ -12,6 +12,7 @@ import {
 } from "@/api/party";
 import { Frame, LaptopHeader, Wordmark } from "@/components/Layout";
 import { EndParty, PartyClosed } from "@/components/PartyBits";
+import { POLL_MS } from "@/pages/Party";
 import { Empty, ErrorState, Skeleton } from "@/components/States";
 import { providerChips } from "@/lib/format";
 import { usePartyStore } from "@/store/party";
@@ -85,6 +86,48 @@ export default function PartyMatch() {
     };
   }, [code, token, attempt, leave, markShown]);
 
+  // keep following the party: the host may start a vote or end the party while this screen is open
+  const loaded = party !== null;
+  useEffect(() => {
+    if (!token || !loaded) return;
+    let stop = false;
+    let timer: number | undefined;
+    const tick = async () => {
+      if (document.visibilityState !== "hidden") {
+        try {
+          const p = await partyApi.get(code, token);
+          if (stop) return;
+          if (p.status === "voting") {
+            navigate(back);
+            return;
+          }
+          if (p.status === "closed") {
+            setEnded({ host: p.members.some((m) => m.is_you && m.is_host) });
+            leave(code);
+            return;
+          }
+          if (p.status === "matched") {
+            setParty(p);
+            if (p.match) markShown(code, matchKey(p.match));
+          }
+        } catch (e: unknown) {
+          if (stop) return;
+          if (isClosed(e)) {
+            setEnded({ host: false });
+            leave(code);
+            return;
+          }
+        }
+      }
+      if (!stop) timer = window.setTimeout(() => void tick(), POLL_MS);
+    };
+    timer = window.setTimeout(() => void tick(), POLL_MS);
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [code, token, loaded, navigate, back, leave, markShown]);
+
   const pick = party?.match ?? null;
   const host = !!party?.members.some((m) => m.is_you && m.is_host);
   const compromise = pick?.perfect === false && !pick.vote_winner;
@@ -92,7 +135,9 @@ export default function PartyMatch() {
     ? "The group voted!"
     : compromise
       ? "No perfect match tonight — here's the best compromise"
-      : "It's a group match!";
+      : pick && !pick.everyone_liked
+        ? "Tonight's group pick"
+        : "It's a group match!";
   const startVote = async () => {
     if (!token) return;
     setBusy(true);

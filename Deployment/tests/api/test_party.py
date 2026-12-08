@@ -151,7 +151,7 @@ def test_errors(client: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------- full version: different tastes
-def test_bridge_cards_are_marked_once_two_members_swiped(client: TestClient) -> None:
+def test_bridge_cards_are_marked_once_anyone_swiped(client: TestClient) -> None:
     host = create(client)
     guest = join(client, host["code"])
     assert not any(c["bridge"] for c in cards(client, host["code"], host["token"], count=8))  # nobody swiped yet

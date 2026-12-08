@@ -240,6 +240,30 @@ describe("Watch party", () => {
     expect(screen.getByRole("button", { name: "End party" })).toBeInTheDocument();
   });
 
+  it("titles a pick that not everyone liked as tonight's group pick", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    mockFetch(() => [200, state({ status: "matched", match: { ...pick(), everyone_liked: false } })]);
+    renderAt(null, "/party/ABCD/match", routes);
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Tonight's group pick");
+  });
+
+  it("follows the party from the match screen: a vote started by the host opens the vote", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    let calls = 0;
+    mockFetch((url) => {
+      if (url.endsWith("/cards")) return [200, { cards: [] }];
+      calls += 1;
+      return calls === 1
+        ? [200, state({ status: "matched", match: pick() })]
+        : [200, state({ status: "voting" })];
+    });
+    renderAt(null, "/party/ABCD/match", routes);
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("It's a group match!");
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/party\/ABCD$/), {
+      timeout: 6000,
+    });
+  });
+
   it("prefills the name with the signed-in account's name", () => {
     useAuth.setState({ user: { uid: "u1", displayName: "Alex", email: null, photoURL: null } });
     mockFetch(() => [200, {}]);
