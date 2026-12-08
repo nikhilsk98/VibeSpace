@@ -74,10 +74,12 @@ export function EndParty({ code, token, onEnded }: { code: string; token: string
   );
 }
 
-export function PartyClosed({ host = false }: { host?: boolean }) {
+export function PartyClosed({ host = false, expired = false }: { host?: boolean; expired?: boolean }) {
   return (
     <div className="page party" style={{ gap: 14 }}>
-      <Empty title={host ? "You ended this party" : "The host ended this party"}>
+      <Empty
+        title={expired ? "This party has ended" : host ? "You ended this party" : "The host ended this party"}
+      >
         <span>Thanks for swiping together.</span>
         <Link to="/mood" className="cta" style={{ width: 220 }}>
           Start your own

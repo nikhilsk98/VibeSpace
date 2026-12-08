@@ -4,6 +4,7 @@
  */
 import { ApiError, requestId } from "./client";
 import type { Card, FeelingId, MoodId } from "./types";
+import { usePartyStore } from "@/store/party";
 import type { Action } from "@/store/session";
 
 export interface PartyMember {
@@ -114,6 +115,10 @@ export const partyApi = {
     call<{ party: PartyState }>("POST", `${enc(code)}/vote/start`, undefined, token),
   vote: (code: string, token: string, movieId: number) =>
     call<{ party: PartyState }>("POST", `${enc(code)}/vote`, { movie_id: movieId }, token),
+  finishVote: (code: string, token: string) =>
+    call<{ party: PartyState }>("POST", `${enc(code)}/vote/finish`, undefined, token),
+  leave: (code: string, token: string) =>
+    call<{ party: PartyState } | null>("POST", `${enc(code)}/leave`, undefined, token),
   close: (code: string, token: string) =>
     call<{ party: PartyState }>("POST", `${enc(code)}/close`, undefined, token),
 };
@@ -121,6 +126,16 @@ export const partyApi = {
 /** True when an error says the party was ended by the host. */
 export function isClosed(e: unknown): boolean {
   return e instanceof ApiError && e.code === "party_closed";
+}
+
+/** True when a stored party is unknown to the server (expired or never existed). */
+export function isGone(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 404 && e.code === "not_found";
+}
+
+/** Party codes are case-insensitive: /party/abc123 and /party/ABC123 are the same party. */
+export function normCode(code: string | undefined): string {
+  return (code ?? "").trim().toUpperCase();
 }
 
 /** The key of a match this device already showed: a vote winner is a new match even for the same movie. */
@@ -155,4 +170,11 @@ export function namesText(names: readonly string[]): string {
 /** The link that opens the join screen of a party. */
 export function inviteLink(code: string): string {
   return `${window.location.origin}/party/${encodeURIComponent(code)}`;
+}
+
+/** Leave the party on the server (errors ignored: the host cannot leave, an old party is gone) and forget it here. */
+export async function leaveParty(code: string, token: string, then: () => void): Promise<void> {
+  await partyApi.leave(code, token).catch(() => undefined);
+  then(); // e.g. navigate away first: forgetting the token re-renders the party page as the join screen
+  usePartyStore.getState().leave(code);
 }

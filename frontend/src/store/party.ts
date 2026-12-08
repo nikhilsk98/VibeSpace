@@ -3,6 +3,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+const key = (code: string) => code.trim().toUpperCase();
+
 export interface PartyMembership {
   token: string;
   member_id: string;
@@ -22,13 +24,15 @@ export const usePartyStore = create<PartyStore>()(
     (set) => ({
       parties: {},
       join: (code, token, member_id) =>
-        set((s) => ({ parties: { ...s.parties, [code]: { token, member_id, shownMatch: null } } })),
+        set((s) => ({ parties: { ...s.parties, [key(code)]: { token, member_id, shownMatch: null } } })),
       leave: (code) =>
-        set((s) => ({ parties: Object.fromEntries(Object.entries(s.parties).filter(([k]) => k !== code)) })),
-      markShown: (code, key) =>
+        set((s) => ({
+          parties: Object.fromEntries(Object.entries(s.parties).filter(([k]) => k !== key(code))),
+        })),
+      markShown: (code, match) =>
         set((s) => {
-          const p = s.parties[code];
-          return p ? { parties: { ...s.parties, [code]: { ...p, shownMatch: key } } } : {};
+          const p = s.parties[key(code)];
+          return p ? { parties: { ...s.parties, [key(code)]: { ...p, shownMatch: match } } } : {};
         }),
     }),
     { name: "vibespace-party", version: 1 },

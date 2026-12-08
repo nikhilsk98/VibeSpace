@@ -10,6 +10,9 @@ import {
   hostErrorText,
   inviteLink,
   isClosed,
+  isGone,
+  leaveParty,
+  normCode,
   matchKey,
   namesText,
   partyApi,
@@ -87,10 +90,13 @@ function Voting({
   vote,
   busy,
   onVote,
+  onFinish,
 }: {
   vote: PartyVote;
   busy: boolean;
   onVote: (movieId: number) => void;
+  /** host only */
+  onFinish?: () => void;
 }) {
   return (
     <section className="pvote" aria-label="Quick vote">
@@ -119,11 +125,24 @@ function Voting({
           );
         })}
       </ul>
+      {onFinish ? (
+        <button type="button" className="ghost2" disabled={busy || vote.votes_cast < 1} onClick={onFinish}>
+          Finish vote now
+        </button>
+      ) : null}
     </section>
   );
 }
 
-function Room({ code, token, onClosed }: { code: string; token: string; onClosed: (host: boolean) => void }) {
+function Room({
+  code,
+  token,
+  onClosed,
+}: {
+  code: string;
+  token: string;
+  onClosed: (host: boolean, expired?: boolean) => void;
+}) {
   const navigate = useNavigate();
   const leave = usePartyStore((s) => s.leave);
   const markShown = usePartyStore((s) => s.markShown);
@@ -143,7 +162,7 @@ function Room({ code, token, onClosed }: { code: string; token: string; onClosed
   const fetching = useRef(false);
 
   const onState = useCallback(
-    (p: PartyState) => {
+    (p: PartyState, force = false) => {
       if (p.status === "closed") {
         onClosed(p.members.some((m) => m.is_you && m.is_host));
         return;
@@ -152,7 +171,7 @@ function Room({ code, token, onClosed }: { code: string; token: string; onClosed
       setError(null);
       if (p.status !== "matched" || !p.match) return;
       const key = matchKey(p.match);
-      if (usePartyStore.getState().parties[code]?.shownMatch === key) return;
+      if (!force && usePartyStore.getState().parties[code]?.shownMatch === key) return;
       markShown(code, key);
       navigate(`/party/${encodeURIComponent(code)}/match`);
     },
@@ -165,8 +184,8 @@ function Room({ code, token, onClosed }: { code: string; token: string; onClosed
         leave(code); // the token is no longer valid here: back to the join screen
         return;
       }
-      if (isClosed(e)) {
-        onClosed(false);
+      if (isClosed(e) || isGone(e)) {
+        onClosed(false, isGone(e)); // ended by the host, or expired / unknown on the server
         return;
       }
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -230,19 +249,21 @@ function Room({ code, token, onClosed }: { code: string; token: string; onClosed
   );
 
   /** reveal, start a vote or vote: one at a time, the new state comes back */
-  const act = async (run: () => Promise<{ party: PartyState }>) => {
+  const act = async (run: () => Promise<{ party: PartyState }>, force = false) => {
     setRevealing(true);
     try {
       const r = await run();
-      onState(r.party);
+      onState(r.party, force);
     } catch (e) {
-      if (isClosed(e) || (e instanceof ApiError && e.status === 401)) onFail(e);
+      if (isClosed(e) || isGone(e) || (e instanceof ApiError && e.status === 401)) onFail(e);
       else showToast(hostErrorText(e));
     } finally {
       setRevealing(false);
     }
   };
-  const reveal = () => act(() => partyApi.reveal(code, token));
+  // an explicit reveal / finish always shows the match, even one this device saw before
+  const reveal = () => act(() => partyApi.reveal(code, token), true);
+  const finishVote = () => act(() => partyApi.finishVote(code, token), true);
   const startVote = () => act(() => partyApi.startVote(code, token));
 
   const copy = async () => {
@@ -298,7 +319,17 @@ function Room({ code, token, onClosed }: { code: string; token: string; onClosed
       </div>
       <div className="prow2">
         <InviteQr code={code} />
-        {host ? <EndParty code={code} token={token} onEnded={() => onClosed(true)} /> : null}
+        {!party ? null : host ? (
+          <EndParty code={code} token={token} onEnded={() => onClosed(true)} />
+        ) : (
+          <button
+            type="button"
+            className="textlink"
+            onClick={() => void leaveParty(code, token, () => navigate("/mood"))}
+          >
+            Leave party
+          </button>
+        )}
       </div>
       {party ? (
         <>
@@ -338,6 +369,7 @@ function Room({ code, token, onClosed }: { code: string; token: string; onClosed
           vote={voting}
           busy={revealing}
           onVote={(id) => void act(() => partyApi.vote(code, token, id))}
+          onFinish={host ? () => void finishVote() : undefined}
         />
       ) : (
         <Deck
@@ -376,13 +408,13 @@ function Room({ code, token, onClosed }: { code: string; token: string; onClosed
 }
 
 export default function Party() {
-  const { code = "" } = useParams();
+  const code = normCode(useParams().code);
   const token = usePartyStore((s) => s.parties[code]?.token);
   const leave = usePartyStore((s) => s.leave);
-  const [ended, setEnded] = useState<{ code: string; host: boolean } | null>(null);
+  const [ended, setEnded] = useState<{ code: string; host: boolean; expired: boolean } | null>(null);
   const onClosed = useCallback(
-    (host: boolean) => {
-      setEnded({ code, host });
+    (host: boolean, expired = false) => {
+      setEnded({ code, host, expired });
       leave(code);
     },
     [code, leave],
@@ -390,7 +422,7 @@ export default function Party() {
   return (
     <Frame tabs={false} header={<LaptopHeader />}>
       {ended?.code === code ? (
-        <PartyClosed host={ended.host} />
+        <PartyClosed host={ended.host} expired={ended.expired} />
       ) : token ? (
         <Room key={code} code={code} token={token} onClosed={onClosed} />
       ) : (

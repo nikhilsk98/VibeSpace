@@ -271,4 +271,52 @@ describe("Watch party", () => {
     expect(screen.getByLabelText("Your name")).toHaveValue("Alex");
     useAuth.setState({ user: null });
   });
+
+  it("a guest's Leave party tells the server, forgets the token and goes to the mood check", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m2");
+    const guest = state({ you: "m2" });
+    guest.members = guest.members.map((m) => ({ ...m, is_you: m.id === "m2" }));
+    const fetchMock = mockFetch((url) => (url.endsWith("/cards") ? [200, { cards: [] }] : [200, guest]));
+    renderAt(null, "/party/ABCD", routes);
+    expect(await screen.findByText("Nisha")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave party" }));
+    expect(await screen.findByText("mood")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u, i]) => u === "/api/party/ABCD/leave" && i.method === "POST")).toBe(
+      true,
+    );
+    expect(usePartyStore.getState().parties.ABCD).toBeUndefined();
+  });
+
+  it("the host can finish the vote once someone voted, and always sees the result", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m1");
+    usePartyStore.getState().markShown("ABCD", "7:pick");
+    const vote = { options: [pick(7)], votes_cast: 1, members_total: 2, your_vote: 7 };
+    const fetchMock = mockFetch((url) =>
+      url.endsWith("/vote/finish")
+        ? [200, { party: state({ status: "matched", match: pick(7) }) }]
+        : [200, state({ status: "voting", vote })],
+    );
+    renderAt(null, "/party/ABCD", routes);
+    fireEvent.click(await screen.findByRole("button", { name: "Finish vote now" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/party/ABCD/match"));
+    expect(fetchMock.mock.calls.some(([u]) => u === "/api/party/ABCD/vote/finish")).toBe(true);
+  });
+
+  it("an unknown or expired party ends instead of offering a retry", async () => {
+    usePartyStore.getState().join("ABCD", "t1", "m2");
+    mockFetch(() => [404, { error: { code: "not_found", message: "Not found" }, request_id: "r" }]);
+    renderAt(null, "/party/ABCD", routes);
+    expect(await screen.findByText("This party has ended")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(usePartyStore.getState().parties.ABCD).toBeUndefined();
+  });
+
+  it("treats the party code case-insensitively", async () => {
+    usePartyStore.getState().join("abcd", "t1", "m1");
+    expect(Object.keys(usePartyStore.getState().parties)).toEqual(["ABCD"]);
+    const fetchMock = mockFetch((url) => (url.endsWith("/cards") ? [200, { cards: [] }] : [200, state()]));
+    renderAt(null, "/party/abcd", routes);
+    expect(await screen.findByTestId("party-code")).toHaveTextContent("ABCD");
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/party/ABCD");
+  });
 });

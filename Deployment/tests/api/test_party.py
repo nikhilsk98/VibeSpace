@@ -151,7 +151,10 @@ def test_errors(client: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------- full version: different tastes
-def test_bridge_cards_are_marked_once_anyone_swiped(client: TestClient) -> None:
+def test_bridge_cards_are_marked_once_anyone_swiped(client: TestClient, monkeypatch: Any) -> None:
+    import app.api.party as party_mod
+
+    monkeypatch.setattr(party_mod, "BRIDGE_CARD_FLOOR", 0)  # the fixture catalog's match % are low
     host = create(client)
     guest = join(client, host["code"])
     assert not any(c["bridge"] for c in cards(client, host["code"], host["token"], count=8))  # nobody swiped yet
@@ -193,6 +196,7 @@ def test_quick_vote_most_votes_win_and_ties_go_to_the_better_pick(client: TestCl
     code = host["code"]
     for x in cards(client, code, host["token"], count=3):
         swipe(client, code, host["token"], x["id"], "like")
+    swipe(client, code, guest["token"], cards(client, code, guest["token"], count=4)[-1]["id"], "pass")
     assert client.post(f"/api/party/{code}/vote/start", headers=h(guest["token"])).status_code == 403
     res = client.post(f"/api/party/{code}/vote/start", headers=h(host["token"]))
     assert res.status_code == 200, res.text
@@ -256,3 +260,123 @@ def test_party_swipes_stay_out_of_the_solo_swipe_logs(client: TestClient, log_st
     assert party_lines and party_lines[0]["kind"] == "party" and party_lines[0]["movie_id"] == movie
     assert host["code"] not in str(party_lines[0])
     assert not [x for x in lines if x.get("event") == "swipe"]
+
+
+# ---------------------------------------------------------------------------- review fixes (regressions)
+def two_with_votes(client: TestClient) -> tuple[dict[str, Any], dict[str, Any], str]:
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    for x in cards(client, code, host["token"], count=3):
+        swipe(client, code, host["token"], x["id"], "like")
+    swipe(client, code, guest["token"], cards(client, code, guest["token"], count=4)[-1]["id"], "pass")
+    return host, guest, code
+
+
+def test_swipes_outweigh_the_model_in_the_percents(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    movie = cards(client, host["code"], host["token"], count=1)[0]["id"]
+    swipe(client, host["code"], host["token"], movie, "like")
+    party = swipe(client, host["code"], guest["token"], movie, "superlike")
+    rows = {m["name"]: m["percent"] for m in party["match"]["members"]}
+    assert rows["Nikhil"] >= 70 and rows["Nisha"] >= 80 and party["match"]["group_percent"] >= 70
+    assert party["match"]["perfect"] is True
+
+
+def test_a_pass_always_counts_as_a_low_match(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    movie = cards(client, host["code"], host["token"], count=1)[0]["id"]
+    swipe(client, host["code"], host["token"], movie, "like")
+    swipe(client, host["code"], guest["token"], movie, "pass")
+    party = client.post(f"/api/party/{host['code']}/reveal", headers=h(host["token"])).json()["party"]
+    pick = party["match"]
+    if pick["movie"]["id"] == movie:
+        assert {m["name"]: m["percent"] for m in pick["members"]}["Nisha"] <= 35 and pick["perfect"] is False
+
+
+def test_a_movie_somebody_liked_beats_an_unswiped_bridge(client: TestClient, monkeypatch: Any) -> None:
+    import app.api.party as party_mod
+
+    monkeypatch.setattr(party_mod, "BRIDGE_PICK_FLOOR", 0)  # let every bridge compete
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    liked = cards(client, code, host["token"], count=1)[0]["id"]
+    swipe(client, code, host["token"], liked, "like")
+    swipe(client, code, guest["token"], cards(client, code, guest["token"], count=4)[-1]["id"], "pass")
+    party = client.post(f"/api/party/{code}/reveal", headers=h(host["token"])).json()["party"]
+    assert party["match"]["movie"]["id"] == liked
+
+
+def test_a_later_unanimous_like_replaces_a_compromise(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    first = cards(client, code, host["token"], count=1)[0]["id"]
+    swipe(client, code, host["token"], first, "like")
+    swipe(client, code, guest["token"], cards(client, code, guest["token"], count=4)[-1]["id"], "pass")
+    revealed = client.post(f"/api/party/{code}/reveal", headers=h(host["token"])).json()["party"]
+    assert revealed["status"] == "matched" and revealed["match"]["everyone_liked"] is False
+    both = [c["id"] for c in cards(client, code, host["token"], count=4) if c["id"] != first][0]
+    swipe(client, code, host["token"], both, "like")
+    party = swipe(client, code, guest["token"], both, "like")
+    assert party["match"]["movie"]["id"] == both and party["match"]["everyone_liked"] is True
+
+
+def test_status_guards_reveal_and_vote_never_overwrite_each_other(client: TestClient) -> None:
+    host, _, code = two_with_votes(client)
+    assert client.post(f"/api/party/{code}/vote/start", headers=h(host["token"])).status_code == 200
+    assert client.post(f"/api/party/{code}/vote/start", headers=h(host["token"])).status_code == 409
+    assert client.post(f"/api/party/{code}/reveal", headers=h(host["token"])).status_code == 409
+    state = client.get(f"/api/party/{code}", headers=h(host["token"])).json()
+    assert state["status"] == "voting"
+
+
+def test_someone_who_never_swiped_does_not_block_the_vote_and_late_joiners_dont_either(client: TestClient) -> None:
+    host, guest, code = two_with_votes(client)
+    idle = join(client, code, "Idle")  # joined, never swiped
+    party = client.post(f"/api/party/{code}/vote/start", headers=h(host["token"])).json()["party"]
+    assert party["vote"]["members_total"] == 2
+    late = join(client, code, "Late")
+    option = party["vote"]["options"][0]["movie"]["id"]
+    client.post(f"/api/party/{code}/vote", json={"movie_id": option}, headers=h(host["token"]))
+    done = client.post(f"/api/party/{code}/vote", json={"movie_id": option}, headers=h(guest["token"])).json()
+    assert done["party"]["status"] == "matched" and done["party"]["match"]["vote_winner"] is True
+    assert idle["token"] and late["token"]
+
+
+def test_host_can_finish_a_vote_early(client: TestClient) -> None:
+    host, guest, code = two_with_votes(client)
+    party = client.post(f"/api/party/{code}/vote/start", headers=h(host["token"])).json()["party"]
+    assert client.post(f"/api/party/{code}/vote/finish", headers=h(host["token"])).status_code == 409  # no votes
+    option = party["vote"]["options"][-1]["movie"]["id"]
+    client.post(f"/api/party/{code}/vote", json={"movie_id": option}, headers=h(guest["token"]))
+    assert client.post(f"/api/party/{code}/vote/finish", headers=h(guest["token"])).status_code == 403
+    res = client.post(f"/api/party/{code}/vote/finish", headers=h(host["token"]))
+    assert res.status_code == 200 and res.json()["party"]["match"]["movie"]["id"] == option
+
+
+def test_leaving_removes_the_member(client: TestClient) -> None:
+    host = create(client)
+    guest = join(client, host["code"])
+    code = host["code"]
+    assert client.post(f"/api/party/{code}/leave", headers=h(host["token"])).status_code == 409
+    res = client.post(f"/api/party/{code}/leave", headers=h(guest["token"]))
+    assert res.status_code == 200 and res.json() == {"left": True, "members": 1}
+    assert client.get(f"/api/party/{code}", headers=h(guest["token"])).status_code == 401
+    names = [m["name"] for m in client.get(f"/api/party/{code}", headers=h(host["token"])).json()["members"]]
+    assert names == ["Nikhil"]
+
+
+def test_unknown_movies_and_closed_votes(client: TestClient) -> None:
+    host, guest, code = two_with_votes(client)
+    bad = client.post(
+        f"/api/party/{code}/swipes", json={"movie_id": 999999, "action": "like"}, headers=h(host["token"])
+    )
+    assert bad.status_code == 404
+    client.post(f"/api/party/{code}/vote/start", headers=h(host["token"]))
+    client.post(f"/api/party/{code}/close", headers=h(host["token"]))
+    late = client.post(f"/api/party/{code}/vote", json={"movie_id": 1}, headers=h(guest["token"]))
+    assert late.status_code == 409 and late.json()["error"]["code"] == "party_closed"

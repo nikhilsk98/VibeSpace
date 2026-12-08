@@ -5,7 +5,10 @@ import { ApiError } from "@/api/client";
 import {
   hostErrorText,
   isClosed,
+  isGone,
+  leaveParty,
   matchKey,
+  normCode,
   partyApi,
   type PartyMatch as GroupPick,
   type PartyState,
@@ -45,7 +48,7 @@ function MemberRows({ pick }: { pick: GroupPick }) {
 }
 
 export default function PartyMatch() {
-  const { code = "" } = useParams();
+  const code = normCode(useParams().code);
   const navigate = useNavigate();
   const token = usePartyStore((s) => s.parties[code]?.token);
   const leave = usePartyStore((s) => s.leave);
@@ -53,7 +56,7 @@ export default function PartyMatch() {
   const [party, setParty] = useState<PartyState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [ended, setEnded] = useState<{ host: boolean } | null>(null);
+  const [ended, setEnded] = useState<{ host: boolean; expired?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const showToast = useUi((s) => s.showToast);
   const back = `/party/${encodeURIComponent(code)}`;
@@ -74,8 +77,8 @@ export default function PartyMatch() {
       },
       (e: unknown) => {
         if (stop) return;
-        if (isClosed(e)) {
-          setEnded({ host: false });
+        if (isClosed(e) || isGone(e)) {
+          setEnded({ host: false, expired: isGone(e) });
           leave(code);
         } else if (e instanceof ApiError && e.status === 401) leave(code);
         else setError(e instanceof Error ? e.message : "Something went wrong");
@@ -112,8 +115,8 @@ export default function PartyMatch() {
           }
         } catch (e: unknown) {
           if (stop) return;
-          if (isClosed(e)) {
-            setEnded({ host: false });
+          if (isClosed(e) || isGone(e)) {
+            setEnded({ host: false, expired: isGone(e) });
             leave(code);
             return;
           }
@@ -153,7 +156,7 @@ export default function PartyMatch() {
   if (ended) {
     return (
       <Frame tabs={false} header={<LaptopHeader />}>
-        <PartyClosed host={ended.host} />
+        <PartyClosed host={ended.host} expired={ended.expired} />
       </Frame>
     );
   }
@@ -262,8 +265,8 @@ export default function PartyMatch() {
             type="button"
             className="ghost2"
             onClick={() => {
-              leave(code);
-              navigate("/mood");
+              if (token) void leaveParty(code, token, () => navigate("/mood"));
+              else navigate("/mood");
             }}
           >
             Leave party
