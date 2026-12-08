@@ -79,6 +79,7 @@ class Member:
     superliked: list[int] = field(default_factory=list)
     passed: list[int] = field(default_factory=list)
     seen: list[int] = field(default_factory=list)
+    order: list[int] = field(default_factory=list)  # swipe order (for undo)
 
     def action_on(self, movie_id: int) -> str | None:
         """This member's swipe on a movie, if any."""
@@ -260,6 +261,13 @@ class PartyCardsOut(BaseModel):
     """The member's next cards."""
 
     cards: list[PartyCardOut]
+
+
+class PartyUndoOut(BaseModel):
+    """The swipe taken back and the party after it."""
+
+    movie_id: int
+    party: PartyStateOut
 
 
 class PartyLeftOut(BaseModel):
@@ -493,6 +501,7 @@ class PartyService:
             {"like": m.liked, "superlike": m.superliked, "pass": m.passed, "seen": m.seen}[body.action].append(
                 body.movie_id
             )
+            m.order.append(body.movie_id)
 
         party = await self._update(code, apply)
         self._emit(
@@ -506,7 +515,9 @@ class PartyService:
         )
         # an instant match: everyone (who swiped) liked the same movie; it also replaces an earlier compromise
         current = party.match or {}
-        can_match = party.status == "open" or (party.status == "matched" and not current.get("everyone_liked"))
+        can_match = party.status == "open" or (
+            party.status == "matched" and not current.get("everyone_liked") and not current.get("vote_winner")
+        )  # a compromise is replaced by a unanimous like; the group's vote result is not
         active = list(active_members(party).values())
         common = set.intersection(*[{*m.liked, *m.superliked} for m in active]) if len(active) >= 2 else set()
         if can_match and common:
@@ -567,6 +578,8 @@ class PartyService:
             if p.status != "voting" or body.movie_id not in p.vote_options:
                 raise ApiError(409, "conflict", "this vote has ended or changed")
             p.votes[member.id] = body.movie_id
+            if p.voters and member.id not in p.voters:
+                p.voters.append(member.id)  # a late joiner who votes counts like everyone else (and in x of y)
             # the vote ends when everyone active at its start (and still here) has voted; late joiners may vote too
             voters = [v for v in (p.voters or list(p.members)) if v in p.members]
             if all(v in p.votes for v in voters):
@@ -614,6 +627,32 @@ class PartyService:
         party = await self._update(code, drop)
         self._emit("party leave", party, event="party_leave")
         return {"left": True, "members": len(party.members)}
+
+    async def undo(self, code: str, token: str | None) -> dict[str, Any]:
+        """Take back your last swipe (not during a vote, and not the movie that is the group pick)."""
+        party = await self._load(code)
+        member = self._member(party, token)
+        self._open(party)
+        undone: dict[str, Any] = {}
+
+        def back(p: Party) -> None:
+            m = p.members[member.id]
+            if p.status == "voting":
+                raise ApiError(409, "conflict", "a vote is running")
+            if not m.order:
+                raise ApiError(409, "conflict", "nothing to undo")
+            movie_id = m.order[-1]
+            if p.match and int(p.match.get("movie_id", 0)) == movie_id:
+                raise ApiError(409, "conflict", "this movie is the group pick")
+            m.order.pop()
+            for ids in (m.liked, m.superliked, m.passed, m.seen):
+                if movie_id in ids:
+                    ids.remove(movie_id)
+            undone["movie_id"] = movie_id
+
+        party = await self._update(code, back)
+        self._emit("party undo", party, event="party_undo", movie_id=undone["movie_id"])
+        return {"movie_id": undone["movie_id"], "party": await self.state(party, party.members[member.id])}
 
     async def close(self, code: str, token: str | None) -> dict[str, Any]:
         party = await self._load(code)
@@ -994,3 +1033,17 @@ def add_party_routes(router: APIRouter, limit: Any, poll_limit: Any, extra: dict
         request: Request, response: Response, api: PartyApi, code: PartyCode, x_party_token: PartyToken = None
     ) -> dict[str, Any]:
         return await PartyService(api).leave(code, x_party_token)
+
+    @router.post(
+        "/party/{code}/undo",
+        tags=["party"],
+        dependencies=MEMBER,
+        response_model=PartyUndoOut,
+        summary="Take back your last party swipe",
+        **extra,
+    )
+    @limit
+    async def party_undo(
+        request: Request, response: Response, api: PartyApi, code: PartyCode, x_party_token: PartyToken = None
+    ) -> dict[str, Any]:
+        return await PartyService(api).undo(code, x_party_token)

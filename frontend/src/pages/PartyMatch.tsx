@@ -17,7 +17,8 @@ import { Frame, LaptopHeader, Wordmark } from "@/components/Layout";
 import { EndParty, PartyClosed } from "@/components/PartyBits";
 import { POLL_MS } from "@/pages/Party";
 import { Empty, ErrorState, Skeleton } from "@/components/States";
-import { providerChips } from "@/lib/format";
+import { moviePath, providerChips } from "@/lib/format";
+import type { DetailsState } from "@/hooks/useSwipe";
 import { usePartyStore } from "@/store/party";
 import { useUi } from "@/store/ui";
 
@@ -188,9 +189,19 @@ export default function PartyMatch() {
     body = (
       <>
         <div className="pmatch">
-          {m.poster_url ? <img src={m.poster_url} alt="" /> : null}
+          <Link
+            to={moviePath(m)}
+            state={{ fromParty: code } satisfies DetailsState}
+            aria-label={`${m.title} details`}
+          >
+            {m.poster_url ? <img src={m.poster_url} alt="" /> : null}
+          </Link>
           <div>
-            <h2>{m.title}</h2>
+            <h2>
+              <Link to={moviePath(m)} state={{ fromParty: code } satisfies DetailsState} className="plink">
+                {m.title}
+              </Link>
+            </h2>
             {m.year ? <p>{m.year}</p> : null}
             <strong className="pbig" aria-label={`${pick.group_percent}% group match`}>
               {pick.group_percent}%
@@ -222,7 +233,15 @@ export default function PartyMatch() {
             <ul className="prows">
               {party.runners_up.slice(0, 2).map((r) => (
                 <li key={r.movie.id}>
-                  <b>{r.movie.title}</b>
+                  <b>
+                    <Link
+                      to={moviePath(r.movie)}
+                      state={{ fromParty: code } satisfies DetailsState}
+                      className="plink"
+                    >
+                      {r.movie.title}
+                    </Link>
+                  </b>
                   {r.movie.year ? <small>{r.movie.year}</small> : null}
                   <em>{r.group_percent}%</em>
                 </li>
@@ -259,6 +278,11 @@ export default function PartyMatch() {
               onClick={() => navigate(back)}
             >
               Keep swiping
+            </button>
+          ) : null}
+          {token && host && pick && !compromise && !pick.vote_winner ? (
+            <button type="button" className="ghost2" disabled={busy} onClick={() => void startVote()}>
+              Not sure? Start a quick vote
             </button>
           ) : null}
           <button

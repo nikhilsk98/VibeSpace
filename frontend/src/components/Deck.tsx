@@ -160,12 +160,19 @@ export function Deck({
     e.currentTarget.style.transform = "";
   };
 
-  const acts: { dir: Dir | "undo"; cls: string; color: string; icon: IconName; label: string }[] = [
-    { dir: "undo", cls: "s", color: "var(--muted)", icon: "undo", label: "Undo" },
-    { dir: "l", cls: "l", color: "var(--pass)", icon: "x", label: "Pass" },
-    { dir: "u", cls: "m", color: "var(--second)", icon: "star", label: "Super like" },
-    { dir: "r", cls: "l", color: "var(--main)", icon: "heart", label: "Like" },
-    { dir: "d", cls: "s", color: "var(--seen)", icon: "eye", label: "Seen it" },
+  const acts: {
+    dir: Dir | "undo";
+    cls: string;
+    color: string;
+    icon: IconName;
+    label: string;
+    tip: string;
+  }[] = [
+    { dir: "undo", cls: "s", color: "var(--muted)", icon: "undo", label: "Undo", tip: "Undo" },
+    { dir: "l", cls: "l", color: "var(--pass)", icon: "x", label: "Pass", tip: "Pass (←)" },
+    { dir: "u", cls: "m", color: "var(--second)", icon: "star", label: "Super like", tip: "Super like (↑)" },
+    { dir: "r", cls: "l", color: "var(--main)", icon: "heart", label: "Like", tip: "Like (→)" },
+    { dir: "d", cls: "s", color: "var(--seen)", icon: "eye", label: "Seen it", tip: "Seen it (↓)" },
   ];
 
   return (
@@ -210,6 +217,7 @@ export function Deck({
             className={`act ${a.cls}`}
             style={{ color: a.color }}
             aria-label={a.label}
+            data-tip={a.tip}
             disabled={a.dir === "undo" ? !canUndo : !top}
             onClick={() => (a.dir === "undo" ? onUndo() : fly(a.dir))}
           >

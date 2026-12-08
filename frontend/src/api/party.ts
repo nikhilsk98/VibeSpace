@@ -119,6 +119,8 @@ export const partyApi = {
     call<{ party: PartyState }>("POST", `${enc(code)}/vote/finish`, undefined, token),
   leave: (code: string, token: string) =>
     call<{ party: PartyState } | null>("POST", `${enc(code)}/leave`, undefined, token),
+  undo: (code: string, token: string) =>
+    call<{ movie_id: number; party: PartyState }>("POST", `${enc(code)}/undo`, undefined, token),
   close: (code: string, token: string) =>
     call<{ party: PartyState }>("POST", `${enc(code)}/close`, undefined, token),
 };

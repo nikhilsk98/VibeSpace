@@ -300,8 +300,14 @@ const DECK_ACTIONS: { action: Action; label: string; icon: IconName; color: stri
   { action: "seen", label: "Seen it", icon: "eye", color: "var(--seen-ink)" },
 ];
 
+/** True when the page was opened from a watch party: solo-only actions (Seen it, swipe more like this) are hidden. */
+function useFromParty(): boolean {
+  return !!(useLocation().state as DetailsState | null)?.fromParty;
+}
+
 function Actions({ movie, laptop, deck }: { movie: MovieDetails; laptop: boolean; deck?: DeckSwipe }) {
   const saved = useSaved();
+  const fromParty = useFromParty();
   const seen = useSession((s) => s.seen.some((x) => x.id === movie.id));
   const isSaved = saved.isSaved(movie.id);
   const watch = movie.trailer ? (
@@ -326,14 +332,16 @@ function Actions({ movie, laptop, deck }: { movie: MovieDetails; laptop: boolean
       >
         {isSaved ? "Saved ✓" : "+ Save"}
       </button>
-      <button
-        type="button"
-        className="ghost2"
-        aria-pressed={seen}
-        onClick={() => useUi.getState().openSeen(movie)}
-      >
-        {seen ? "Seen ✓" : "Seen it"}
-      </button>
+      {fromParty ? null : (
+        <button
+          type="button"
+          className="ghost2"
+          aria-pressed={seen}
+          onClick={() => useUi.getState().openSeen(movie)}
+        >
+          {seen ? "Seen ✓" : "Seen it"}
+        </button>
+      )}
     </>
   );
   if (laptop && deck) {
@@ -426,6 +434,8 @@ function Body({
   deck?: DeckSwipe;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromParty = useFromParty();
   const hasMoods = useSession((s) => s.moods.length > 0);
   const shown = useShownPercent();
   const { stream, rent, buy } = movie.providers;
@@ -524,7 +534,7 @@ function Body({
       <Section title="More like this">
         <div className="more">
           {movie.more_like_this.slice(0, 4).map((c) => (
-            <Link key={c.id} to={moviePath(c)} className="mp">
+            <Link key={c.id} to={moviePath(c)} state={fromParty ? location.state : undefined} className="mp">
               <b>
                 {c.poster_url ? <img src={c.poster_url} alt="" loading="lazy" /> : null}
                 <span>{shown(c.id, c.match_percent)}%</span>
@@ -537,16 +547,18 @@ function Body({
           ))}
         </div>
       </Section>
-      <button
-        type="button"
-        className="ghost2"
-        onClick={() => {
-          useSession.getState().setSeed({ id: movie.id, title: movie.title });
-          navigate(hasMoods ? "/swipe" : "/mood");
-        }}
-      >
-        Swipe more like {movie.title}
-      </button>
+      {fromParty ? null : (
+        <button
+          type="button"
+          className="ghost2"
+          onClick={() => {
+            useSession.getState().setSeed({ id: movie.id, title: movie.title });
+            navigate(hasMoods ? "/swipe" : "/mood");
+          }}
+        >
+          Swipe more like {movie.title}
+        </button>
+      )}
     </>
   ) : null;
   const facts = [
@@ -667,9 +679,10 @@ export default function Details() {
     };
   }, [movie]);
 
+  const partyCode = (location.state as DetailsState | null)?.fromParty;
   const close = () => {
     if (location.key !== "default") navigate(-1);
-    else navigate("/swipe");
+    else navigate(partyCode ? `/party/${encodeURIComponent(partyCode)}` : "/swipe");
   };
   // laptop, opened from the deck and still its top card: swipe it here, then back to the deck (or on to the match)
   const deckCard = fromDeck && movie && top?.id === movie.id ? top : null;
